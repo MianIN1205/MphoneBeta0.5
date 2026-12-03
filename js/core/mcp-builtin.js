@@ -1,0 +1,205 @@
+// 眠花糖机 — 内置工具：直接在小手机里运行，不用另外部署 MCP 服务器；设置 → MCP 里一个开关就能用（mphone_mcp_builtin）
+// 天气、读网页、歌词要联网；计算器、骰子和抽签在本机运行。
+
+var MB_SHARED_PLATFORMS = [
+  { id: 'xiaohongshu', name: '小红书', icon: '📕', domains: ['xiaohongshu.com', 'xhslink.com', 'xhslink.cn'], info: '公开笔记正文' },
+  { id: 'douyin', name: '抖音', icon: '♪', domains: ['douyin.com'], info: '公开作品页标题或文案' },
+  { id: 'bilibili', name: '哔哩哔哩', icon: '📺', domains: ['bilibili.com', 'b23.tv'], info: '公开视频页标题或简介' },
+  { id: 'netease_music', name: '网易云音乐', icon: '🎧', domains: ['music.163.com', '163cn.tv'], info: '公开歌曲或歌单页面文字' }
+];
+function mbPlatformPack(platform) {
+  return { id: platform.id, name: platform.name, icon: platform.icon, desc: '读分享链接 · ' + platform.info, tools: [{
+    name: 'read_' + platform.id, title: '读' + platform.name + '链接',
+    description: '读取用户提供的' + platform.name + '链接的' + platform.info + '。只读取公开网页文字，不能看视频、听音频或访问账号。',
+    parameters: { type: 'object', properties: { url: { type: 'string', description: '用户分享的完整网址' } }, required: ['url'] }
+  }] };
+}
+
+var MCP_BUILTINS = [
+  { id: 'weather', name: '天气', icon: '🌤', desc: '实时天气与预报', tools: [
+    { name: 'weather', title: '查天气', description: '查询某个城市现在的天气和未来几天的预报（温度、天气、降水概率）',
+      parameters: { type: 'object', properties: { city: { type: 'string', description: '城市名，比如 上海、杭州、东京' }, days: { type: 'integer', description: '预报几天，1～7，默认 3' } }, required: ['city'] } }
+  ] },
+  { id: 'web', name: '读网页', icon: '🔗', desc: '提取公开网页正文', tools: [
+    { name: 'read_url', title: '读网页', description: '读取一个网页链接里的正文内容（转成文字）。对方发来链接、想让你看看时用',
+      parameters: { type: 'object', properties: { url: { type: 'string', description: '完整网址，http 或 https 开头' } }, required: ['url'] } }
+  ] },
+  { id: 'clock', name: '时间与时区', icon: '🕒', desc: '查询当前时间与日期', tools: [
+    { name: 'local_time', title: '查当地时间', description: '查询一个时区现在的年月日和时间。未指定时区时使用当前设备时区。',
+      parameters: { type: 'object', properties: { zone: { type: 'string', description: 'IANA 时区，如 Asia/Shanghai、Asia/Tokyo、Europe/London' } } } }
+  ] },
+  { id: 'lyrics', name: '歌词', icon: '🎵', desc: '按歌名或歌手查找', tools: [
+    { name: 'lyrics', title: '查歌词', description: '按歌名查一首歌的歌词，最好带上歌手名',
+      parameters: { type: 'object', properties: { title: { type: 'string', description: '歌名' }, artist: { type: 'string', description: '歌手（可选）' } }, required: ['title'] } }
+  ] },
+  { id: 'calc', name: '计算器', icon: '🧮', desc: '离线算式', tools: [
+    { name: 'calculate', title: '计算', description: '计算一个数学式子，支持 + - * / ( ) ^ 和百分号',
+      parameters: { type: 'object', properties: { expression: { type: 'string', description: '式子，比如 (128+64)*0.85' } }, required: ['expression'] } }
+  ] },
+  { id: 'fun', name: '骰子 · 抽签', icon: '🎲', desc: '离线随机', tools: [
+    { name: 'roll_dice', title: '掷骰子', description: '掷骰子，可以指定几个、几面',
+      parameters: { type: 'object', properties: { count: { type: 'integer', description: '几个骰子，默认 1' }, sides: { type: 'integer', description: '几面，默认 6' } } } },
+    { name: 'draw_lots', title: '抽签', description: '从给的几个选项里随机抽一个；不给选项就求一支签（上上签到下签）',
+      parameters: { type: 'object', properties: { options: { type: 'array', items: { type: 'string' }, description: '选项（可选）' } } } }
+  ] }
+].concat(MB_SHARED_PLATFORMS.map(mbPlatformPack));
+var mcpBuiltinOn = mphoneStore.load('mphone_mcp_builtin', {}) || {};
+function saveMcpBuiltin() { mphoneStore.save('mphone_mcp_builtin', mcpBuiltinOn); }
+
+// 打开了的内置工具（给 mcpActiveTools 用）：[{ pack, tool }]
+function mcpBuiltinTools() {
+  var out = [];
+  MCP_BUILTINS.forEach(function(p) { if (mcpBuiltinOn[p.id]) p.tools.forEach(function(t) { out.push({ pack: p, tool: t }); }); });
+  return out;
+}
+
+// ---------- 联网的小工具 ----------
+function mbFetch(url) {
+  var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = ctrl ? setTimeout(function() { ctrl.abort(); }, 20000) : 0;
+  return fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function(r) {
+    clearTimeout(timer);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r;
+  }, function(err) {
+    clearTimeout(timer);
+    throw new Error(err && err.name === 'AbortError' ? '等太久没回应' : '连不上（可能是网络不通）');
+  });
+}
+function mbJson(url) { return mbFetch(url).then(function(r) { return r.json(); }); }
+var MB_WMO = { 0: '晴', 1: '大致晴朗', 2: '多云', 3: '阴', 45: '雾', 48: '雾凇', 51: '小毛毛雨', 53: '毛毛雨', 55: '较大的毛毛雨', 56: '冻毛毛雨', 57: '冻毛毛雨',
+  61: '小雨', 63: '中雨', 65: '大雨', 66: '冻雨', 67: '冻雨', 71: '小雪', 73: '中雪', 75: '大雪', 77: '雪粒', 80: '阵雨', 81: '较强的阵雨', 82: '强阵雨', 85: '阵雪', 86: '强阵雪', 95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '强雷阵雨伴冰雹' };
+function mbWeather(a) {
+  var city = String(a.city || '').trim(), days = Math.min(7, Math.max(1, parseInt(a.days, 10) || 3));
+  if (!city) return Promise.resolve('没说是哪个城市');
+  function geo(name) { return mbJson('https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&format=json&name=' + encodeURIComponent(name)).then(function(g) { return g && g.results && g.results[0]; }); }
+  return geo(city).then(function(p) {
+    var short = city.replace(/(市|区|县|省)$/, '');
+    return p || (short !== city && short.length >= 2 ? geo(short) : null);
+  }).then(function(p) {
+    if (!p) return '没找到「' + city + '」这个地方';
+    var place = [p.name, p.admin1 !== p.name ? p.admin1 : '', p.country].filter(Boolean).join('，');
+    return mbJson('https://api.open-meteo.com/v1/forecast?latitude=' + p.latitude + '&longitude=' + p.longitude +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=' + days).then(function(w) {
+      var c = w.current || {}, d = w.daily || {};
+      var lines = [place + ' 现在（当地 ' + String(c.time || '').replace('T', ' ') + '）：' + (MB_WMO[c.weather_code] || '天气代码 ' + c.weather_code) + '，' + c.temperature_2m + '°C（体感 ' + c.apparent_temperature + '°C），湿度 ' + c.relative_humidity_2m + '%，风速 ' + c.wind_speed_10m + ' km/h'];
+      (d.time || []).forEach(function(t, i) {
+        var pp = d.precipitation_probability_max && d.precipitation_probability_max[i];
+        lines.push(t + '：' + (MB_WMO[d.weather_code[i]] || '') + '，' + d.temperature_2m_min[i] + '～' + d.temperature_2m_max[i] + '°C' + (pp != null ? '，降水概率 ' + pp + '%' : ''));
+      });
+      return lines.join('\n');
+    });
+  });
+}
+function mbReadUrl(a, signal) {
+  var u = String(a.url || '').trim();
+  if (!/^https?:\/\//i.test(u)) return Promise.resolve('这不是一个网址：' + u);
+  if (signal && signal.aborted) return Promise.reject(signal.reason);
+  var request = signal
+    ? fetch('https://r.jina.ai/' + u, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) }).then(function(response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response;
+    })
+    : mbFetch('https://r.jina.ai/' + u);
+  return request.then(function(r) { return r.text(); }).then(function(t) {
+    t = String(t || '').trim();
+    if (!t) return '这个网页没读出内容';
+    return t.length > 8000 ? t.slice(0, 8000) + '\n…（太长了，后面省略）' : t;
+  });
+}
+function mbLyrics(a) {
+  var title = String(a.title || '').trim(), artist = String(a.artist || '').trim();
+  if (!title) return Promise.resolve('没说是哪首歌');
+  return mbJson('https://lrclib.net/api/search?track_name=' + encodeURIComponent(title) + (artist ? '&artist_name=' + encodeURIComponent(artist) : '')).then(function(list) {
+    var hit = (list || []).filter(function(x) { return x && x.plainLyrics; })[0];
+    if (!hit) return '没查到《' + title + '》' + (artist ? '（' + artist + '）' : '') + '的歌词';
+    var text = String(hit.plainLyrics).trim();
+    return '《' + hit.trackName + '》' + (hit.artistName ? ' — ' + hit.artistName : '') + '\n' + (text.length > 4000 ? text.slice(0, 4000) + '\n…' : text);
+  });
+}
+
+// ---------- 不联网的小工具 ----------
+function mbRand(n) {   // 0 ～ n-1
+  if (window.crypto && crypto.getRandomValues) { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }
+  return Math.floor(Math.random() * n);
+}
+function mbCalc(a) {
+  var e = String(a.expression || '').replace(/[×＊]/g, '*').replace(/[÷／]/g, '/').replace(/[（]/g, '(').replace(/[）]/g, ')').replace(/[＋]/g, '+').replace(/[－—]/g, '-').replace(/\s+/g, '');
+  if (!e || !/^[0-9+\-*/().^%]+$/.test(e)) return Promise.resolve('只能算数字和 + - * / ( ) ^ %：' + a.expression);
+  try {
+    var js = e.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)').replace(/\^/g, '**');
+    var r = Function('"use strict";return (' + js + ');')();
+    if (typeof r !== 'number' || !isFinite(r)) return Promise.resolve('算不出来：' + a.expression);
+    return Promise.resolve(a.expression + ' = ' + Number(r.toPrecision(12)));
+  } catch (_) { return Promise.resolve('式子写得不对：' + a.expression); }
+}
+function mbDice(a) {
+  var n = Math.min(20, Math.max(1, parseInt(a.count, 10) || 1)), s = Math.min(1000, Math.max(2, parseInt(a.sides, 10) || 6)), rs = [];
+  for (var i = 0; i < n; i++) rs.push(mbRand(s) + 1);
+  return Promise.resolve('掷了 ' + n + ' 个 ' + s + ' 面骰子：' + rs.join('、') + (n > 1 ? '（合计 ' + rs.reduce(function(x, y) { return x + y; }, 0) + '）' : ''));
+}
+var MB_LOTS = ['上上签', '上签', '上签', '中签', '中签', '中签', '中下签', '下签'];
+function mbLots(a) {
+  var opts = (Array.isArray(a.options) ? a.options : []).map(function(x) { return String(x).trim(); }).filter(Boolean);
+  if (opts.length) return Promise.resolve('从「' + opts.join('」「') + '」里抽到了：' + opts[mbRand(opts.length)]);
+  return Promise.resolve('求了一支签：' + MB_LOTS[mbRand(MB_LOTS.length)]);
+}
+function mbLocalTime(a) {
+  var zone = String(a.zone || '').trim();
+  try {
+    var fmt = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: zone || undefined, dateStyle: 'full', timeStyle: 'long', hourCycle: 'h23'
+    });
+    return fmt.resolvedOptions().timeZone + '：' + fmt.format(new Date());
+  } catch (_) { throw new Error('这个时区名称无法识别'); }
+}
+function mcpReadPlatformUrl(platform, args) {
+  var url;
+  try { url = new URL(String(args.url || '').trim()); } catch (_) {}
+  var allowed = url && /^https?:$/.test(url.protocol) && !url.username && !url.password &&
+    platform.domains.some(function(domain) { return url.hostname === domain || url.hostname.endsWith('.' + domain); });
+  if (!allowed) throw new Error('请提供' + platform.name + '的完整分享链接');
+  return mbReadUrl({ url: url.href });
+}
+var MB_RUN = { weather: mbWeather, read_url: mbReadUrl, lyrics: mbLyrics, calculate: mbCalc,
+  roll_dice: mbDice, draw_lots: mbLots, local_time: mbLocalTime };
+MB_SHARED_PLATFORMS.forEach(function(platform) {
+  MB_RUN['read_' + platform.id] = function(args) { return mcpReadPlatformUrl(platform, args); };
+});
+function mcpBuiltinCall(name, args) {
+  var fn = MB_RUN[name];
+  if (!fn) return Promise.resolve({ failed: true, text: '没有这个工具：' + name });
+  return Promise.resolve().then(function() { return fn(args || {}); }).then(function(text) {
+    return { failed: false, text: String(text) };
+  }, function(err) {
+    return { failed: true, text: '工具执行出错：' + ((err && err.message) || '不知道为什么') + '。请不用这个工具，直接回答。' };
+  });
+}
+
+// ---------- 设置页：内置工具一个一个开关 ----------
+function renderMcpBuiltins() {
+  var box = document.getElementById('mcpBuiltinList');
+  if (!box) return;
+  box.innerHTML = '';
+  MCP_BUILTINS.forEach(function(p) {
+    var card = document.createElement('div');
+    card.className = 'auto-row mcp-switch-row mcp-builtin';
+    card.innerHTML = '<label class="mcp-builtin-label"><span class="auto-row-label"></span><span class="mcp-builtin-note"></span></label><label class="st-toggle-wrap"><input type="checkbox"><span class="st-toggle-slider"></span></label>';
+    card.querySelector('.auto-row-label').textContent = p.icon + ' ' + p.name;
+    card.querySelector('.mcp-builtin-note').textContent = p.desc;
+    var cb = card.querySelector('input');
+    cb.id = 'mcp-builtin-' + p.id;
+    card.querySelector('.mcp-builtin-label').htmlFor = cb.id;
+    cb.checked = !!mcpBuiltinOn[p.id];
+    cb.addEventListener('change', function() {
+      if (this.checked) mcpBuiltinOn[p.id] = true; else delete mcpBuiltinOn[p.id];
+      saveMcpBuiltin();
+      // 一键：打开内置工具时顺手把「聊天时允许角色使用工具」也打开
+      if (this.checked && !mcpCfg.on) { mcpCfg.on = true; mcpOnInput.checked = true; saveMcpServers(); }
+      if (this.checked) showToast('✓ 已打开「' + p.name + '」，角色聊天时可以用了', 'success');
+    });
+    box.appendChild(card);
+  });
+}
+renderMcpBuiltins();
