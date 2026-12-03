@@ -123,7 +123,7 @@
   flex: 1;
   border: 1px solid rgba(210,180,180,0.35);
   background: rgba(255,250,252,0.85);
-  border-radius: 10px;
+  border-radius: var(--mphone-input-radius);
   padding: 7px 11px;
   font-size: 13px; color: #333;
   font-family: inherit; outline: none;
@@ -137,7 +137,7 @@
   width: 100%;
   border: 1px solid rgba(210,180,180,0.35);
   background: rgba(255,250,252,0.85);
-  border-radius: 10px;
+  border-radius: var(--mphone-input-radius);
   padding: 8px 11px;
   font-size: 13px; color: #333;
   font-family: inherit; outline: none; resize: none;

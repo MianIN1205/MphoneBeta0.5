@@ -353,7 +353,7 @@ function ttsBaseOf(cfg) {
   return (cfg.url || fallback || '').replace(/\/$/, '');
 }
 function ttsFetchElevenModels(cfg) {
-  return fetch(ttsBaseOf(cfg) + '/v1/models', { headers: { 'xi-api-key': cfg.key } }).then(function(res) {
+  return mphoneApiFetch(ttsBaseOf(cfg) + '/v1/models', { headers: { 'xi-api-key': cfg.key } }).then(function(res) {
     if (!res.ok) return apiError(res);
     return res.json();
   }).then(function(list) {
@@ -365,7 +365,7 @@ function ttsFetchElevenModels(cfg) {
 function ttsFetchVoices(cfg) {
   var base = ttsBaseOf(cfg);
   if (cfg.provider === 'minimax') {
-    return fetch(base + '/v1/get_voice', {
+    return mphoneApiFetch(base + '/v1/get_voice', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
       body: JSON.stringify({ voice_type: 'all' })
@@ -382,7 +382,7 @@ function ttsFetchVoices(cfg) {
       return take(j.system_voice, '系统').concat(take(j.voice_cloning, '复刻'), take(j.voice_generation, '文生'));
     });
   }
-  return fetch(base + '/v1/voices', { headers: { 'xi-api-key': cfg.key } }).then(function(res) {
+  return mphoneApiFetch(base + '/v1/voices', { headers: { 'xi-api-key': cfg.key } }).then(function(res) {
     if (!res.ok) return apiError(res);
     return res.json();
   }).then(function(j) {
@@ -528,7 +528,7 @@ function ttsSynthesize(text, voiceId, cfg, char) {
   if (cfg.provider === 'minimax') {
     var voiceSetting = { voice_id: voice, speed: speed, vol: vol, pitch: pitch };
     if (emotion) voiceSetting.emotion = emotion;
-    return fetch(base + '/v1/t2a_v2' + (cfg.groupId ? '?GroupId=' + encodeURIComponent(cfg.groupId) : ''), {
+    return mphoneApiFetch(base + '/v1/t2a_v2' + (cfg.groupId ? '?GroupId=' + encodeURIComponent(cfg.groupId) : ''), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
       body: JSON.stringify({
@@ -558,7 +558,7 @@ function ttsSynthesize(text, voiceId, cfg, char) {
       })[emotion];
       if (tag) elevenText = tag + ' ' + text;
     }
-    return fetch(base + '/v1/text-to-speech/' + encodeURIComponent(voice), {
+    return mphoneApiFetch(base + '/v1/text-to-speech/' + encodeURIComponent(voice), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'xi-api-key': cfg.key, 'Accept': 'audio/mpeg' },
       body: JSON.stringify({ text: elevenText, model_id: model, voice_settings: elevenVoice })
@@ -567,7 +567,7 @@ function ttsSynthesize(text, voiceId, cfg, char) {
 
   var openaiBody = { model: model, input: text, voice: voice, speed: speed };
   if (instructions && /mini-tts|gpt-4o/i.test(model)) openaiBody.instructions = instructions;
-  return fetch(base + '/audio/speech', {
+  return mphoneApiFetch(base + '/audio/speech', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
     body: JSON.stringify(openaiBody)
@@ -802,7 +802,7 @@ function generateOpenAiImage(prompt, c, isGpt) {
     if (isGpt) body.prompt += '\n避免出现：' + c.negative;
     else body.negative_prompt = c.negative;
   }
-  return fetch(base + '/images/generations', {
+  return mphoneApiFetch(base + '/images/generations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.key },
     body: JSON.stringify(body)
@@ -852,7 +852,7 @@ function generateNovelAiImage(prompt, c) {
   } else {
     Object.assign(params, { add_original_image: false, noise_schedule: 'native', ucPreset: 3, qualityToggle: false });
   }
-  return fetch(base + '/ai/generate-image', {
+  return mphoneApiFetch(base + '/ai/generate-image', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.key },
     body: JSON.stringify({ input: positive, model: model, action: 'generate', parameters: params })

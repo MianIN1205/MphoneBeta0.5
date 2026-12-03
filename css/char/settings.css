@@ -6,7 +6,7 @@
 #chatShareStyle { width: auto; max-width: 55%; flex: 0 1 auto; margin: 0; }
 .auto-sub { display: none; flex-direction: column; gap: 8px; margin-top: 8px; }
 .auto-sub.open { display: flex; }
-.auto-num { width: 58px; flex: none; text-align: center; padding: 5px 4px; }
+.auto-num { width: 58px; flex: none; text-align: center; padding: 4px; }
 .voice-desc { margin-top: 8px; min-height: 72px; }
 .voice-id-row .auto-row-label { flex: none; }
 .voice-id-row .field-input { flex: 1; width: auto; min-width: 0; margin: 0; }
@@ -97,7 +97,7 @@
 
 /* 长文本输入框：右下角可拖动调整高度 */
 .persona-textarea, .mine-field-textarea, .pf-textarea, .prompt-textarea,
-.custom-css-textarea, .mem-sum-text, textarea.field-input { resize: vertical !important; }
+.custom-css-textarea, textarea.field-input { resize: vertical !important; }
 .cs-acc-list { display: none; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cs-acc-list.open { display: flex; }
 /* 剧情：还没开始时的「添加开场白 / 随机开场白」（js/chat/opening.js） */
@@ -138,13 +138,40 @@
   white-space: pre-wrap; max-height: 90px; overflow-y: auto;
 }
 
-/* 角色设置 — 记忆总结列表 */
+/* 角色和群设置 — 记忆总结 */
+.chat-summary-config { gap: 6px; }
+.chat-summary-interval {
+  display: flex; align-items: center; gap: 4px; flex: none;
+  color: #85727c; font-size: 12px; white-space: nowrap;
+}
+.chat-summary-interval > .auto-num { width: 48px; min-width: 0; padding-inline: 4px; }
+.chat-summary-controls { position: relative; margin-top: 4px; }
+.chat-summary-records > summary { margin-inline-end: 92px; min-height: 38px; }
+.chat-summary-controls > .chat-summary-now {
+  position: absolute; inset-inline-end: 0; top: 3px;
+  min-height: 32px; padding: 4px 9px; font-size: 12px; white-space: nowrap;
+}
+.chat-summary-records .mem-sum-list { margin-top: 2px; }
+
 .mem-sum-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .mem-sum-item {
   background: rgba(250,240,242,0.7); border-radius: 10px; padding: 8px 10px;
 }
 .mem-sum-head { display: flex; align-items: center; font-size: 11px; color: #b0889a; }
-.mem-sum-head span { flex: 1; }
+.mem-sum-head .mem-sum-view {
+  display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px;
+  text-align: left; color: inherit; padding: 0;
+}
+.mem-sum-meta { color: #856171; }
+.mem-sum-snippet {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere;
+  font-size: 13px; line-height: 1.55; color: #594953;
+}
+.mem-sum-head > button:last-child { align-self: flex-start; flex-shrink: 0; }
+.chat-summary-modal .mine-acc-title, .chat-summary-modal .mine-acc-actions { flex-shrink: 0; }
+.chat-summary-modal #chatSummaryMeta { color: #856171; }
+.chat-summary-modal textarea { min-height: 70px; resize: none !important; }
 .mem-sum-head button {
   border: none; background: none; color: #c08aa0; font-size: 11px; cursor: pointer; font-family: inherit;
 }
@@ -152,12 +179,6 @@
 .arc-state.err { color: #c47a84; }
 .arc-acts { display: flex; gap: 14px; margin-top: 6px; }
 .arc-acts button { border: none; background: none; padding: 0; color: #c08aa0; font-size: 12px; cursor: pointer; font-family: inherit; }
-.mem-sum-text {
-  width: 100%; box-sizing: border-box; margin-top: 4px;
-  border: none; background: transparent; resize: vertical;
-  font-size: 12.5px; color: #444; line-height: 1.5; font-family: inherit; outline: none;
-  min-height: 54px;
-}
 
 /* 角色设置四页：按在滑块 / 输入框上时锁住左右翻页；一次最多翻一页 */
 .cs-pages.swipe-locked { overflow-x: hidden; }
@@ -318,7 +339,7 @@
   border: none;
   outline: none;
   background: rgba(0,0,0,0.045);
-  border-radius: 10px;
+  border-radius: var(--mphone-input-radius);
   padding: 10px 12px;
   font-size: 13px;
   color: #333;

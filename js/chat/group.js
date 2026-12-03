@@ -1,4 +1,4 @@
-﻿// 眠花糖机 — 群聊：几个角色和你在一个群里。群也放在 charList 里（isGroup: true, members: [角色 id]），
+// 眠花糖机 — 群聊：几个角色和你在一个群里。群也放在 charList 里（isGroup: true, members: [角色 id]），
 // 聊天室、记录、未读、通知、重新生成都直接用原来的；角色专属的功能（动态、星星、日记、记忆库、通讯录…）都跳过群（搜 isGroup）。
 // 回复：一次请求写全群（用户定的），每行「名字：内容」，小手机拆成一条条、记在 m.speaker 上（js/chat/reply.js 的 sendMsg 接这里）
 // groupCfg = { knows: { 角色id: false }（私聊时知不知道群里聊了什么，默认知道）, autoOn（没人说话时自己热闹）, autoGapH }
@@ -572,7 +572,6 @@ function openGroupSetting(g) {
   document.getElementById('grpCtxTokens').value = cc.ctxTokens;
   document.getElementById('grpAutoSum').checked = !!cc.autoSum;
   document.getElementById('grpSumEvery').value = cc.sumEvery;
-  document.getElementById('grpAutoSumSub').classList.toggle('open', !!cc.autoSum);
   document.getElementById('grpQuickBar').checked = !!cc.quickBar;
   document.getElementById('grpWhisper').checked = !!cfg.whisper;
   document.getElementById('grpSolo').checked = !!cfg.solo;
@@ -735,9 +734,6 @@ document.querySelectorAll('#grpBubbleEffect .bubble-effect-chip').forEach(functi
     grpEdit.bubble.effect = this.dataset.effect;
     grpPaintLook();
   });
-});
-document.getElementById('grpAutoSum').addEventListener('change', function() {
-  document.getElementById('grpAutoSumSub').classList.toggle('open', this.checked);
 });
 document.getElementById('grpDramaMeta').addEventListener('change', function() { if (grpEdit) grpEnsureDrama().look.boxMeta = this.checked; });
 document.getElementById('grpDramaActs').addEventListener('change', function() { if (grpEdit) grpEnsureDrama().look.boxActs = this.checked; });
@@ -1098,7 +1094,7 @@ document.getElementById('groupSaveBtn').addEventListener('click', function() {
   closeGroupSetting();
   if (charList[openingChatCharIdx] === g) { chatRoomTitle.textContent = groupTitle(g); applyChatRoomStyle(g); renderRoomLists(openingChatCharIdx); }
   renderChatCharList();
-  showToast('✓ 群设置已保存', 'success');
+  showToast('应用成功', 'success', { top: true });
 });
 document.getElementById('grpClear').addEventListener('click', function() {
   var g = grpEdit && grpEdit.g;

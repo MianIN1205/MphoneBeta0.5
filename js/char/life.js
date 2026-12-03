@@ -88,6 +88,7 @@ function lifeContextLines(char) {
 var lifeDays = mphoneStore.load('mphone_char_days', {}) || {};
 var lifeBusy = false, lifeRetry = {};
 function lifeTick() {
+  if (mphoneIsSleeping()) return;
   if (lifeBusy || !charList.length) return;
   var api = getApiCfg();
   if (!api.url || !api.key || !api.model) return;

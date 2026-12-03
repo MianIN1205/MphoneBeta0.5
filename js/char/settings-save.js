@@ -1,7 +1,8 @@
 // 眠花糖机 — 角色设置：返回 / 保存、世界书折叠、删除角色（倒计时确认）
 
-// 返回（不保存）：撤销「应用」的预览样式
+// 返回时丢弃设置草稿
 backCharSetting.addEventListener('click', function() {
+  clearTimeout(csLookTimer);
   rememberCsView();
   appCharSetting.classList.remove('active');
   var opened = appChatRoom.classList.contains('active') ? charList[openingChatCharIdx] : null;
@@ -101,7 +102,7 @@ charSaveBtn.addEventListener('click', function() {
     appCharSetting.classList.remove('active');
   }
 
-  charSaveBtn.style.transform = 'scale(0.88)';
+  showToast('应用成功', 'success', { top: true });
   setTimeout(function() { charSaveBtn.style.transform = ''; }, 160);
 });
 

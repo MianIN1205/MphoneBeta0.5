@@ -71,6 +71,22 @@ function scenePrompt(isDrama) {
   return isDrama ? SCENE_SKELETON['S-drama'] : SCENE_SKELETON['S-chat'];
 }
 
+var promptPreviewList = document.getElementById('promptPreviewList');
+function sizePromptPreviewSections() {
+  var sections = Array.from(promptPreviewList.children);
+  var expanded = sections.filter(function(section) { return section.open; }).length;
+  if (!expanded || !promptPreviewList.clientHeight) return;
+  var gap = parseFloat(getComputedStyle(promptPreviewList).rowGap) || 0;
+  var available = promptPreviewList.clientHeight - gap * (sections.length - 1);
+  sections.forEach(function(section) {
+    var heading = section.firstElementChild;
+    available -= heading.getBoundingClientRect().height + section.offsetHeight - section.clientHeight;
+  });
+  promptPreviewList.style.setProperty('--pp-section-max-height', Math.max(36, Math.floor(available / expanded)) + 'px');
+}
+if (typeof ResizeObserver === 'function') new ResizeObserver(sizePromptPreviewSections).observe(promptPreviewList);
+else window.addEventListener('resize', sizePromptPreviewSections);
+
 // 预览「加号 → 提示词」打开时所在的窗口。
 function openPromptPreview() {
   var idx = openingChatCharIdx, char = charList[idx];
@@ -235,22 +251,27 @@ function renderPromptPreview(idx, char, drama) {
     ['after', '3 · 最后读', '写法和回复格式，离这次回复最近。']
   ].forEach(function(pair) {
     var history = pair[0] === 'history', items = slots[pair[0]];
-    var section = document.createElement(history ? 'details' : 'section');
-    section.className = 'pp-section' + (history ? ' pp-history' : '');
-    var heading = document.createElement(history ? 'summary' : 'div');
+    var section = document.createElement('details');
+    section.className = 'pp-section';
+    var heading = document.createElement('summary');
     heading.className = 'pp-section-title';
-    heading.textContent = pair[1] + (history ? ' · ' + historyCount + ' 条' : ' · ' + items.length + ' 段');
+    heading.textContent = pair[1] + (history ? ' · ' + historyCount.toLocaleString() + ' 条' : ' · ' + items.length + ' 段');
     section.appendChild(heading);
+    var scroll = document.createElement('div');
+    scroll.className = 'pp-section-body';
+    scroll.tabIndex = 0;
+    scroll.setAttribute('role', 'region');
+    scroll.setAttribute('aria-label', pair[1]);
     var note = document.createElement('p');
     note.className = 'pp-sec-note';
     note.textContent = pair[2] + (pair[0] === 'before' && char.isGroup ? '群聊不读每个人自己的记忆库。' : '');
-    section.appendChild(note);
+    scroll.appendChild(note);
     if (history && lastRequest) {
       var receipt = document.createElement('p');
       receipt.className = 'pp-media-hint pp-media-receipt';
       receipt.textContent = new Date(lastRequest.time).toLocaleTimeString('zh-CN', { hour12: false }) +
         ' 最近一次请求 · 原图 ' + lastRequest.counts.images + ' 张 · 原音 ' + lastRequest.counts.audio + ' 条';
-      section.appendChild(receipt);
+      scroll.appendChild(receipt);
     }
     if (history && msgs.some(function(m) { return m.previewMedia || Array.isArray(m.content); })) {
       var guide = document.createElement('p');
@@ -258,33 +279,26 @@ function renderPromptPreview(idx, char, drama) {
       guide.textContent = char.isGroup
         ? '群聊附件按当前配置预估。成员各用自己的模型时，附件以各自接口支持为准。'
         : '原件随本轮新消息发送。旧附件默认带描述或转写，引用和回查可重新附上原件。接口兼容或音频处理失败时可能改用文字。';
-      section.appendChild(guide);
+      scroll.appendChild(guide);
     }
-    if (history && items.length) {
-      var scroll = document.createElement('div');
-      scroll.className = 'pp-history-scroll';
-      scroll.tabIndex = 0;
-      scroll.setAttribute('role', 'region');
-      scroll.setAttribute('aria-label', '聊天记录，从旧到新');
-      scroll.append(...items);
-      section.appendChild(scroll);
-      section.addEventListener('toggle', function() {
-        if (!section.open) return;
-        scroll.scrollTop = scroll.scrollHeight;
-        var visible = list.getBoundingClientRect();
-        var bounds = section.getBoundingClientRect();
-        if (bounds.bottom > visible.bottom) {
-          list.scrollTop += Math.min(bounds.bottom - visible.bottom, Math.max(0, bounds.top - visible.top));
-        }
-      });
-    } else if (items.length) {
-      section.append(...items);
-    } else if (!history) {
+    if (!items.length && !history) {
       var none = document.createElement('p');
       none.className = 'pp-sec-note';
       none.textContent = '这次没有';
-      section.appendChild(none);
+      scroll.appendChild(none);
     }
+    section.appendChild(scroll);
+    var populated = false;
+    section.addEventListener('toggle', function() {
+      if (section.open && !populated) {
+        var fragment = document.createDocumentFragment();
+        items.forEach(function(item) { fragment.appendChild(item); });
+        scroll.appendChild(fragment);
+        populated = true;
+      }
+      sizePromptPreviewSections();
+      if (section.open && history) scroll.scrollTop = scroll.scrollHeight;
+    });
     list.appendChild(section);
   });
   totalEl.textContent = '约 ' + total.toLocaleString() + ' Token · 按文字估算';

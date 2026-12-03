@@ -432,7 +432,7 @@ function openPrivateCallScreen(ctx, mode) {
   callPresets.forEach(function(p, i) { callStt.add(new Option(p.name || p.model, String(i))); });
   async function callTranscribe(src) {
     var preset = callStt.value === '' ? null : callPresets[Number(callStt.value)];
-    var text = String(await (preset ? sttTranscribeWhisper(src, preset) : sttTranscribe(src)) || '').trim();
+    var text = String(await (preset ? sttWithEndpoint(src, Object.assign({ method: sttEndpoint().method }, preset)) : sttTranscribe(src)) || '').trim();
     return /^[（(\[【]?\s*(?:听不清|无法转写|没有识别出文字|无语音|静音)\s*[）)\]】]?[。！!]*$/.test(text) ? '' : text;
   }
   var miniSelect = optionsPanel.querySelector('[data-mini-option] select');

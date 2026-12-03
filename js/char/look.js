@@ -12,13 +12,7 @@ chatBgPreview.style.background = selectedChatBgColor;
 
 chatBgSwatches.querySelectorAll('.chat-bg-swatch').forEach(function(swatch) {
   swatch.addEventListener('click', function() {
-    selectedChatBgColor = this.dataset.color;
-    selectedChatBgImage = '';
-    chatBgSwatches.querySelectorAll('.chat-bg-swatch').forEach(function(s) {
-      s.classList.remove('selected');
-    });
-    this.classList.add('selected');
-    chatBgPreview.style.background = selectedChatBgColor;
+    previewChatBg({ color: this.dataset.color, image: '' });
   });
 });
 
@@ -72,14 +66,3 @@ document.getElementById('bubbleEffectChips').querySelectorAll('.bubble-effect-ch
 // 角色设置 — 自定义 CSS
 // =============================================
 var customCssInput    = document.getElementById('customCssInput');
-var customCssApplyBtn = document.getElementById('customCssApplyBtn');
-// 应用 = 预览：把当前表单（含背景/气泡/CSS）套到聊天室；点「保存」才写入角色
-customCssApplyBtn.addEventListener('click', function() {
-  applyChatRoomStyle(readCharForm());
-  customCssApplyBtn.classList.add('applied');
-  customCssApplyBtn.textContent = '已应用';
-  setTimeout(function() {
-    customCssApplyBtn.classList.remove('applied');
-    customCssApplyBtn.textContent = '应用';
-  }, 1800);
-});

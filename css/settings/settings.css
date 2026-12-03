@@ -90,8 +90,8 @@
 .field-input {
   width: 100%; border: none; outline: none;
   background: rgba(0,0,0,0.045);
-  border-radius: 10px;
-  padding: 9px 12px;
+  border-radius: var(--mphone-input-radius);
+  padding: 8px 12px;
   font-size: 14px; color: #333;
   font-family: inherit;
 }
@@ -102,7 +102,7 @@
 .field-password-row {
   display: flex; align-items: center;
   background: rgba(0,0,0,0.045);
-  border-radius: 10px;
+  border-radius: var(--mphone-input-radius);
   padding: 0 8px 0 12px;
 }
 
@@ -140,7 +140,7 @@
 .model-select-trigger {
   display: flex; align-items: center; width: 100%;
   background: rgba(0,0,0,0.045);
-  border: 0; border-radius: 10px;
+  border: 0; border-radius: var(--mphone-input-radius);
   padding: 9px 10px 9px 12px;
   font: inherit; text-align: left; cursor: pointer;
 }
@@ -388,7 +388,7 @@
 textarea.field-input { resize: vertical; font-family: inherit; line-height: 1.5; }
 
 /* 设置 — 数据管理：左侧占用圆环，右侧备份 / 导入 */
-.data-overview { display: flex; align-items: center; gap: 16px; padding: 8px 0 4px; }
+.data-overview { position: relative; padding: 8px 0 4px; }
 .data-donut-wrap { position: relative; width: 104px; height: 104px; flex-shrink: 0; }
 .data-donut { width: 100%; height: 100%; transform: rotate(-90deg); }
 .data-donut-center {
@@ -397,9 +397,6 @@ textarea.field-input { resize: vertical; font-family: inherit; line-height: 1.5;
 }
 .data-donut-center b { font-size: 14px; color: #333; }
 .data-donut-center small { font-size: 10px; color: #aaa; margin-top: 2px; }
-.data-side { flex: 1; min-width: 0; }
-.data-side .row-label { font-size: 14px; }
-.data-side .card-row { cursor: pointer; }
 .data-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0 2px; }
 .data-legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #777; }
 .data-legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
@@ -469,6 +466,7 @@ textarea.field-input { resize: vertical; font-family: inherit; line-height: 1.5;
   cursor: pointer;
 }
 .api-preset-trigger {
+  border-radius: var(--mphone-input-radius);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -755,7 +753,7 @@ select.img-pick-src { display: none; }
 #settingsScreen .settings-subnav { padding: 4px 12px; gap: 4px; }
 #settingsScreen .settings-subnav-item { min-height: 34px; padding: 5px 1px; }
 #settingsScreen .api-test-row, #appMemory .api-test-row { gap: 6px; margin-top: 6px; }
-#settingsScreen .data-overview { gap: 10px; padding-top: 3px; }
+#settingsScreen .data-overview { --data-donut-size: 74px; padding-top: 3px; }
 #settingsScreen .data-action {
   width: 100%; padding: 4px 0; min-height: 35px; border: 0; border-bottom: 1px solid rgba(0,0,0,0.045);
   background: transparent; text-align: left; justify-content: space-between; gap: 5px; font: inherit;
@@ -813,7 +811,7 @@ select.img-pick-src { display: none; }
 }
 .setting-help[open] > summary + .auto-row { margin-top: 4px; }
 
-#settingsScreen .data-donut-wrap { width: 74px; height: 74px; }
+#settingsScreen .data-donut-wrap { width: var(--data-donut-size); height: var(--data-donut-size); }
 #settingsScreen .data-action { min-height: 42px; }
 #settingsScreen .data-quota { color: #807a7d; }
 
@@ -1058,29 +1056,35 @@ select.img-pick-src { display: none; }
 .appearance-transfer { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 #appAppearance .appearance-transfer .section-label { flex: 1; margin: 0; padding: 0; }
 .appearance-transfer > button { flex: none; padding: 4px 10px; font-size: 12px; }
-#settingsScreen .data-overview { align-items: flex-start; }
-#settingsScreen .data-donut-wrap { margin-top: 2px; }
-.data-backup-actions {
+#settingsScreen .data-donut-wrap {
+  position: absolute;
+  top: 5px;
+  inset-inline-start: 0;
+}
+.data-backup-actions, .data-storage-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 12px;
 }
-#settingsScreen .data-side .data-action { min-width: 0; }
+#settingsScreen .data-backup-actions, #settingsScreen .data-storage-details > summary {
+  margin-inline-start: calc(var(--data-donut-size) + 10px);
+}
+#settingsScreen .data-overview .data-action { min-width: 0; cursor: pointer; }
 #settingsScreen .data-backup-actions .data-action { border-bottom: 1px solid rgba(0,0,0,0.08); }
-#settingsScreen .data-side .row-label { white-space: nowrap; }
-#settingsScreen .data-side .data-icon { width: 25px; height: 25px; }
-#settingsScreen .data-side .data-action:disabled { opacity: .55; cursor: default; }
+#settingsScreen .data-storage-actions .data-action { border-bottom: 0; }
+#settingsScreen .data-overview .row-label { white-space: nowrap; }
+#settingsScreen .data-overview .data-icon { width: 25px; height: 25px; }
+#settingsScreen .data-overview .data-action:disabled { opacity: .55; cursor: default; }
 #settingsScreen .data-storage-details > summary { min-height: 36px; }
-#settingsScreen .data-storage-details #dataReset { border-bottom: 0; }
 #settingsScreen #dataReset .row-label { color: #97505b; }
 .data-icon-compress { background: #ede7f6; }
 .data-icon-compress svg { stroke: #8162a3; }
 .data-icon-clear { background: #f3e1e4; }
 .data-icon-clear svg { stroke: #a35b65; }
 @media (max-width: 360px) {
-  #settingsScreen .data-donut-wrap { width: 62px; height: 62px; }
-  #settingsScreen .data-backup-actions { column-gap: 6px; }
-  #settingsScreen .data-side .data-icon { width: 22px; height: 22px; }
+  #settingsScreen .data-overview { --data-donut-size: 62px; }
+  #settingsScreen .data-backup-actions, #settingsScreen .data-storage-actions { column-gap: 6px; }
+  #settingsScreen .data-overview .data-icon { width: 22px; height: 22px; }
 }
 
 #settingsScreen .media-image-panel {
@@ -1100,3 +1104,5 @@ select.img-pick-src { display: none; }
   font-weight: 600;
 }
 #settingsScreen .media-vision-heading > :first-child { flex-shrink: 0; }
+
+#settingsScreen #sttMethod { width: auto; max-width: 62%; flex: 0 1 auto; }

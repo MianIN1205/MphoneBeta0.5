@@ -4,10 +4,20 @@
 // 报错对照表：按顺序找第一条对得上的。test 拿到 { msg（小写的原文）, status（状态码，没有就是 0） }
 // =============================================
 var ERROR_TABLE = [
+  { id: 'sleeping', test: function(e) { return /小手机正在休眠/.test(e.msg); },
+    title: '小手机正在休眠',
+    reasons: ['休眠期间会暂停 API 连接'],
+    fixes: ['在 设置 → 辅助功能 里关闭「休眠」'] },
+
   { id: 'noapi', test: function(e) { return /请先在设置中填写 api|请先填写 api|请先选择模型/.test(e.msg); },
     title: '还没设置好 API',
     reasons: ['设置里的接口地址、密钥还没填，或者还没选模型', '填了但没点「当前应用」保存'],
     fixes: ['打开 设置 → 主API，填好接口地址和密钥，选好模型，点「当前应用」', '如果这个聊天在便捷拓展栏里单独选了模型预设，检查那套预设填全了没有'] },
+
+  { id: 'noVisibleReply', test: function(e) { return /没有可显示的回复/.test(e.msg); },
+    title: '收到输出，但没有可显示的回复',
+    reasons: ['这轮可能只有思考、标签或当前窗口不会显示的动作，没有留下可显示的正文'],
+    fixes: ['如果反复发生，先对照接口的这轮回复正文和角色的思考、动作设置'] },
 
   { id: 'empty', test: function(e) { return /未收到回复内容|empty response|no content/.test(e.msg); },
     title: '没收到回复内容',
@@ -185,7 +195,7 @@ function errRemember(hist, err, ctx, placement) {
   return p;
 }
 var ERR_SHORT_BY_KIND = {
-  noapi: '未配置 API', empty: '空回复', refusal: '内容受限', context: '上下文过长',
+  noapi: '未配置 API', empty: '空回复', noVisibleReply: '没有可显示的回复', refusal: '内容受限', context: '上下文过长',
   auth: '认证失败', money: '额度不足', forbidden: '权限受限', notfound: '接口或模型不存在',
   toolarge: '请求过大', ratelimit: '请求限流', timeout: '请求超时', server: '服务异常',
   network: '网络连接失败', delivery: '回复接收中断', cors: '跨域受限', offline: '设备离线',

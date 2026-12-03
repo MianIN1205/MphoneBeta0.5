@@ -10,6 +10,18 @@ var assistCfg = Object.assign({ notify: false, keepAlive: false, fakeStream: tru
 if (!mphoneStore.load('mphone_fakestream_on', false)) { assistCfg.fakeStream = true; mphoneStore.save('mphone_assist', assistCfg); mphoneStore.save('mphone_fakestream_on', true); }   // 以前存过「关」的也打开一次
 function saveAssistCfg() { mphoneStore.save('mphone_assist', assistCfg); }
 
+var apiSleepInput = document.getElementById('apiSleepOn');
+var apiSleepHint = document.getElementById('apiSleepHint');
+function paintApiSleep() {
+  apiSleepInput.checked = mphoneIsSleeping();
+  apiSleepHint.textContent = mphoneIsSleeping()
+    ? '休眠中。关闭开关即可恢复 API 连接和主动消息。'
+    : '开启后暂停 API 和云端连接，本地功能照常使用。';
+}
+apiSleepInput.addEventListener('change', function() { setMphoneSleep(this.checked); });
+window.addEventListener('mphone-api-sleep-change', paintApiSleep);
+paintApiSleep();
+
 var notifyOnInput    = document.getElementById('notifyOn');
 var keepAliveOnInput = document.getElementById('keepAliveOn');
 var notifyHintEl     = document.getElementById('notifyHint');

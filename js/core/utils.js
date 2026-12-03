@@ -301,12 +301,12 @@ document.addEventListener('pointerdown', function(e) {
 });
 
 // Toast 提示（屏幕偏上方小弹窗）
-function showToast(msg, type) {
+function showToast(msg, type, options) {
   var toast = document.createElement('div');
   toast.textContent = msg;
   toast.style.cssText = [
     'position:fixed',
-    'top:60px',
+    options && options.top ? 'top:calc(8px + env(safe-area-inset-top, 0px))' : 'top:60px',
     'left:50%',
     'transform:translateX(-50%)',
     // 半透明 + 毛玻璃：后面的内容隐约透出来，字还看得清；type 为 'plain' 时是白色底、深灰字（新动态这类普通消息）

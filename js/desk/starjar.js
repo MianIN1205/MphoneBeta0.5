@@ -46,6 +46,7 @@ function starTakeTag(char, text) {
 // ---------- 每天一颗：消息列表里的每个角色每天给用户写一张小纸条（小手机开着时慢慢写，一个接一个） ----------
 var starDailyBusy = false, starDailyRetry = {};
 function starDailyTick() {
+  if (mphoneIsSleeping()) return;
   if (starDailyBusy || !charList.length) return;
   var api = getApiCfg();
   if (!api.url || !api.key || !api.model) return;

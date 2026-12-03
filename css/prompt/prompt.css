@@ -105,7 +105,7 @@
   border: none;
   outline: none;
   background: rgba(0,0,0,0.045);
-  border-radius: 10px;
+  border-radius: var(--mphone-input-radius);
   padding: 10px 12px;
   font-size: 13px;
   color: #333;
@@ -235,14 +235,14 @@
 
 .pf-text-input {
   width: 100%; border: none; outline: none;
-  background: rgba(0,0,0,0.045); border-radius: 10px;
+  background: rgba(0,0,0,0.045); border-radius: var(--mphone-input-radius);
   padding: 9px 12px; font-size: 13px; color: #333; font-family: inherit;
 }
 .pf-text-input::placeholder { color: #ccc; }
 
 .pf-textarea {
   width: 100%; border: none; outline: none;
-  background: rgba(0,0,0,0.045); border-radius: 10px;
+  background: rgba(0,0,0,0.045); border-radius: var(--mphone-input-radius);
   padding: 10px 12px; font-size: 13px; color: #333;
   font-family: inherit; resize: none; line-height: 1.6; min-height: 80px;
 }
@@ -469,12 +469,13 @@
 
 /* 注入预览（js/prompt/scene.js） */
 .prompt-preview-modal { width: min(330px, calc(100% - 24px)); height: 82%; max-height: 82%; }
-.prompt-preview-modal > .mine-acc-actions { flex-shrink: 0; }
+.prompt-preview-modal > .mine-acc-title, .prompt-preview-modal > .mine-acc-actions { flex-shrink: 0; }
 .prompt-preview-total { flex-shrink: 0; font-size: 11px; color: #806570; text-align: center; }
 .prompt-preview-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .prompt-preview-item { border-radius: 10px; background: rgba(250,244,246,0.95); padding: 6px 9px; }
 .pp-item-head { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: #805f6b; }
-.prompt-preview-item summary { cursor: pointer; }
+.prompt-preview-item > summary { cursor: pointer; list-style: none; }
+.prompt-preview-item > summary::-webkit-details-marker { display: none; }
 .prompt-preview-item summary::after { content: '›'; flex: 0 0 auto; line-height: 1; }
 .prompt-preview-item[open] summary::after { transform: rotate(90deg); }
 .prompt-preview-item.role-user { background: rgba(236,244,252,0.95); }
@@ -484,18 +485,30 @@
 .pp-heads { flex: 1; min-width: 0; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-tk, .pp-depth { flex-shrink: 0; font-size: 10px; color: #806570; }
 .pp-depth { padding: 1px 4px; border-radius: 5px; color: #795563; background: #f1e3ea; }
-.pp-section { flex-shrink: 0; display: flex; flex-direction: column; gap: 5px; }
-.pp-section-title { padding: 5px 4px 1px; color: #745262; font-size: 12px; font-weight: 600; }
+.pp-section { flex-shrink: 0; border-bottom: 1px solid #eed4df; }
+.pp-section-title {
+  display: flex; align-items: center; gap: 6px;
+  min-height: 30px; padding: 4px;
+  color: #745262; font-size: 12px; font-weight: 600;
+  cursor: pointer; list-style: none;
+}
+.pp-section-title::-webkit-details-marker { display: none; }
+.pp-section-title::before {
+  content: ''; flex: none;
+  border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+  border-left: 6px solid currentColor;
+}
+.pp-section[open] > .pp-section-title::before { transform: rotate(90deg); }
+.pp-section-body {
+  max-height: var(--pp-section-max-height, 120px);
+  overflow-y: auto; overscroll-behavior-y: contain;
+}
+.pp-section-body > .prompt-preview-item + .prompt-preview-item { margin-top: 5px; }
 .pp-sec-note { margin: 0 4px 2px; font-size: 11px; line-height: 1.45; color: #a08090; font-weight: 400; }
 .pp-who { flex: 0 0 auto; font-size: 11px; font-weight: 600; color: #c05070; }
 .prompt-preview-item.role-user .pp-who { color: #5a7ea8; }
 .prompt-preview-item.pp-line { padding: 4px 9px; }
 .prompt-preview-item.pp-insert { background: rgba(255,244,248,0.98); box-shadow: inset 2px 0 0 #e7b3c4; }
-.pp-history { border-block: 1px solid #eed4df; }
-.pp-history > summary { cursor: pointer; padding: 8px 4px; }
-.pp-history-scroll { max-height: min(320px, 40dvh); overflow-y: auto; overscroll-behavior-y: contain; }
-.pp-history-scroll > .prompt-preview-item { margin-bottom: 5px; }
-.pp-history-scroll > .prompt-preview-item:last-child { margin-bottom: 0; }
 .pp-media-hint { margin: 0 4px 7px; font-size: 11px; line-height: 1.5; color: #806570; }
 .pp-media-receipt { font-weight: 600; }
 

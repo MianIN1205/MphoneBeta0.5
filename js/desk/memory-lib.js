@@ -684,7 +684,7 @@ document.getElementById('memEditSave').addEventListener('click', function() {
   var date = precision === 'none' ? null : memParseDate(memEditWhen.value, precision);
   if (precision !== 'none' && !date) { shakeEl(memEditWhen); showToast('请检查发生时间', 'error'); return; }
   if (e.m) {
-    if (e.m.text !== text) { e.m.text = text.slice(0, typeof memTextMax === 'function' ? memTextMax(memEditType === 'short' ? 'short' : 'long') : 300); delete e.m.emb; delete e.m.embModel; }
+    if (e.m.text !== text) { e.m.text = text.slice(0, typeof memTextMax === 'function' ? memTextMax(memEditType === 'short' ? 'short' : 'long') : 300); delete e.m.emb; delete e.m.embModel; delete e.m.organizedTo; delete e.m.organizedIds; delete e.m.organizedIncomplete; }
     if (memEditType === 'tl') e.m.tl = 1; else delete e.m.tl;
     if (date) { e.m.when = date.time; e.m.whenPrecision = date.precision; }
     else { delete e.m.when; delete e.m.whenPrecision; }
@@ -721,7 +721,32 @@ document.getElementById('memEmbedTest').addEventListener('click', function() {
 });
 
 // ---------- 给以前记的补上心情和画面（长期 / 珍贵里还没有情绪和线索的）：一次 20 条，线索只能从原文里找，不编 ----------
-function memUntagged(char) { return memList(char.id).filter(function(m) { return m.type !== 'short' && !m.tl && !m.emo && !(m.cues && m.cues.length) && !m.tagTried; }); }
+function memUntagged(char) { return memPromptList(char.id).filter(function(m) { return m.type !== 'short' && !m.tl && !m.emo && !(m.cues && m.cues.length) && !m.tagTried; }); }
+function memFillTagBatch(char, batch, automatic) {
+  var originals = batch.map(function(m) { return m.text; });
+  var ask = '下面是' + memCharName(char) + '的几条记忆。给每条补三样东西：\n' +
+    '1. emo：当时的心情，只能从这些里选一个：' + MEM_EMOS.join('、') + '（看不出就留空）\n' +
+    '2. w：情绪强度 1～3，越难忘越高\n' +
+    '3. cues：3～6 个线索，只能从这条记忆原文里取具体的东西（看到的、听到的、闻到的、吃到的、摸到的、地点、物件、人），原文里没有的不要编；实在没有就少写\n' +
+    '只输出 JSON 数组，不要别的字：[{"i":序号,"emo":"…","w":2,"cues":["…"]}]\n\n' +
+    batch.map(function(m, i) { return i + '. ' + m.text.slice(0, 700); }).join('\n');
+  return callApiOnce([{ role: 'user', content: ask }], char).then(function(text) {
+    var arr = JSON.parse(String(text).replace(/^[\s\S]*?(\[[\s\S]*\])[\s\S]*$/, '$1'));
+    if (!Array.isArray(arr)) throw new Error('模型没有返回有效的线索');
+    var cfg = memCfgOf(char), list = memList(char.id);
+    if (mphoneIsSleeping() || charList.indexOf(char) < 0 || (automatic && (!cfg.on || !cfg.write || !cfg.autoEnrich))) return;
+    batch.forEach(function(m, i) {
+      if (list.indexOf(m) < 0 || m.text !== originals[i] || m.emo || (m.cues && m.cues.length)) return;
+      var hit = arr.find(function(x) { return x && Number(x.i) === i; });
+      if (hit) memSetTags(m, { emo: hit.emo, emoW: hit.w, cues: (Array.isArray(hit.cues) ? hit.cues : []).filter(function(c) {
+        return originals[i].indexOf(String(c).trim()) >= 0;
+      }) });
+      if (!m.emo && !(m.cues && m.cues.length)) m.tagTried = 1;
+    });
+    saveMemStore();
+  });
+}
+
 function memFillTags(char, btn) {
   var todo = memUntagged(char);
   if (!todo.length || btn.disabled) return;
@@ -730,20 +755,7 @@ function memFillTags(char, btn) {
     var batch = todo.slice(done, done + 20);
     if (!batch.length) { btn.disabled = false; saveMemStore(); renderMemLib(); showToast('✓ 补好了 ' + done + ' 条', 'success'); return; }
     btn.textContent = '正在补… ' + done + ' / ' + todo.length;
-    var ask = '下面是' + memCharName(char) + '的几条记忆。给每条补三样东西：\n' +
-      '1. emo：当时的心情，只能从这些里选一个：' + MEM_EMOS.join('、') + '（看不出就写 平静）\n' +
-      '2. w：情绪强度 1～3，越难忘越高\n' +
-      '3. cues：3～6 个线索，只能从这条记忆原文里取具体的东西（看到的、听到的、闻到的、吃到的、摸到的、地点、物件、人），原文里没有的不要编；实在没有就少写\n' +
-      '只输出 JSON 数组，不要别的字：[{"i":序号,"emo":"…","w":2,"cues":["…"]}]\n\n' +
-      batch.map(function(m, i) { return i + '. ' + m.text; }).join('\n');
-    callApiOnce([{ role: 'user', content: ask }], char).then(function(text) {
-      var arr = [];
-      try { arr = JSON.parse(String(text).replace(/^[\s\S]*?(\[[\s\S]*\])[\s\S]*$/, '$1')); } catch (_) {}
-      batch.forEach(function(m, i) {
-        var hit = (Array.isArray(arr) ? arr : []).filter(function(x) { return x && +x.i === i; })[0];
-        if (hit) memSetTags(m, { emo: hit.emo, emoW: hit.w, cues: (Array.isArray(hit.cues) ? hit.cues : []).filter(function(c) { return m.text.indexOf(String(c).trim()) >= 0; }) });   // 原文里没有的线索丢掉
-        else m.tagTried = 1;   // 没补上的不再反复问
-      });
+    memFillTagBatch(char, batch, false).then(function() {
       done += batch.length;
       saveMemStore();
       step();

@@ -85,7 +85,7 @@ function hubApi(path, opt, target) {
   var cfg = target || hubCfg();   // target：这次连的是哪个记忆库（不写就是默认的）
   opt = opt || {};
   opt.headers = Object.assign({ 'content-type': 'application/json', authorization: 'Bearer ' + cfg.pass }, opt.headers || {});
-  return fetch(cfg.url + path, opt).then(function(r) {
+  return mphoneApiFetch(cfg.url + path, opt).then(function(r) {
     return r.json().catch(function() { return {}; }).then(function(j) {
       if (!r.ok || !j.ok) throw new Error(r.status === 401 ? '密码不对' : (j.error || ('出错了 ' + r.status)));
       return j;
@@ -195,6 +195,10 @@ function hubApplyRow(row, state, chars) {
 var hubBusy = false, hubLastAt = 0, hubLastErr = '';
 // 同步一次：每个记忆库轮着来，先拉（别处的新东西放进手机），再推（手机里新的、改过的、删掉的）；一个连不上不耽误别的
 function hubSync(manual) {
+  if (mphoneIsSleeping()) {
+    if (manual) showToast(mphoneSleepError().message, 'plain');
+    return Promise.resolve(false);
+  }
   var targets = hubTargets();
   if (!targets.length) { if (manual) showToast('还没连记忆库，先点「连接设置」', 'error'); return Promise.resolve(false); }
   if (hubBusy) return Promise.resolve(false);
@@ -515,10 +519,10 @@ function hubReadForm() {
   return { url: url, pass: document.getElementById('hubPass').value };
 }
 function hubTry(f) {
-  return fetch(f.url + '/api/ping').then(function(r) { return r.json(); }).then(function(j) {
+  return mphoneApiFetch(f.url + '/api/ping').then(function(r) { return r.json(); }).then(function(j) {
     if (!j || j.app !== 'mphone-memory') throw new Error('这个网址不是眠花糖机记忆库');
     if (!j.claimed) throw new Error('记忆库还没设密码，先打开它的网址设一个');
-    return fetch(f.url + '/api/chars', { headers: { authorization: 'Bearer ' + f.pass } }).then(function(r) {
+    return mphoneApiFetch(f.url + '/api/chars', { headers: { authorization: 'Bearer ' + f.pass } }).then(function(r) {
       if (r.status === 401) throw new Error('密码不对');
       return r.json();
     });

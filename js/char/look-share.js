@@ -26,7 +26,7 @@ mountCssPresets('globalCssInput', function() { document.getElementById('globalCs
 
 // =============================================
 // 美化的导出 / 导入：{ app: 'mphone', type: 'look', chat, drama, status }，勾哪几样就导出 / 套用哪几样
-// 导入后改到这个角色的美化页上（和手动改一样立刻生效）
+// 导入后改到这个角色的美化页上（保存角色后生效）
 // =============================================
 var LOOK_STATUS_KEYS = ['statusOn', 'statusDrama', 'statusFields', 'statusTpl', 'statusCss', 'statusFind', 'statusRules'];
 var lookShareOverlay = document.getElementById('lookShareOverlay');
@@ -98,7 +98,6 @@ document.getElementById('lookShareOk').addEventListener('click', function() {
   if (pick.drama && d.drama) csLookParts.drama = JSON.parse(JSON.stringify(d.drama));
   if (pick.status && d.status) csLookParts.chat.look = Object.assign({}, csLookParts.chat.look || {}, d.status);
   setLookPartForm(csLookView);
-  liveApplyLook();
   lookShareOverlay.classList.remove('open');
-  showToast('✓ 已套用，满意了点「保存」', 'success');
+  showToast('✓ 已载入美化，保存后生效', 'success');
 });

@@ -60,6 +60,7 @@ function chatSummariesForPrompt(char, rounds, firstIncluded) {
 
 // 回复后检查：超出注意力范围且未总结的回合累计到设定值就自动总结
 function maybeAutoSummarize(idx) {
+  if (mphoneIsSleeping()) return;
   var char = charList[idx];
   var c = Object.assign({}, DEFAULT_CHAT_CFG, char && char.chatCfg || {});
   if (!char || !c.autoSum || char._sumBusy) return;
@@ -72,6 +73,48 @@ function maybeAutoSummarize(idx) {
     .catch(function(err) { console.warn('[Mphone] 自动总结失败:', err); })
     .then(function() { delete char._sumBusy; });
 }
+
+var chatSummaryOverlay = document.getElementById('chatSummaryOverlay');
+var chatSummaryText = document.getElementById('chatSummaryText');
+var chatSummaryEdit = null;
+function chatSummaryMeta(item, text) {
+  var date = new Date(item.time);
+  var tokens = text.trim() ? estTokens(text).toLocaleString() : '0';
+  return '第 ' + (item.from + 1) + '–' + item.to + ' 回合 · ' + (date.getMonth() + 1) + '/' + date.getDate() + ' · 约 ' + tokens + ' Token';
+}
+function paintChatSummaryMeta() {
+  if (chatSummaryEdit) document.getElementById('chatSummaryMeta').textContent = chatSummaryMeta(chatSummaryEdit.item, chatSummaryText.value);
+}
+function openChatSummary(char, item, listId) {
+  chatSummaryEdit = { id: char.id, item: item, listId: listId };
+  chatSummaryText.value = item.text;
+  chatSummaryText.scrollTop = 0;
+  paintChatSummaryMeta();
+  chatSummaryOverlay.classList.add('open');
+}
+function closeChatSummary() {
+  chatSummaryEdit = null;
+  chatSummaryOverlay.classList.remove('open');
+}
+closeOnBackdrop(chatSummaryOverlay, closeChatSummary);
+document.getElementById('chatSummaryCancel').addEventListener('click', closeChatSummary);
+chatSummaryText.addEventListener('input', paintChatSummaryMeta);
+document.getElementById('chatSummarySave').addEventListener('click', function() {
+  if (!chatSummaryEdit) return;
+  var draft = chatSummaryEdit;
+  var char = charList[findCharIdx(draft.id)];
+  var item = char && char.memory && char.memory.summaries.find(function(s) { return s === draft.item; });
+  if (!item) { closeChatSummary(); return; }
+  var text = chatSummaryText.value.trim();
+  if (!text) { shakeEl(chatSummaryText); return; }
+  if (text !== item.text) {
+    item.text = text;
+    delete item.sourceHash;
+    saveCharList();
+    renderMemSummaries(char, draft.listId);
+  }
+  closeChatSummary();
+});
 
 function renderMemSummaries(char, listId) {
   var list = document.getElementById(listId || 'memSumList');
@@ -88,34 +131,34 @@ function renderMemSummaries(char, listId) {
     item.className = 'mem-sum-item';
     var head = document.createElement('div');
     head.className = 'mem-sum-head';
+    var view = document.createElement('button');
+    view.type = 'button';
+    view.className = 'mem-sum-view';
     var info = document.createElement('span');
-    var d = new Date(s.time);
-    info.textContent = '第 ' + (s.from + 1) + '–' + s.to + ' 回合 · ' + (d.getMonth() + 1) + '/' + d.getDate();
+    info.className = 'mem-sum-meta';
+    info.textContent = chatSummaryMeta(s, s.text);
+    var snippet = document.createElement('span');
+    snippet.className = 'mem-sum-snippet';
+    snippet.textContent = s.text;
+    view.appendChild(info);
+    view.appendChild(snippet);
+    view.addEventListener('click', function() { openChatSummary(real, s, listId); });
     var del = document.createElement('button');
+    del.type = 'button';
     del.textContent = '删除';
     del.addEventListener('click', function() {
       openConfirm('删除这段总结？', function() {
-        mem.summaries.splice(i, 1);
-        // 删的是最后一段：这些回合重新按原文发送，之后可再次总结
-        if (i === mem.summaries.length) mem.upTo = s.from;
+        var index = mem.summaries.indexOf(s);
+        if (index < 0) return;
+        mem.summaries.splice(index, 1);
+        if (index === mem.summaries.length) mem.upTo = s.from;
         saveCharList();
         renderMemSummaries(real, listId);
       });
     });
-    head.appendChild(info);
+    head.appendChild(view);
     head.appendChild(del);
-    var ta = document.createElement('textarea');
-    ta.className = 'mem-sum-text';
-    ta.value = s.text;
-    ta.addEventListener('change', function() {
-      var text = this.value.trim();
-      if (text === s.text) return;
-      s.text = text;
-      delete s.sourceHash;
-      saveCharList();
-    });
     item.appendChild(head);
-    item.appendChild(ta);
     list.appendChild(item);
   });
 }

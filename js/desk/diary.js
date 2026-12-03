@@ -279,6 +279,7 @@ function diaryDayKey(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 function diaryTick() {
+  if (mphoneIsSleeping()) return;
   if (diaryAutoBusy || !charList.length) return;
   var api = getApiCfg();
   if (!api.url || !api.key || !api.model) return;

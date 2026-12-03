@@ -410,7 +410,6 @@ function setChatCfgForm(c) {
   $('timeOn').checked     = c.timeOn;
   $('batteryOn').checked  = c.batteryOn !== false;
   $('timeZone').value     = c.timeZone;
-  $('memAutoSumSub').classList.toggle('open', c.autoSum);
 }
 
 function readChatCfgForm() {
@@ -545,7 +544,7 @@ function syncDramaStatusForm() {
 csDramaStatusWrap.addEventListener('change', function() {
   syncDramaStatusForm();
   clearTimeout(csLookTimer);
-  liveApplyLook();
+  refreshLookDraft();
 });
 function lookPartsOf(char) {
   // 两边各拷一份，互不牵连；剧情窗口没单独设置过时只借聊天窗口的背景和颜色（viewLookPart，不带聊天的 CSS 和聊天专用的气泡模板）
@@ -680,30 +679,25 @@ function paintLookPreview() {
   renderBubbleTpls();   // 换了主题色、透明度，模板小卡片跟着变
 }
 
-// 美化页的改动立刻生效：写回角色并刷新聊天窗口（新建角色只更新预览）
+// 美化只更新设置页里的草稿和预览，保存角色时才应用到聊天室。
+function previewChatBg(bg) {
+  setChatBgForm(bg);
+  csLookParts[csLookView].chatBg = { color: selectedChatBgColor, image: selectedChatBgImage };
+  paintLookPreview();
+}
 var csLookTimer = null;
-function liveApplyLook() {
+function refreshLookDraft() {
   csLookParts[csLookView] = readLookPartForm();
   paintLookPreview();
-  var char = charList[editingCharIndex];
-  if (!char || !appCharSetting.classList.contains('active')) return;
-  var c = csLookParts.chat;
-  char.chatBg = c.chatBg;
-  char.bubble = c.bubble;
-  char.look = c.look;
-  char.customCss = c.customCss;
-  char.dramaLook = csLookParts.drama;
-  saveCharList();
-  if (charList[openingChatCharIdx] === char && typeof applyChatRoomStyle === 'function') applyChatRoomStyle(char);
 }
-function scheduleLiveLook() {
+function scheduleLookPreview() {
   clearTimeout(csLookTimer);
-  csLookTimer = setTimeout(liveApplyLook, 150);
+  csLookTimer = setTimeout(refreshLookDraft, 150);
 }
 ['click', 'input', 'change'].forEach(function(ev) {
   document.getElementById('csLookPage').addEventListener(ev, function(e) {
-    if (e.target.closest('#csLookViewRow, #csDramaStatusWrap')) return;
-    scheduleLiveLook();
+    if (e.target.closest('#csLookViewRow, #csDramaStatusWrap, #csLookBackground')) return;
+    scheduleLookPreview();
   });
 });
 
@@ -714,6 +708,7 @@ function updateCharBirthPlaceholder() {
 charBirthInput.addEventListener('input', updateCharBirthPlaceholder);
 
 function fillCharForm(char) {
+  clearTimeout(csLookTimer);
   document.getElementById('charName').value     = char.charName      || '';
   document.getElementById('charHandle').value = charHandleLimit(char.charHandle || '');
   document.getElementById('charAlias').value    = char.charAlias     || '';
@@ -756,7 +751,7 @@ function fillCharForm(char) {
 }
 
 // 扩展页 — 记忆权限：开关、读取条数、可写入的类型、短期保留天数、动态是否记入
-var DEFAULT_MEM_CFG = { on: true, read: true, topK: 6, write: true, types: { short: true, long: true, precious: true }, shortDays: 7, feed: false, milestone: true, budget: 0 };   // 0 = 不限制记忆额度
+var DEFAULT_MEM_CFG = { on: true, read: true, topK: 6, write: true, types: { short: true, long: true, precious: true }, shortDays: 7, feed: false, milestone: true, autoOrganize: false, autoEnrich: false, budget: 0 };   // 0 = 不限制记忆额度
 function fillMemCfgForm(m) {
   m = Object.assign({}, DEFAULT_MEM_CFG, m || {});
   var types = Object.assign({}, DEFAULT_MEM_CFG.types, m.types || {});
@@ -768,6 +763,8 @@ function fillMemCfgForm(m) {
   document.getElementById('memShortDays').value = m.shortDays;
   document.getElementById('memFeed').checked = m.feed;
   document.getElementById('memMilestone').checked = m.milestone;
+  document.getElementById('memAutoOrganize').checked = !!m.autoOrganize;
+  document.getElementById('memAutoEnrich').checked = !!m.autoEnrich;
   document.getElementById('memBudget').value = m.budget;
   document.querySelectorAll('#memTypeChips .feed-visible-chip').forEach(function(c) { c.classList.toggle('on', !!types[c.dataset.type]); });
 }
@@ -784,6 +781,8 @@ function readMemCfgForm() {
     shortDays: num('memShortDays', 7, 1, 60),
     feed:      document.getElementById('memFeed').checked,
     milestone: document.getElementById('memMilestone').checked,
+    autoOrganize: document.getElementById('memAutoOrganize').checked,
+    autoEnrich: document.getElementById('memAutoEnrich').checked,
     budget:    num('memBudget', 0, 0, 100000)
   };
 }
@@ -1100,9 +1099,6 @@ csPages.addEventListener('touchstart', function(e) {
 });
 
 // 子选项随开关展开
-document.getElementById('memAutoSum').addEventListener('change', function() {
-  document.getElementById('memAutoSumSub').classList.toggle('open', this.checked);
-});
 document.getElementById('statusOn').addEventListener('change', function() {
   document.getElementById('statusSub').classList.toggle('open', this.checked);
 });

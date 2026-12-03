@@ -354,7 +354,7 @@ function llmToolChat(msgs, opts) {
     function send() {
       if (opts.signal && opts.signal.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
       llmReportRequestMedia(prepared.messages, opts.onRequestMedia);
-      return fetch(base.url, Object.assign({}, base.init, { body: JSON.stringify(body) })).then(function(res) {
+      return mphoneApiFetch(base.url, Object.assign({}, base.init, { body: JSON.stringify(body) })).then(function(res) {
         if (!res.ok) return apiError(res);
         return readReplyBody(res.json());
       }).then(function(j) {
@@ -433,6 +433,7 @@ function llmDescribeNewChatImages(msgs, cfg, opts) {
 }
 
 function llmRequest(msgs, opts) {
+  if (mphoneIsSleeping()) return Promise.reject(mphoneSleepError());
   opts = opts || {};
   var cfg = opts.cfg || getApiCfg();
   if (!cfg.url || !cfg.key || !cfg.model) return Promise.reject(new Error('请先在设置中填写 API 地址、密钥并选择模型'));
@@ -472,7 +473,7 @@ function llmRequest(msgs, opts) {
       return resolveMediaParts(prepared.messages, opts.onVoiceNotes).then(function() {
         var req = llmBuild(prepared, cfg, Object.assign({}, opts, { thinkOff: off }));
         if (!opts.signal || !opts.signal.aborted) llmReportRequestMedia(prepared.messages, opts.onRequestMedia);
-        return fetch(req.url, req.init);
+        return mphoneApiFetch(req.url, req.init);
       }).then(function(res) {
         if (!res.ok) return apiError(res);
         return llmRead(res, provider, opts.onText);
@@ -520,7 +521,7 @@ function llmListModels(url, key) {
     init = { headers: { 'Authorization': 'Bearer ' + key } };
     base += '/models';
   }
-  return fetch(base, init).then(function(r) {
+  return mphoneApiFetch(base, init).then(function(r) {
     if (!r.ok) return apiError(r);
     return r.json();
   }).then(function(d) {

@@ -394,12 +394,12 @@ function createVoiceTranscript(message, status) {
     button.focus({ preventScroll: true });
   });
   retry.addEventListener('click', async function() {
-    if (!sttReady()) { showToast('到设置 → 语音 API → 语音识别，填一个能听声音的模型', 'plain'); return; }
+    if (!sttReady()) { showToast('到设置 → 主 API → 语音设置，检查语音识别配置', 'plain'); return; }
     var src = message.voice.src, original = message.transcript, originalStatus = message.voice.transcriptStatus;
     retry.disabled = true;
     retry.textContent = '正在转写…';
     try {
-      var text = await sttTranscribeWhisper(src);
+      var text = await sttWithEndpoint(src, sttEndpoint());
       if (!message.recalled && message.voice.src === src && message.transcript === original && message.voice.transcriptStatus === originalStatus && input.hidden) {
         message.transcript = text;
         message.voice.transcriptStatus = 'stt';
@@ -512,7 +512,7 @@ var _liveSR = null;
 function liveSttOn() { return !!VoiceSR && mediaCfg.liveStt !== false; }
 function startLiveStt() {
   _liveSR = null;
-  if (!liveSttOn()) return;
+  if (mphoneIsSleeping() || !liveSttOn()) return;
   try {
     var sr = new VoiceSR();
     var capture = { recognizer: sr, savedText: '', finalText: '', interimText: '', interrupted: false, finishing: false, restarts: 0, running: true };
@@ -582,6 +582,10 @@ function abortLiveStt() {
     try { capture.recognizer.abort(); } catch (_) {}
   }
 }
+
+window.addEventListener('mphone-api-sleep-change', function() {
+  if (mphoneIsSleeping()) abortLiveStt();
+});
 
 // 按住 🎙：开始录音
 voiceRecBtn.addEventListener('pointerdown', function(e) {

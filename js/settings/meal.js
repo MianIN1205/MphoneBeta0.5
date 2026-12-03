@@ -159,7 +159,7 @@ function mealPersistentConfig(cfg) {
 }
 async function mealRequest(path, body, bearer, signal) {
   if (!mealBase) throw new Error('醞酿中，兑换服务尚未配置。');
-  const response = await fetch(mealBase + path, {
+  const response = await mphoneApiFetch(mealBase + path, {
     method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error', signal,
     headers: Object.assign({ 'Content-Type': 'application/json' }, bearer ? { Authorization: 'Bearer ' + bearer } : {}),
     body: JSON.stringify(body)

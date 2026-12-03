@@ -5,7 +5,7 @@
 // =============================================
 // mediaCfg = { vision: 是否发送真实图片, voiceMode: 'text' 转成文字 | 'audio' 发送音频, liveStt: 录音时用手机自带的识别（见 js/chat/voice.js） }
 var mediaCfg = Object.assign({ vision: true, voiceMode: 'audio', liveStt: true }, mphoneStore.load('mphone_media_cfg', {}));
-var sttCfg   = Object.assign({ url: '', key: '', model: '' }, mphoneStore.load('mphone_stt_cfg', {}));
+var sttCfg   = Object.assign({ url: '', key: '', model: '', method: 'transcriptions' }, mphoneStore.load('mphone_stt_cfg', {}));
 
 var visionFallbackForm = {
   url: document.getElementById('visionFallbackUrl'),
@@ -72,6 +72,7 @@ function fillMediaForm() {
   document.querySelectorAll('#mediaVoiceRow .pf-radio-btn').forEach(function(b) {
     b.classList.toggle('selected', b.dataset.mode === mediaCfg.voiceMode);
   });
+  document.getElementById('sttMethod').value = sttCfg.method === 'chat' ? 'chat' : 'transcriptions';
   document.getElementById('sttUrl').value = sttCfg.url;
   document.getElementById('sttKey').value = sttCfg.key;
   document.getElementById('sttModel').value = sttCfg.model;
@@ -101,7 +102,9 @@ function sttEnabled() {
 }
 function paintSttToggle() {
   paintVoiceSummary();
-  paintMediaSummary('sttSummary', sttEnabled(), sttCfg.model, 'whisper-1');
+  var chat = sttCfg.method === 'chat';
+  document.getElementById('sttModel').placeholder = chat ? '留空使用主 API 的模型' : 'whisper-1，也可以拉取后点一个';
+  paintMediaSummary('sttSummary', sttEnabled(), sttCfg.model, chat ? '聊天模型' : 'whisper-1');
   sttToggle.textContent = sttEnabled() ? '停用' : '启用';
   sttToggle.setAttribute('aria-pressed', String(sttEnabled()));
 }
@@ -110,12 +113,13 @@ function saveSttForm(enabled) {
     url: document.getElementById('sttUrl').value.trim(),
     key: document.getElementById('sttKey').value.trim(),
     model: document.getElementById('sttModel').value.trim(),
+    method: document.getElementById('sttMethod').value,
     enabled: enabled
   };
   mphoneStore.save('mphone_stt_cfg', sttCfg);
   paintSttToggle();
 }
-['sttUrl', 'sttKey', 'sttModel'].forEach(function(id) {
+['sttUrl', 'sttKey', 'sttModel', 'sttMethod'].forEach(function(id) {
   document.getElementById(id).addEventListener('change', function() { saveSttForm(sttEnabled()); });
 });
 sttToggle.addEventListener('click', function() { saveSttForm(!sttEnabled()); });
@@ -153,7 +157,8 @@ function sttFormEndpoint() {
   return sttEndpoint({
     url: document.getElementById('sttUrl').value.trim(),
     key: document.getElementById('sttKey').value.trim(),
-    model: document.getElementById('sttModel').value.trim()
+    model: document.getElementById('sttModel').value.trim(),
+    method: document.getElementById('sttMethod').value
   });
 }
 function sttCloseModels() {
@@ -172,7 +177,7 @@ document.getElementById('sttModelRefresh').addEventListener('click', function(e)
   btn.classList.add('spinning');
   llmListModels(ep.url, ep.key).then(function(models) {
     var speech = models.filter(function(id) { return /whisper|sensevoice|paraformer|fun-asr|asr|transcri|tele-speech/i.test(id); });
-    var list = speech.length ? speech : models;
+    var list = ep.method === 'chat' || !speech.length ? models : speech;
     if (!list.length) throw new Error('接口没有返回模型');
     var pop = document.getElementById('sttModelPopup');
     var current = document.getElementById('sttModel').value.trim();
@@ -192,7 +197,7 @@ document.getElementById('sttModelRefresh').addEventListener('click', function(e)
     });
     if (typeof ttsPlacePop === 'function') ttsPlacePop(pop, document.getElementById('sttModel'));
     pop.classList.add('open');
-    showToast(speech.length ? '这些是听得见声音的模型，点一个填进去' : '没单独认出语音模型，先列出全部，点一个选用', speech.length ? 'success' : 'plain');
+    showToast('点一个模型填进去，再用「测一下」确认是否支持当前转写方式', 'plain');
   }).catch(function(err) {
     showToast('没拉到：' + (err && err.message ? err.message : '请求失败'), 'error');
   }).then(function() { btn.classList.remove('spinning'); });
@@ -209,10 +214,18 @@ document.getElementById('sttTestBtn').addEventListener('click', function() {
   var bin = ''; new Uint8Array(buf).forEach(function(x) { bin += String.fromCharCode(x); });
   btn.disabled = true; hint.style.display = ''; hint.textContent = '正在连…';
   var done = function(t, ok) { hint.textContent = t; hint.style.color = ok ? '#4a9a6a' : '#c0586a'; btn.disabled = false; };
+  if (endpoint.method === 'chat') {
+    testChatAudio(endpoint).then(function(result) {
+      done(result.ok ? '✓ 聊天模型听到了 ' + result.count + ' 声，可以接收原音'
+        : '✗ 原音测试未通过：应为 ' + result.count + ' 声，模型回答「' + result.reply.slice(0, 40) + '」', result.ok);
+    }, function(err) { done('✗ 聊天原音请求失败：' + err.message, false); });
+    return;
+  }
   sttTranscribeWhisper('data:audio/wav;base64,' + btoa(bin), endpoint).then(function() { done('✓ 连上了，可以用', true); }, function(err) {
     var msg = String((err && err.message) || err);
     if (/没有识别出文字/.test(msg)) done('✓ 连上了（测试用的是一段静音，所以没有文字），可以用', true);
-    else done('✗ 连不上：' + msg.slice(0, 120), false);
+    else if (/not implemented/i.test(msg)) done('这个接口还没实现语音识别，可切换「聊天模型听写」测试原音。', false);
+    else done('✗ 语音识别请求失败：' + msg.slice(0, 120), false);
   });
 });
 
@@ -222,25 +235,33 @@ function sttEndpoint(config) {
   var main = getApiCfg();
   var url = config.url || main.url;
   var sameEndpoint = !config.url || String(config.url).replace(/\/+$/, '') === String(main.url || '').replace(/\/+$/, '');
-  return { url: url, key: config.key || (sameEndpoint ? main.key : ''), model: config.model || 'whisper-1' };
+  var method = config.method === 'chat' ? 'chat' : 'transcriptions';
+  var model = config.model || (method === 'chat' ? (sameEndpoint ? main.model : '') : 'whisper-1');
+  var endpoint = { url: url, key: config.key || (sameEndpoint ? main.key : ''), model: model, method: method };
+  return method === 'chat' && sameEndpoint && !config.key ? Object.assign({}, main, endpoint) : endpoint;
 }
-function sttReady() { var e = sttEndpoint(); return !!(e.url && e.key); }
+function sttReady() { var e = sttEndpoint(); return !!(e.url && e.key && e.model); }
 
 // 使用独立语音识别地址或密钥时，录音只发给这套配置。
+function sttWithEndpoint(src, endpoint) {
+  return endpoint.method === 'chat' ? sttTranscribeByChat(src, endpoint) : sttTranscribeWhisper(src, endpoint);
+}
 function sttTranscribe(src) {
+  var endpoint = sttEndpoint();
+  if (endpoint.method === 'chat') return sttWithEndpoint(src, endpoint);
   var separate = sttEnabled() && !!(sttCfg.url || sttCfg.key);
-  return sttTranscribeWhisper(src).catch(function(err) {
+  return sttTranscribeWhisper(src, endpoint).catch(function(err) {
     if (separate) throw err;
     var main = getApiCfg();
     if (!main.url || !main.key || !main.model) throw err;
     return sttTranscribeByChat(src).catch(function() { throw err; });
   });
 }
-function sttTranscribeByChat(src) {
+function sttTranscribeByChat(src, cfg) {
   return llmRequest([{ role: 'user', content: [
     { type: 'text', text: '请把这段语音逐字转写成文字，只输出转写结果，不要加任何说明。听不清就输出「（听不清）」。' },
     { type: 'input_audio', _voiceSrc: src }
-  ] }], { stream: false, keepMedia: true, temperature: 0 }).then(function(text) {
+  ] }], { stream: false, cfg: cfg, keepMedia: true, temperature: 0 }).then(function(text) {
     text = String(text || '').trim();
     if (!text) throw new Error('没有识别出文字');
     return text;
@@ -254,7 +275,7 @@ function sttTranscribeWhisper(src, endpoint) {
   var form = new FormData();
   form.append('file', new Blob([dataUrlToBytes(src)], { type: type }), 'voice.' + ext);
   form.append('model', e.model);
-  return fetch(e.url.replace(/\/$/, '') + '/audio/transcriptions', {
+  return mphoneApiFetch(e.url.replace(/\/$/, '') + '/audio/transcriptions', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + e.key },
     body: form
@@ -383,9 +404,8 @@ document.getElementById('mediaClearBtn').addEventListener('click', function() {
   llmClearMediaSupport();
   mediaTestResult('✓ 已重置媒体检测记录，下次发送时重新检测。', true);
 });
-document.getElementById('mediaTestAudioBtn').addEventListener('click', function() {
-  var cfg = readDraftApiConfig();
-  if (llmProvider(cfg) === 'anthropic') return mediaTestResult('当前接入方式只能用文字传递语音内容。', false);
+function testChatAudio(cfg) {
+  if (llmProvider(cfg) === 'anthropic') return Promise.reject(new Error('当前接入方式只能用文字传递语音内容。'));
   // 随机 2～5 声 880Hz 的「嘟」，16kHz 单声道 WAV
   var count = 2 + Math.floor(Math.random() * 4);
   var rate = 16000, n = Math.ceil(rate * count * 0.6), pcm = new Int16Array(n);
@@ -401,15 +421,20 @@ document.getElementById('mediaTestAudioBtn').addEventListener('click', function(
   for (var q = 0; q < n; q++) v.setInt16(44 + q * 2, pcm[q], true);
   var bin = '';
   for (var p = 0; p < bytes.length; p += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(p, p + 0x8000));
-  mediaTestResult('正在测试语音…');
-  mediaTestAsk([{ role: 'user', content: [
+  return mediaTestAsk([{ role: 'user', content: [
     { type: 'text', text: '这段音频里一共有几声「嘟」的提示音？只回答一个阿拉伯数字。' },
     { type: 'input_audio', input_audio: { data: btoa(bin), format: 'wav' } }
   ] }], cfg).then(function(reply) {
-    var ok = mediaTestNumberMatches(reply, count);
-    if (ok) llmRememberMedia(cfg, { audio: true });
-    mediaTestResult(ok ? '✓ 语音正常：模型听到了 ' + count + ' 声'
-                       : '✗ 语音测试未通过：应为 ' + count + ' 声，模型回答「' + reply.slice(0, 40) + '」', ok);
+    return { count: count, reply: reply, ok: mediaTestNumberMatches(reply, count) };
+  });
+}
+document.getElementById('mediaTestAudioBtn').addEventListener('click', function() {
+  var cfg = readDraftApiConfig();
+  mediaTestResult('正在测试语音…');
+  testChatAudio(cfg).then(function(result) {
+    if (result.ok) llmRememberMedia(cfg, { audio: true });
+    mediaTestResult(result.ok ? '✓ 语音正常：模型听到了 ' + result.count + ' 声'
+      : '✗ 语音测试未通过：应为 ' + result.count + ' 声，模型回答「' + result.reply.slice(0, 40) + '」', result.ok);
   }, function(err) { mediaTestResult('✗ 语音请求失败：' + err.message, false); });
 });
 

@@ -523,7 +523,7 @@
 .boot-tap-status {
   position: absolute;
   z-index: 500;
-  bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(120px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100% - 36px);

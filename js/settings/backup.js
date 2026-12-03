@@ -220,7 +220,7 @@ function decryptBackup(text, pass) {
 function ghFetch(path, token, opts) {
   opts = opts || {};
   opts.headers = Object.assign({ Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, opts.headers || {});
-  return fetch('https://api.github.com' + path, opts).then(function(r) {
+  return mphoneApiFetch('https://api.github.com' + path, opts).then(function(r) {
     if (r.ok) return r.json();
     return r.json().catch(function() { return {}; }).then(function(j) {
       var msg = r.status === 401 ? '令牌不对或者过期了'
@@ -243,6 +243,10 @@ function findBackupGist(token) {
 
 var cloudBusy = false, cloudTimer = null;
 function cloudBackup(manual) {
+  if (mphoneIsSleeping()) {
+    if (manual) showToast(mphoneSleepError().message, 'plain');
+    return Promise.resolve(false);
+  }
   var c = cloudCreds();
   if (!c.token || !c.pass) {
     if (manual) showToast('先填好 GitHub 令牌和备份密码', 'error');
@@ -284,7 +288,7 @@ function cloudBackup(manual) {
 
 // 自动备份：有改动后等 2 分钟再备份（连着改只备份一次），两次之间至少隔半小时
 function scheduleCloudBackup() {
-  if (!backupMeta.cloudOn || cloudTimer) return;
+  if (mphoneIsSleeping() || !backupMeta.cloudOn || cloudTimer) return;
   var wait = Math.max(2 * 60000, backupMeta.lastCloud + 30 * 60000 - Date.now());
   cloudTimer = setTimeout(function() {
     cloudTimer = null;
@@ -292,6 +296,9 @@ function scheduleCloudBackup() {
   }, wait);
 }
 
+window.addEventListener('mphone-api-sleep-change', function() {
+  if (!mphoneIsSleeping() && backupMeta.lastChange > backupMeta.lastCloud) scheduleCloudBackup();
+});
 cloudOnInput.addEventListener('change', function() {
   var c = cloudCreds();
   if (this.checked && (!c.token || !c.pass)) {
@@ -316,7 +323,7 @@ document.getElementById('cloudRestore').addEventListener('click', function() {
       if (!f) throw new Error('这个 GitHub 账号里还没有小手机的备份');
       backupMeta.gistId = id;
       // 太大的文件接口只返回一部分，要去原始地址拿全文
-      return f.truncated ? fetch(f.raw_url).then(function(r) { return r.text(); }) : f.content;
+      return f.truncated ? mphoneApiFetch(f.raw_url).then(function(r) { return r.text(); }) : f.content;
     });
   }).then(function(text) {
     return decryptBackup(text, c.pass);

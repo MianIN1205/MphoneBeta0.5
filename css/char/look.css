@@ -172,7 +172,7 @@
 .custom-css-textarea {
   width: 100%; border: none; outline: none;
   background: rgba(0,0,0,0.045);
-  border-radius: 10px;
+  border-radius: var(--mphone-input-radius);
   padding: 10px 12px;
   font-size: 11px; color: #555;
   font-family: "Courier New", Courier, monospace;
@@ -184,20 +184,13 @@
 .custom-css-textarea::placeholder { color: #ccc; font-family: inherit; }
 
 .custom-css-apply-btn {
-  width: 100%; margin-top: 10px;
-  padding: 10px 0; border: none;
-  border-radius: 12px;
-  font-size: 13px; font-weight: 600;
-  color: #888; font-family: inherit; cursor: pointer;
+  width: 100%; margin-top: 10px; padding: 10px 0; border: none; border-radius: 12px;
+  font-size: 13px; font-weight: 600; color: #888; font-family: inherit; cursor: pointer;
   background: rgba(0,0,0,0.046);
   transition: background 0.15s, color 0.15s, transform 0.13s;
 }
 .custom-css-apply-btn:active { transform: scale(0.97); opacity: 0.72; }
-.custom-css-apply-btn.applied {
-  background: rgba(208,88,88,0.10);
-  color: #D05858;
-}
-
+.custom-css-apply-btn.applied { background: rgba(208,88,88,0.10); color: #D05858; }
 
 /* 美化页：聊天窗口 / 剧情窗口 切换 + 小预览 */
 .cs-look-view { margin: 4px 0 10px; }

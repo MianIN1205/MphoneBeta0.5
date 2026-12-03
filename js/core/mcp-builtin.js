@@ -57,7 +57,7 @@ function mcpBuiltinTools() {
 function mbFetch(url) {
   var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
   var timer = ctrl ? setTimeout(function() { ctrl.abort(); }, 20000) : 0;
-  return fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function(r) {
+  return mphoneApiFetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function(r) {
     clearTimeout(timer);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r;
@@ -97,7 +97,7 @@ function mbReadUrl(a, signal) {
   if (!/^https?:\/\//i.test(u)) return Promise.resolve('这不是一个网址：' + u);
   if (signal && signal.aborted) return Promise.reject(signal.reason);
   var request = signal
-    ? fetch('https://r.jina.ai/' + u, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) }).then(function(response) {
+    ? mphoneApiFetch('https://r.jina.ai/' + u, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) }).then(function(response) {
       if (!response.ok) throw new Error('HTTP ' + response.status);
       return response;
     })

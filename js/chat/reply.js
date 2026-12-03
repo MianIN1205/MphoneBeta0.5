@@ -405,6 +405,15 @@ function genReattach() {
 // 5. 完成 / 出错处理
 function sendMsg(userText, requestOnly, onDone, onFailure) {
   var cfg = getApiCfg(charList[openingChatCharIdx]);
+  if (mphoneIsSleeping()) {
+    var sleepError = mphoneSleepError();
+    if (onFailure) onFailure(sleepError, cfg);
+    else {
+      showToast(sleepError.message, 'plain');
+      if (onDone) onDone([]);
+    }
+    return;
+  }
   if (!cfg.url || !cfg.key || !cfg.model) {
     var error = new Error(!cfg.url || !cfg.key ? '请先在设置中填写 API 地址和密钥' : '请先选择模型');
     if (onFailure) onFailure(error, cfg);
@@ -487,7 +496,9 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
   }
   // 打字气泡换成正式消息（可能拆成多条、带状态栏）。回复到达时如果已经离开这个对话，
   // 只写进记录并记为未读；切走又切回来时打字气泡已被重绘掉，就画到当前列表里
+  var deliveryStarted = false;
   function deliver(text) {
+    deliveryStarted = true;
     typing.row.remove();
     var shownCount = previewRows.length;   // 已经冒出来的几条：收完以后这些直接显示，剩下的接着一条条出
     clearPreview();
@@ -577,20 +588,11 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
   var started = false;
   function finishStream() {
     endGen();
-    if (aiText) {
-      var added = deliver(aiText);
-      if (isChatView) maybeAutoSummarize(replyCharIdx);
-      if (onDone) onDone(added);
-    } else {
-      typing.row.remove();
-      clearPreview();
-      var error = new Error('未收到回复内容');
-      if (onFailure) onFailure(error, cfg);
-      else {
-        showReplyError(error);
-        if (onDone) onDone([]);
-      }
-    }
+    if (!aiText.trim()) throw new Error('未收到回复内容');
+    var added = deliver(aiText);
+    if (!added.length) throw new Error('模型返回了内容，但没有可显示的回复');
+    if (isChatView) maybeAutoSummarize(replyCharIdx);
+    if (onDone) onDone(added);
   }
   // 开了 MCP 时把工具交给模型；用工具的过程显示在打字气泡里
   var mcpTools = (!isGrp && typeof mcpActiveTools === 'function') ? mcpActiveTools() : [];
@@ -703,8 +705,14 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       onFailure(err, cfg);
       return;
     }
-    // 已收到的部分内容保留下来；手动停止时不显示错误
-    var added = aiText ? deliver(aiText) : (typing.row.remove(), clearPreview(), []);
+    // 请求中断时可以保留已收到的正文。处理回复本身出错时，同一份内容不能再写一次。
+    var added = [];
+    if (!deliveryStarted && aiText.trim()) {
+      try { added = deliver(aiText); }
+      catch (displayError) { err = displayError; }
+    }
+    typing.row.remove();
+    clearPreview();
     if (err.name !== 'AbortError') showReplyError(err);
     if (onDone) onDone(added);
   });

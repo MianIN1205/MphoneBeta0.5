@@ -56,7 +56,7 @@ function mcpHeaders(server, session, method, params) {
 }
 
 function mcpSend(server, session, msg) {
-  return fetch(server.url, { method: 'POST', headers: mcpHeaders(server, session, msg.method, msg.params), body: JSON.stringify(msg) });
+  return mphoneApiFetch(server.url, { method: 'POST', headers: mcpHeaders(server, session, msg.method, msg.params), body: JSON.stringify(msg) });
 }
 
 function mcpRpcError(e) {

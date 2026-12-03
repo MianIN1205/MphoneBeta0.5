@@ -6,10 +6,12 @@
   var split = document.getElementById('memPasteSplit');
   var ai = document.getElementById('memPasteAI');
   var save = document.getElementById('memPasteSave');
+  var progress = document.getElementById('memPasteProgress');
   var types = { long: '长期', precious: '珍贵', short: '短期', tl: '时间线' };
   var batch = null;
 
   function close() {
+    if (batch && batch.ctrl) batch.ctrl.abort();
     batch = null;
     overlay.classList.remove('open');
   }
@@ -82,6 +84,8 @@
     if (!char) return;
     batch = { charId: char.id, rows: [], busy: false };
     source.value = '';
+    source.readOnly = false;
+    progress.textContent = '';
     ai.disabled = false;
     split.disabled = false;
     ai.textContent = '让模型整理';
@@ -91,41 +95,71 @@
   document.getElementById('memPasteCancel').addEventListener('click', close);
   closeOnBackdrop(overlay, close);
 
+  function chunksOf(text) {
+    var chunks = [], offset = 0;
+    while (offset < text.length) {
+      var part = memOrganizeChunk(text, offset);
+      if (part.text) chunks.push(part.text);
+      offset = part.end;
+    }
+    return chunks;
+  }
+  source.addEventListener('input', function() {
+    if (!batch || batch.busy) return;
+    batch.source = '';
+    batch.next = 0;
+    var count = chunksOf(source.value.trim()).length;
+    ai.disabled = false;
+    ai.textContent = count > 1 ? '分 ' + count + ' 段整理' : '让模型整理';
+    progress.textContent = count > 1 ? '模型最多调用 ' + count + ' 次，可随时取消。' : '';
+    paint([]);
+  });
+
   split.addEventListener('click', function() {
     var text = inputText();
     if (!text) return;
     var lines = text.split(/\n+/).map(function(line) { return line.replace(/^\s*(?:[-*•]|\d+[.)、])\s*/, '').trim(); }).filter(Boolean);
     if (lines.length > 80) { showToast('请分批整理，每次最多 80 行', 'plain'); return; }
+    batch.source = '';
+    batch.next = 0;
+    ai.disabled = false;
+    ai.textContent = '让模型整理';
+    progress.textContent = '';
     paint(lines.map(function(line) { return makeRow({ text: line, type: 'long' }); }));
   });
 
-  ai.addEventListener('click', function() {
+  ai.addEventListener('click', async function() {
     var text = inputText(), run = batch;
     if (!text || !run || run.busy) return;
     var char = memCharById(run.charId), cfg = getApiCfg(char);
     if (!cfg.url || !cfg.key || !cfg.model) { showToast('请先配置模型，或选「按原文分行」', 'plain'); return; }
+    if (run.source !== text) { run.source = text; run.next = 0; paint([]); }
+    var chunks = chunksOf(text);
+    if (run.next >= chunks.length) return;
+    run.ctrl = new AbortController();
     run.busy = true;
-    ai.disabled = split.disabled = save.disabled = true;
-    ai.textContent = '整理中…';
-    var prompt = '把用户提供的旧记忆整理成逐条的 JSON 数组。只使用原文事实，保留具体细节和原文表达，不添加新信息。' +
-      '每项字段：text、type（long 长期、precious 珍贵、tl 重要时间线）、when（只有原文明示时才填 YYYY-MM-DD、YYYY-MM、YYYY 或 YYYY以前）、' +
-      'emo（适用时从 ' + MEM_EMOS.join('、') + ' 中选）、cues（原文提到的物件地点等线索数组）。最多 30 项，只输出 JSON 数组。';
-    llmRequest([{ role: 'system', content: prompt }, { role: 'user', content: text }], { stream: false, cfg: cfg }).then(function(reply) {
-      if (batch !== run) return;
-      var rows = JSON.parse(String(reply || '').trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
-      if (!Array.isArray(rows)) throw new Error('模型返回的格式不正确');
-      rows = rows.slice(0, 30).filter(backupRecord).map(makeRow).filter(function(row) { return row.text; });
-      if (!rows.length) throw new Error('模型没有返回记忆草稿');
-      paint(rows);
-    }).catch(function(err) {
-      if (batch === run) showToast('✗ 整理失败：' + err.message, 'error');
-    }).finally(function() {
-      if (batch !== run) return;
-      run.busy = false;
-      ai.disabled = split.disabled = false;
-      ai.textContent = '让模型整理';
-      sync();
-    });
+    source.readOnly = ai.disabled = split.disabled = save.disabled = true;
+    try {
+      while (run.next < chunks.length) {
+        ai.textContent = '整理中…';
+        progress.textContent = '正在整理第 ' + (run.next + 1) + ' / ' + chunks.length + ' 段';
+        var result = await memOrganizeText(char, chunks[run.next], run.ctrl.signal);
+        if (batch !== run || run.ctrl.signal.aborted) return;
+        run.next++;
+        paint(run.rows.concat(result.map(makeRow)));
+      }
+      progress.textContent = '已整理 ' + chunks.length + ' 段 · 得到 ' + run.rows.length + ' 条';
+    } catch (err) {
+      if (batch === run) progress.textContent = '整理停在第 ' + (run.next + 1) + ' 段：' + err.message;
+    } finally {
+      if (batch === run) {
+        run.busy = false;
+        source.readOnly = split.disabled = false;
+        ai.disabled = run.next >= chunks.length;
+        ai.textContent = ai.disabled ? '已整理' : run.next ? '继续整理' : '让模型整理';
+        sync();
+      }
+    }
   });
 
   save.addEventListener('click', function() {

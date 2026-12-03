@@ -145,7 +145,8 @@ function autoSendMessage(idx) {
     var added = commitAssistantReply(hist, text,
       showNow ? document.getElementById('chatMsgList') : null,
       showNow ? document.getElementById('chatRoomEmpty') : null, { autoPrevAt: autoPrevAt });
-    if (added.length && typeof peekCaughtDone === 'function') peekCaughtDone(char);
+    if (!added.length) throw new Error('模型返回了内容，但没有可显示的回复');
+    if (typeof peekCaughtDone === 'function') peekCaughtDone(char);
     saveHistories();
     // 主动发来消息的角色出现在消息列表
     if (!char.inChat) { char.inChat = true; saveCharList(); }
@@ -185,6 +186,7 @@ function autoRetryable(err, reason) {
 }
 
 function autoTick() {
+  if (mphoneIsSleeping()) return;
   var now = Date.now(), changed = false;
   charList.forEach(function(char, idx) {
     if (char.isGroup) return;
@@ -224,7 +226,7 @@ function autoTick() {
       && !viewing && now - lastMessageAt >= AUTO_QUIET_MS;
     var postDue = post && now >= post.at;
     if (!messageDue && !postDue) return;
-    var run, reserved;
+    var run, reserved, previousPostAt = post && post.at;
     if (messageDue) {
       reserved = plan.msg = autoMessagePlan(a, now, interval);
       changed = true;
@@ -245,6 +247,14 @@ function autoTick() {
     Promise.resolve().then(function() { return run(idx); }).then(function() {
       if (messageDue) saveMessagePlan(autoMessagePlan(a, Date.now(), interval));
     }, function(err) {
+      if (mphoneIsSleeping() || explainError(err).id === 'sleeping') {
+        if (messageDue) saveMessagePlan(msg);
+        else if (autoNext[char.id] === plan && plan.post === post) {
+          post.at = previousPostAt;
+          mphoneStore.save('mphone_auto_next', autoNext);
+        }
+        return;
+      }
       if (!messageDue) { console.warn('[Mphone] 自主活动失败:', err); return; }
       var explanation = explainError(err);
       var retry = autoRetryable(err, explanation.id) && retryCount < AUTO_RETRY_MINUTES.length;

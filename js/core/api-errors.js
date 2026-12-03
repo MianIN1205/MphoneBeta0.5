@@ -26,6 +26,59 @@ function logApiError(url, status, message) {
   if (apiErrorLog.length > API_ERROR_MAX) apiErrorLog = apiErrorLog.slice(-API_ERROR_MAX);
   mphoneStore.save('mphone_api_errors', apiErrorLog);
 }
+var mphoneSleepKey = 'mphoneApiSleep';
+var mphoneApiSession = new AbortController();
+function readMphoneSleep() {
+  try { return mphoneLocal.getItem(mphoneSleepKey) === '1'; } catch (_) { return false; }
+}
+var mphoneSleeping = readMphoneSleep();
+function mphoneIsSleeping() { return mphoneSleeping; }
+function mphoneSleepError() { return new Error('小手机正在休眠，请先在设置中唤醒'); }
+if (mphoneSleeping) mphoneApiSession.abort();
+
+function applyMphoneSleep(sleeping) {
+  if (mphoneSleeping === sleeping) return;
+  mphoneSleeping = sleeping;
+  if (sleeping) mphoneApiSession.abort();
+  else mphoneApiSession = new AbortController();
+  window.dispatchEvent(new Event('mphone-api-sleep-change'));
+}
+function setMphoneSleep(sleeping) {
+  try {
+    if (sleeping) mphoneLocal.setItem(mphoneSleepKey, '1');
+    else mphoneLocal.removeItem(mphoneSleepKey);
+  } catch (_) {}
+  applyMphoneSleep(sleeping);
+}
+window.addEventListener('storage', function(e) {
+  if (e.key === mphoneStoragePrefix + mphoneSleepKey || e.key === null) applyMphoneSleep(readMphoneSleep());
+});
+
+function mphoneApiFetch(url, options) {
+  if (mphoneIsSleeping()) return Promise.reject(mphoneSleepError());
+  var session = mphoneApiSession.signal, caller = options && options.signal;
+  var signal = session;
+  if (caller) {
+    if (caller.aborted) signal = caller;
+    else if (typeof AbortSignal.any === 'function') signal = AbortSignal.any([session, caller]);
+    else {
+      var combined = new AbortController();
+      var abort = function() {
+        session.removeEventListener('abort', abort);
+        caller.removeEventListener('abort', abort);
+        combined.abort();
+      };
+      session.addEventListener('abort', abort, { once: true });
+      caller.addEventListener('abort', abort, { once: true });
+      signal = combined.signal;
+    }
+  }
+  return fetch(url, Object.assign({}, options, { signal: signal })).catch(function(err) {
+    if (session.aborted) throw mphoneSleepError();
+    throw err;
+  });
+}
+
 (function() {
   var rawFetch = window.fetch;
   if (!rawFetch) return;
