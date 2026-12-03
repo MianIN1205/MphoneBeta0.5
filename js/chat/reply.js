@@ -32,6 +32,7 @@ var REPLY_TAGS = [
   { names: ['星星'], take: 'starTakeTag' },                           // 悄悄叠的星星放进星星瓶（js/desk/starjar.js）
   { names: ['待关心', '已关心', '补人设'], take: 'lifeTakeTags' },     // js/char/life.js
   { names: ['记下持有'], take: 'assetTakeTags' },                     // js/chat/assets.js
+  { names: ['情绪'] },                                                // v0.5 情绪状态机（js/char/emo-state.js）
   { names: ['骰子', '猜拳', '硬币'] }                                 // 结果由小手机随机（js/chat/games.js），预览里藏掉
 ];
 var REPLY_HIDE_RE = new RegExp('<(' + REPLY_TAGS.reduce(function(a, t) { return a.concat(t.names); }, []).join('|') + ')(?![\\u4e00-\\u9fffA-Za-z])[\\s\\S]*?(<\\/\\1>|$)', 'gi');
@@ -123,6 +124,21 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta) {
   if (typeof memExtractTags === 'function') {
     var hc = charOfHistory(hist);
     raw = memExtractTags(hc, raw, hc && dramaHistories[hc.id] === hist ? 'drama' : 'chat', hist);
+  }
+  // v0.5 情绪状态机：从回复中提取 <情绪> 标签，更新 char.emoState
+  if (typeof emoExtractTag === 'function') {
+    var emoChar = charOfHistory(hist);
+    if (emoChar && !emoChar.builtinAssistant) {
+      var rawBeforeEmo = raw;
+      raw = emoExtractTag(emoChar, raw);
+      // 模型忘了写标签：用正文粗猜
+      if (raw === rawBeforeEmo && typeof emoGuessFromText === 'function') {
+        var guessed = emoGuessFromText(raw);
+        if (guessed && typeof emoMerge === 'function') emoMerge(emoChar, guessed, 1);
+      }
+      // 更新亲密度
+      if (typeof intimacyUpdate === 'function') intimacyUpdate(emoChar, hist);
+    }
   }
   // 聊天窗口关了动描：新回复里 *星号* 包住的动作描写直接去掉（已经存下的消息不动）
   var rc = charOfHistory(hist);

@@ -323,7 +323,8 @@ function memRecall(char, query, k, opts) {
   if (!String(query || '').trim()) return list.slice().sort(function(a, b) { return b.time - a.time; }).slice(0, k).map(function(m) { return { m: m, s: 0 }; });
   var qe = memQueryEmb[char.id], useEmb = memVectorOn(char) && qe && qe.text === query;
   var qt = memTokens(query);
-  return list.map(function(m) {
+  var now = Date.now();
+  var results = list.map(function(m) {
     var s = (useEmb && m.emb && m.embModel === memEmbedModel) ? memEmbCos(qe.emb, m.emb) : memCos(qt, memTokens(m.text)), cue = '';
     if (!opts.all) {
       if (m.type === 'short') s += 0.03;   // 聊天时最近的事稍微优先（手动搜索时不加）
@@ -332,10 +333,42 @@ function memRecall(char, query, k, opts) {
       if (hits.length) { s += 0.3 + 0.05 * (hits.length - 1); cue = hits[0]; }
       if (m.emo && opts.moods && opts.moods.indexOf(m.emo) >= 0) s += 0.1;   // 心情对得上
       if (m.emoW) s += 0.02 * (m.emoW - 1);   // 情绪越强越容易想起
+      // v0.5 淡化：长期未被想起的记忆降权（半衰期 30 天）
+      var lastActive = m.lastHit || m.time;
+      var daysSince = (now - lastActive) / MEM_DAY;
+      if (daysSince > 7 && m.type !== 'precious') {
+        s *= Math.max(0.3, Math.exp(-((daysSince - 7) / 30) * 0.693));
+      }
+      // v0.5 热度加成：被多次想起的记忆更容易浮现
+      if (m.hits && m.hits > 1) s += Math.min(0.1, 0.02 * (m.hits - 1));
     }
     return { m: m, s: s, cue: cue };
   }).filter(function(x) { return opts.all || x.s > (useEmb ? 0.25 : 0.06); })
     .sort(function(a, b) { return b.s - a.s; }).slice(0, k);
+  // v0.5 关联链：结果中任意两条记忆的 cue 有重叠，低分那条额外提一下
+  if (results.length > 1 && !opts.all) {
+    var cueMap = {};
+    results.forEach(function(r) {
+      (r.m.cues || []).forEach(function(c) { (cueMap[c] = cueMap[c] || []).push(r); });
+    });
+    Object.keys(cueMap).forEach(function(c) {
+      if (cueMap[c].length > 1) {
+        cueMap[c].forEach(function(r) { r.s += 0.05; });   // 关联加分
+      }
+    });
+    results.sort(function(a, b) { return b.s - a.s; });
+  }
+  // v0.5 记录 hits / lastHit（不在搜索时更新，只在聊天 recall 时）
+  if (!opts.all && results.length) {
+    var dirty = false;
+    results.forEach(function(r) {
+      r.m.hits = (r.m.hits || 0) + 1;
+      r.m.lastHit = now;
+      dirty = true;
+    });
+    if (dirty) saveMemStore();
+  }
+  return results;
 }
 function memAgo(t) {
   var d = Math.floor((Date.now() - t) / MEM_DAY);

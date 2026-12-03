@@ -87,6 +87,8 @@ function chatFormatRules(char) {
              '它会显示在聊天界面你名字的下面，像微信状态一样（比如「在赶地铁」「有点困了」）。现在显示的是「' +
              (char.headStatus || CHAT_SUB_DEFAULT) + '」，没变就不用写。');
   if (!(typeof readerOpenWith === 'function' && readerOpenWith(char))) statusRulesFor(char, false).forEach(function(r) { rules.push(r); });   // 在书里一起看时先不要状态栏
+  // v0.5 情绪标签写入规则
+  if (typeof emoWriteRule === 'function' && !char.builtinAssistant) rules.push(emoWriteRule());
   // 拆成两段：说话方式（第一条，微信风格 + 动描）和标签功能（剩余的格式标签、行为规则）
   var style = rules[0] || '';
   var tags = rules.slice(1);
@@ -415,6 +417,19 @@ function realWorldContext(char, hist) {
   if (typeof calendarContextFor === 'function') {
     var cal = calendarContextFor(char);
     if (cal) lines.push(cal);
+  }
+  // v0.5 情绪状态 + 亲密度 + 情绪关联记忆回调
+  if (typeof emoPromptLines === 'function') {
+    var emoLine = emoPromptLines(char);
+    if (emoLine) lines.push(emoLine);
+  }
+  if (typeof intimacyBehaviorGuide === 'function') {
+    var intimLine = intimacyBehaviorGuide(char);
+    if (intimLine) lines.push('【你们的关系】' + intimacyLevelLabel(char) + '——' + intimLine);
+  }
+  if (typeof emoMemoryCallback === 'function') {
+    var emoCb = emoMemoryCallback(char);
+    if (emoCb) lines.push(emoCb);
   }
   if (!lines.length) return '';
   return '【现在】' + lines.join('\n') + '\n这些是你此刻自然知道的情况，需要时自然地带进对话（比如好久没聊有点想念），不用每次都提；时间只是你心里有数，除非正聊到，不要主动提几点了，也不要催{{user}}去睡觉。';
