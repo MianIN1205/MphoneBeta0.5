@@ -66,23 +66,6 @@ function getSystemPrompt() {
   return DEFAULT_SYSTEM_PROMPT;
 }
 
-// ── textarea 仍保留（只读预览） ──
-var sysPromptTA = document.getElementById('systemPromptTA');
-(function() {
-  // 清理旧存储
-  mphoneStore.remove('mphone_scene_chat');
-  mphoneStore.remove('mphone_scene_drama');
-  sysPromptTA.value = DEFAULT_SYSTEM_PROMPT;
-  sysPromptTA.readOnly = true;
-})();
-document.getElementById('sysPromptSave').addEventListener('click', function() {
-  showToast('系统提示词由代码管理，不需要手动保存', 'plain');
-});
-document.getElementById('sysPromptReset').addEventListener('click', function() {
-  sysPromptTA.value = DEFAULT_SYSTEM_PROMPT;
-  showToast('✓ 已显示当前骨架', 'success');
-});
-
 // 每次发消息时告诉角色现在在哪个窗口
 function scenePrompt(isDrama) {
   return isDrama ? SCENE_SKELETON['S-drama'] : SCENE_SKELETON['S-chat'];
