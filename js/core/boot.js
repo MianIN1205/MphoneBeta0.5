@@ -82,7 +82,6 @@ var MPHONE_SCRIPTS = [
   "js/desk/greenhouse.js",
   "js/desk/starjar.js",
   "js/desk/books.js",
-  "js/char/emo-state.js",
   "js/char/life.js",
   "js/chat/msg-shot.js",
   "js/char/css-preview.js",

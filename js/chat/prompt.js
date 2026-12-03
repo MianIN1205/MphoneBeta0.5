@@ -1,4 +1,4 @@
-// 眠花糖机 — 拼发给 AI 的内容：按回合裁剪、回复格式、{{char}} / {{user}}、token 估算、聊天剧情互通、现实感知、buildMsgs、消息转成给 AI 的文字
+﻿// 眠花糖机 — 拼发给 AI 的内容：按回合裁剪、回复格式、{{char}} / {{user}}、token 估算、聊天剧情互通、现实感知、buildMsgs、消息转成给 AI 的文字
 
 // 按回合切分记录：一个回合 = 用户的一条或多条消息 + 之后角色的回复（开头若是角色消息，归入第一回合）
 function splitRounds(hist) {
@@ -182,7 +182,7 @@ function promptTaggedRules(tag, messages) {
 function orderPromptBeforeHistory(messages) {
   var sections = [
     ['全局共用', 'MianIN专属'],
-    ['角色资料', '日常与环境', '记忆总结', '剧情前情', '记忆', '旧事回查', '每日相处记录', '跨窗口前情',
+    ['角色资料', '日常与环境', '情绪状态', '亲密度', '情绪回忆', '记忆总结', '剧情前情', '记忆', '旧事回查', '每日相处记录', '跨窗口前情',
       '社交圈与动态', '查手机上下文', '世界书', '系统世界书'],
     ['场景规则', '通话规则', '群公告', '剧情预设'],
     ['本轮重点'],
@@ -418,19 +418,7 @@ function realWorldContext(char, hist) {
     var cal = calendarContextFor(char);
     if (cal) lines.push(cal);
   }
-  // v0.5 情绪状态 + 亲密度 + 情绪关联记忆回调
-  if (typeof emoPromptLines === 'function') {
-    var emoLine = emoPromptLines(char);
-    if (emoLine) lines.push(emoLine);
-  }
-  if (typeof intimacyBehaviorGuide === 'function') {
-    var intimLine = intimacyBehaviorGuide(char);
-    if (intimLine) lines.push('【你们的关系】' + intimacyLevelLabel(char) + '——' + intimLine);
-  }
-  if (typeof emoMemoryCallback === 'function') {
-    var emoCb = emoMemoryCallback(char);
-    if (emoCb) lines.push(emoCb);
-  }
+  // v0.5 情绪/亲密度已移至 buildMsgs 独立段落
   if (!lines.length) return '';
   return '【现在】' + lines.join('\n') + '\n这些是你此刻自然知道的情况，需要时自然地带进对话（比如好久没聊有点想念），不用每次都提；时间只是你心里有数，除非正聊到，不要主动提几点了，也不要催{{user}}去睡觉。';
 }
@@ -530,11 +518,14 @@ function buildCharExtra(char) {
 function buildMsgs(idx, histOverride, historySession, preview, callScene, callHistory = []) {
   var char = charList[idx] || {};
   if (char.isGroup && typeof buildGroupMsgs === 'function') return buildGroupMsgs(char, histOverride || getActiveHistory(idx), preview);   // 群聊（js/chat/group.js）
-  var sys  = (document.getElementById('systemPromptTA') ? document.getElementById('systemPromptTA').value.trim() : '');
+  // v0.5 骨架：全局共用段落按场景选取，角色资料独立成段
+  var isDramaBuild = (histOverride || getActiveHistory(idx)) === getDramaHistory(idx);
+  var sceneKey = isDramaBuild ? '剧情' : '私聊';
+  var sys = typeof skeletonGlobalText === 'function' ? skeletonGlobalText(sceneKey) : getSystemPrompt();
   var extra = buildCharExtra(char);
-  var sysContent = promptBlock('全局共用', (MPHONE_FICTION_NOTE + (sys ? '\n\n' + sys : '')).trim()) +
-    (extra ? '\n\n' + promptBlock('角色资料', '【你和{{user}}的资料】\n' + extra.trimEnd()) : '');
-  var msgs = sysContent ? [{ role: 'system', content: sysContent, previewLabel: '系统提示词与角色资料' }] : [];
+  var sysContent = promptBlock('全局共用', (MPHONE_FICTION_NOTE + (sys ? '\n\n' + sys : '')).trim());
+  var msgs = sysContent ? [{ role: 'system', content: sysContent, previewLabel: '全局共用' }] : [];
+  if (extra) msgs.push({ role: 'system', content: promptBlock('角色资料', '【你和{{user}}的资料】\n' + extra.trimEnd()), previewLabel: '角色资料' });
   // 系统内置助手：应用说明 + 已开启的权限
   var assistantSys = (typeof assistantPrompt === 'function') ? assistantPrompt(char, histOverride || getActiveHistory(idx)) : '';
   if (assistantSys) msgs.push({ role: 'system', content: promptBlock('MianIN专属', assistantSys) });
@@ -700,6 +691,19 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   // 聊天窗口：现在几点、隔了多久、电量、纪念日和日程
   var realSys = isChatHist ? realWorldContext(char, fullHistory) : '';
   if (realSys) msgs.push({ role: 'system', content: promptBlock('日常与环境', realSys) });
+  // v0.5 情绪状态 + 亲密度 + 情绪关联记忆回调（独立段落，从 realWorldContext 拆出）
+  if (isChatHist && typeof emoPromptLines === 'function') {
+    var emoLine = emoPromptLines(char);
+    if (emoLine) msgs.push({ role: 'system', content: promptBlock('情绪状态', emoLine), previewLabel: '情绪状态' });
+  }
+  if (isChatHist && typeof intimacyBehaviorGuide === 'function') {
+    var intimLine = intimacyBehaviorGuide(char);
+    if (intimLine) msgs.push({ role: 'system', content: promptBlock('亲密度', '【你们的关系】' + intimacyLevelLabel(char) + '——' + intimLine), previewLabel: '亲密度' });
+  }
+  if (isChatHist && typeof emoMemoryCallback === 'function') {
+    var emoCb = emoMemoryCallback(char);
+    if (emoCb) msgs.push({ role: 'system', content: promptBlock('情绪回忆', emoCb), previewLabel: '情绪关联回忆' });
+  }
   // 聊天窗口：TA 刚发现用户翻了自己的手机（查手机，见 js/chat/peek.js）
   var peekSys = (isChatHist && typeof peekCaughtPrompt === 'function') ? [peekLockPrompt(char), peekCaughtPrompt(char)].filter(Boolean).join('\n') : '';
   if (peekSys) msgs.push({ role: 'system', content: promptBlock('查手机上下文', peekSys) });
@@ -737,10 +741,18 @@ function callLineText(line) {
 
 function msgTextForAI(m) {
   if (m.recalled) {
-    if (m.role !== 'assistant') return '[用户撤回了一条消息]';
+    if (m.role !== 'assistant') {
+      if (m.role !== 'user' || m.recallVisibleToChar !== true) return '[用户撤回了一条消息]';
+      var original = msgBodyForAI(m);
+      return original ? '[用户撤回了一条消息，原内容如下]\n' + original : '[用户撤回了一条消息]';
+    }
     if (m.recalledBy === 'user') return '[你的这条消息被用户撤回了，原本是：' + (m.recalledText || '') + ']';
     return '<撤回>' + (m.recalledText || '') + '</撤回>';
   }
+  return msgBodyForAI(m);
+}
+
+function msgBodyForAI(m) {
   if (Array.isArray(m.callLog?.lines) && m.callLog.lines.length) {
     var lines = m.callLog.lines.map(function(line) {
       var text = callLineText(line);
@@ -772,7 +784,8 @@ function msgTextForAI(m) {
 // 图片和录音交给支持对应媒体的模型，语音转写作为音频不可用时的替代内容。
 function msgContentForAI(m, rich, char) {
   var text = msgTextForAI(m);
-  if (!rich || m.role !== 'user' || m.recalled) return text;
+  if (!rich || m.role !== 'user' || (m.recalled && m.recallVisibleToChar !== true)) return text;
+  var recallNotice = m.recalled ? '[用户撤回了一条消息，原内容如下]\n' : '';
   // 表情包：角色打开了「能看到表情包图片」时，带上导入时存好的小图（见 js/chat/stickers.js）
   if (m.sticker && mediaCfg.vision && typeof stickerImageForAI === 'function') {
     var stk = stickerImageForAI(m, char);
@@ -782,7 +795,7 @@ function msgContentForAI(m, rich, char) {
   if (m.imgSrc && mediaCfg.vision) {
     var photos = chatMessagePhotos(m);
     var notes = historyPhotoText(m);
-    var parts = [{ type: 'text', text: (m.quote ? '「引用 ' + m.quote.author + '：' + m.quote.text + '」\n' : '') + '（我发了一张图片）' }];
+    var parts = [{ type: 'text', text: recallNotice + (m.quote ? '「引用 ' + m.quote.author + '：' + m.quote.text + '」\n' : '') + '（我发了一张图片）' }];
     if (photos.length > 1) parts[0].text = parts[0].text.replace('一张图片',' ' + photos.length + ' 张图片');
     photos.forEach(function(photo, index) {
       parts.push({ type: 'image_url', image_url: { url: photo.src },
@@ -791,7 +804,7 @@ function msgContentForAI(m, rich, char) {
     return parts;
   }
   if (m.voice && m.voice.src) {
-    var head = (m.quote ? '「引用 ' + m.quote.author + '：' + m.quote.text + '」\n' : '') + '[语音消息]';
+    var head = recallNotice + (m.quote ? '「引用 ' + m.quote.author + '：' + m.quote.text + '」\n' : '') + '[语音消息]';
     return [{ type: 'text', text: head }, { type: 'input_audio', _voiceSrc: m.voice.src, _transcript: m.transcript || '', _transcriptStatus: m.voice.transcriptStatus }];
   }
   return text;

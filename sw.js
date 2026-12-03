@@ -27,7 +27,7 @@ const JS = ['core/store', 'core/boot', 'core/utils', 'core/backup-format', 'desk
             'core/image-viewer', 'char/assistant', 'settings/assist', 'core/llm', 'core/mcp', 'core/mcp-builtin',
             'desk/gallery', 'desk/anniv', 'desk/diary', 'desk/widgets', 'char/memory',
             'desk/memory-lib', 'desk/memory-import', 'chat/quick-bar', 'chat/status-panel', 'chat/stickers', 'chat/msg-ops',
-            'settings/backup', 'chat/calendar', 'core/errors', 'char/archive', 'chat/opening', 'desk/places', 'desk/pet', 'chat/assets', 'chat/group', 'chat/group-play', 'chat/games', 'settings/whatsnew', 'prompt/wb-builtin', 'desk/blindbox', 'desk/letters', 'desk/greenhouse', 'desk/starjar', 'desk/books', 'chat/moments', 'char/emo-state', 'char/life', 'char/migrate', 'prompt/wb-import', 'settings/transfer']
+            'settings/backup', 'chat/calendar', 'core/errors', 'char/archive', 'chat/opening', 'desk/places', 'desk/pet', 'chat/assets', 'chat/group', 'chat/group-play', 'chat/games', 'settings/whatsnew', 'prompt/wb-builtin', 'desk/blindbox', 'desk/letters', 'desk/greenhouse', 'desk/starjar', 'desk/books', 'chat/moments', 'char/life', 'char/migrate', 'prompt/wb-import', 'settings/transfer']
   .concat('desk/pair-notes', 'desk/tarot', 'char/memory-days').map(function (n) { return './js/' + n + '.js?v=' + V; });
 const CORE = ['./', './index.html', './manifest.webmanifest',
               './icons/icon.png', './icons/logo.png', './icons/badge.png', './icons/mianin.jpg',

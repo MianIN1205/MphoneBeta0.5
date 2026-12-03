@@ -1,4 +1,4 @@
-// 眠花糖机 — 群聊：几个角色和你在一个群里。群也放在 charList 里（isGroup: true, members: [角色 id]），
+﻿// 眠花糖机 — 群聊：几个角色和你在一个群里。群也放在 charList 里（isGroup: true, members: [角色 id]），
 // 聊天室、记录、未读、通知、重新生成都直接用原来的；角色专属的功能（动态、星星、日记、记忆库、通讯录…）都跳过群（搜 isGroup）。
 // 回复：一次请求写全群（用户定的），每行「名字：内容」，小手机拆成一条条、记在 m.speaker 上（js/chat/reply.js 的 sendMsg 接这里）
 // groupCfg = { knows: { 角色id: false }（私聊时知不知道群里聊了什么，默认知道）, autoOn（没人说话时自己热闹）, autoGapH }
@@ -73,7 +73,7 @@ function groupFill(g, text) {
 function buildGroupMsgs(g, history, preview) {
   var isDrama = !!(history && typeof dramaHistories !== 'undefined' && dramaHistories[g.id] === history);
   var members = groupMembers(g), acc = resolveCharAccount(g);
-  var sys = document.getElementById('systemPromptTA') ? document.getElementById('systemPromptTA').value.trim() : '';
+  var sys = typeof skeletonGlobalText === 'function' ? skeletonGlobalText('群聊') : getSystemPrompt();
   var roster = members.map(function(c) {
     var persona = c.builtinAssistant && typeof MIANIN_PERSONA !== 'undefined' ? MIANIN_PERSONA : c.charPersona;
     var tags = (groupAdmins(g).indexOf(c.id) >= 0 ? '（群管理员）' : '') + (groupMuteUntil(g, c.id) ? '（正在被禁言，' + new Date(groupMuteUntil(g, c.id)).getHours() + ':' + pad(new Date(groupMuteUntil(g, c.id)).getMinutes()) + ' 以前不能发言）' : '');
