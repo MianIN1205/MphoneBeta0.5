@@ -2,9 +2,6 @@
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
-:root { --mphone-input-radius: 7px; }
-input.field-input[type="number"], input.mine-field-input[type="number"] { border-radius: 6px; }
-
 body {
   display: flex;
   justify-content: center;

@@ -105,7 +105,7 @@
   border: none;
   outline: none;
   background: rgba(0,0,0,0.045);
-  border-radius: var(--mphone-input-radius);
+  border-radius: 10px;
   padding: 10px 12px;
   font-size: 13px;
   color: #333;
@@ -235,14 +235,14 @@
 
 .pf-text-input {
   width: 100%; border: none; outline: none;
-  background: rgba(0,0,0,0.045); border-radius: var(--mphone-input-radius);
+  background: rgba(0,0,0,0.045); border-radius: 10px;
   padding: 9px 12px; font-size: 13px; color: #333; font-family: inherit;
 }
 .pf-text-input::placeholder { color: #ccc; }
 
 .pf-textarea {
   width: 100%; border: none; outline: none;
-  background: rgba(0,0,0,0.045); border-radius: var(--mphone-input-radius);
+  background: rgba(0,0,0,0.045); border-radius: 10px;
   padding: 10px 12px; font-size: 13px; color: #333;
   font-family: inherit; resize: none; line-height: 1.6; min-height: 80px;
 }
