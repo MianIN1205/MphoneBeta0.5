@@ -295,7 +295,11 @@ function applyChatRoomStyle(char) {
   var part = char ? roomLookPart(char) : null;
   paintRoomBackground(appChatRoom, part);
   appChatRoom.classList.remove('cr-no-avatar', 'cr-head-avatar', 'cr-head-left');
-  if (!char) { crCharStyleEl.textContent = ''; crQbPlace(false); return; }
+  if (!char) {
+    if (crCharStyleEl.textContent) crCharStyleEl.textContent = '';
+    crQbPlace(false);
+    return;
+  }
 
   var look = Object.assign({}, DEFAULT_LOOK, part.look || {});
   if (!look.showAvatar) appChatRoom.classList.add('cr-no-avatar');
@@ -311,9 +315,10 @@ function applyChatRoomStyle(char) {
   crQbPlace(!!tplBgColor(part));   // 仿siya：拓展栏挤进顶栏那一行（用户要的：顶栏太空）
 
   var activeStatusLook = statusLookFor(char, stDrama);
-  crCharStyleEl.textContent = lookCss(part, '#appChatRoom') +
+  var roomCss = lookCss(part, '#appChatRoom') +
     (stDrama && !activeStatusLook.statusOn ? '' : (activeStatusLook.statusCss || '')) + '\n' +
     (part.customCss || '');
+  if (crCharStyleEl.textContent !== roomCss) crCharStyleEl.textContent = roomCss;
   if (stDrama && typeof refreshDramaInlineStatuses === 'function') refreshDramaInlineStatuses(char);
   if (typeof renderQuickBar === 'function') renderQuickBar();
   if (typeof refreshStatusPanel === 'function') refreshStatusPanel();

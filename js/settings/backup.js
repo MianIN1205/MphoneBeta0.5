@@ -387,7 +387,7 @@ var APPEARANCE_BACKUP_KEYS = [
   'mphone_wallpaper', 'mphone_wp_blur', 'mphone_desk_text', 'mphone_desk_avatar',
   'mphone_desk_sign', 'mphone_desk_labels', 'mphone_desk_icons', 'mphone_desk_iconset',
   'mphone_desk_icon_presets', 'mphone_font', 'mphone_font_size', 'mphone_font_presets',
-  'mphone_statusbar_on', 'mphone_statusbar_text', 'mphone_sysbar_color',
+  'mphone_statusbar_on', 'mphone_statusbar_text', 'mphone_sysbar_color', 'mphone_sysbar_mode', 'mphone_ui_scale',
   'mphone_fullscreen', 'mphone_reply_emoji', 'mphone_global_css', 'mphone_global_css_scope'
 ];
 

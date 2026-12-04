@@ -469,6 +469,7 @@
 
 /* 注入预览（js/prompt/scene.js） */
 .prompt-preview-modal { width: min(330px, calc(100% - 24px)); height: 82%; max-height: 82%; }
+.prompt-preview-modal.pp-overview { height: auto; }
 .prompt-preview-modal > .mine-acc-title, .prompt-preview-modal > .mine-acc-actions { flex-shrink: 0; }
 .prompt-preview-total { flex-shrink: 0; font-size: 11px; color: #806570; text-align: center; }
 .prompt-preview-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
@@ -492,6 +493,7 @@
   color: #745262; font-size: 12px; font-weight: 600;
   cursor: pointer; list-style: none;
 }
+.pp-section-stats { margin-left: auto; flex-shrink: 0; font-size: 10px; font-weight: 400; color: #806570; }
 .pp-section-title::-webkit-details-marker { display: none; }
 .pp-section-title::before {
   content: ''; flex: none;

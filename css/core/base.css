@@ -30,12 +30,12 @@ html {
 /* 全屏：让开系统状态栏 / 刘海 / 底部横条等安全区域（普通浏览器里这些值为 0） */
 .phone.fullscreen {
   position: fixed !important;
-  top: env(safe-area-inset-top, 0px) !important;
-  left: env(safe-area-inset-left, 0px) !important;
-  width: 100vw !important;
-  width: calc(100dvw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) !important;
-  height: 100vh !important;
-  height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+  top: calc(env(safe-area-inset-top, 0px) / var(--phone-ui-scale, 1)) !important;
+  left: calc(env(safe-area-inset-left, 0px) / var(--phone-ui-scale, 1)) !important;
+  width: calc(100vw / var(--phone-ui-scale, 1)) !important;
+  width: calc((100dvw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / var(--phone-ui-scale, 1)) !important;
+  height: calc(100vh / var(--phone-ui-scale, 1)) !important;
+  height: calc((100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / var(--phone-ui-scale, 1)) !important;
   max-width: none;
   max-height: none;
   border-radius: 0 !important;
@@ -64,11 +64,12 @@ html {
 }
 
 .phone {
-  width: 340px;
-  height: 670px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 48px);
-  max-height: calc(100dvh - 48px);
+  zoom: var(--phone-ui-scale, 1);
+  width: calc(340px / var(--phone-ui-scale, 1));
+  height: calc(670px / var(--phone-ui-scale, 1));
+  max-width: calc((100vw - 32px) / var(--phone-ui-scale, 1));
+  max-height: calc((100vh - 48px) / var(--phone-ui-scale, 1));
+  max-height: calc((100dvh - 48px) / var(--phone-ui-scale, 1));
   transform: translateZ(0);
   flex-shrink: 0;
   background: linear-gradient(to top, #FFE4E1, #FFF0F5);

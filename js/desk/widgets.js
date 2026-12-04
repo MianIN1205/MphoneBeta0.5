@@ -19,7 +19,7 @@ var deskWidgets = mphoneStore.load('mphone_widgets', null);
 var deskLayout = mphoneStore.load('mphone_desk_layout', {});   // { 'app:dockNotes': { x, y }, 'w:小组件id': { x, y } }
 if (!Array.isArray(deskWidgets)) {
   // 第一次打开：默认桌面（用户定的布局，2026-11-09 照她的桌面截图）：
-  // 纪念日 2×2 在左上，右边 见面 花房 / 记忆库 星星瓶；第三排 灯塔 书架 + 右边黑胶唱片 2×2；左边胶囊 2×2；下面 桌宠 慢信；盲盒在胶囊下面
+  // 纪念日 2×2 在左上，右边 见面 花房 / 记忆库 星星瓶；第三排 灯塔 书架 + 右边黑胶唱片 2×2；左边胶囊 2×2；下面 桌宠 慢信；盲盒单独在第二页
   deskWidgets = [
     { id: 'anniv0', type: 'anniv', style: 'avatars', charId: '', image: '', emoji: '💝' },
     { id: 'vinyl0', type: 'vinyl', image: '', text1: '' },
@@ -30,8 +30,7 @@ if (!Array.isArray(deskWidgets)) {
     'w:anniv0': { x: 0, y: 0 }, 'app:dockMeet': { x: 2, y: 0 }, 'app:dockGreenhouse': { x: 3, y: 0 },
     'app:dockMemory': { x: 2, y: 1 }, 'app:dockStarJar': { x: 3, y: 1 },
     'app:dockLighthouse': { x: 0, y: 2 }, 'app:dockNotes': { x: 1, y: 2 }, 'w:vinyl0': { x: 2, y: 2 },
-    'w:caps0': { x: 0, y: 3 }, 'app:dockPet': { x: 2, y: 4 }, 'app:dockLetters': { x: 3, y: 4 },
-    'app:dockBlindbox': { x: 0, y: 5 }
+    'w:caps0': { x: 0, y: 3 }, 'app:dockPet': { x: 2, y: 4 }, 'app:dockLetters': { x: 3, y: 4 }
   };
   mphoneStore.save('mphone_desk_layout', deskLayout);
 }
@@ -66,6 +65,25 @@ function saveDeskLayout() { mphoneStore.save('mphone_desk_layout', deskLayout); 
 var deskEl = document.querySelector('.desktop');
 var deskGrid = document.getElementById('deskGrid');
 var deskEditing = false;
+var deskPager = document.getElementById('deskPager');
+var deskPageControls = document.getElementById('deskPageControls');
+var deskPageButtons = Array.from(deskPageControls.querySelectorAll('button'));
+function showDeskPage(index, smooth) {
+  deskPager.scrollTo({ left: index * deskPager.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+}
+deskPageButtons.forEach(function(button, index) {
+  button.addEventListener('click', function() {
+    showDeskPage(index, !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  });
+});
+deskPager.addEventListener('scroll', function() {
+  if (!deskPager.clientWidth) return;
+  var current = Math.round(deskPager.scrollLeft / deskPager.clientWidth);
+  deskPageButtons.forEach(function(button, index) {
+    if (index === current) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+}, { passive: true });
 
 // 小组件里「两人头像」的那个角色：自己选的；没选就用第一个聊过天的
 function widgetChar(w) {
@@ -164,19 +182,21 @@ function buildWidget(w) {
 // （以前默认桌面 6～7 行，矮屏上把程序坞挤出了屏幕，用户的朋友 iPhone 上遇到过）
 function deskCell() {
   var w = deskGrid.clientWidth / DESK_COLS || 75;
-  var room = deskEl.getBoundingClientRect().bottom - deskGrid.getBoundingClientRect().top - 8;
-  var need = 6;
+  var room = deskPager.clientHeight - parseFloat(getComputedStyle(deskGrid).marginTop);
+  var need = 1;
   Object.keys(deskLayout || {}).forEach(function(id) {
+    if (id === 'app:dockBlindbox') return;
     var p = deskLayout[id], h = 1;
     if (id.indexOf('w:') === 0) { var wd = deskWidgets.filter(function(x) { return 'w:' + x.id === id; })[0]; if (wd) h = widgetSize(wd).h; }
     need = Math.max(need, p.y + h);
   });
-  return room > 100 ? Math.min(w, Math.max(58, room / need)) : w;
+  if (room <= 0) return w;
+  return Math.min(w, deskEditing ? Math.max(52, room / need) : room / need);
 }
 // 能放多少行：铺满时钟卡片到桌面底部之间
 function deskRows() {
   var cell = deskCell();
-  var room = deskEl.getBoundingClientRect().bottom - deskGrid.getBoundingClientRect().top - 8;
+  var room = deskPager.clientHeight - parseFloat(getComputedStyle(deskGrid).marginTop);
   return Math.max(4, Math.floor(room / cell));
 }
 function deskItemList() {
@@ -205,6 +225,7 @@ function deskFirstFree(item, items) {
 function renderWidgets() {
   var cell = deskCell();
   deskGrid.style.setProperty('--desk-cell', cell + 'px');
+  document.getElementById('deskSecondGrid').style.setProperty('--desk-cell', cell + 'px');
   deskGrid.querySelectorAll(':scope > .desk-widget').forEach(function(el) { el.remove(); });
   var items = deskItemList();
   // 去掉已经不存在的；没有位置的找第一个空位
@@ -281,12 +302,13 @@ function removeWidget(w) {
 // ---------- 编辑桌面：长按桌面进入，点「完成」或空白处退出 ----------
 function setDeskEditing(on) {
   deskEditing = on;
+  if (on) showDeskPage(0, false);
   deskEl.classList.toggle('editing', on);
   renderWidgets();
 }
 var deskHold = null, deskHoldX = 0, deskHoldY = 0, deskSuppressClick = false;
 deskEl.addEventListener('pointerdown', function(e) {
-  if (deskEditing || e.target.closest('.desk-edit-bar')) return;
+  if (deskEditing || e.target.closest('.desk-edit-bar, .desk-page-controls') || deskPager.scrollLeft > deskPager.clientWidth / 2) return;
   deskHoldX = e.clientX; deskHoldY = e.clientY;
   clearTimeout(deskHold);
   deskHold = setTimeout(function() {
@@ -314,7 +336,8 @@ deskEl.addEventListener('click', function(e) {
 }, true);
 deskEl.addEventListener('contextmenu', function(e) { e.preventDefault(); });
 document.getElementById('deskEditDone').addEventListener('click', function() { setDeskEditing(false); });
-window.addEventListener('resize', function() { renderWidgets(); });
+if (typeof ResizeObserver === 'function') new ResizeObserver(renderWidgets).observe(deskPager);
+else window.addEventListener('resize', renderWidgets);
 
 // ---------- 编辑时拖动：手指跟着一个影子走，松手时落到对应格子 ----------
 var deskDrag = null;
@@ -351,7 +374,8 @@ function endDeskDrag(e) {
   deskSuppressClick = true;
   setTimeout(function() { deskSuppressClick = false; }, 350);
   if (!e || e.type === 'pointercancel') return;
-  var cell = deskCell(), gr = deskGrid.getBoundingClientRect();
+  var gr = deskGrid.getBoundingClientRect();
+  var cell = deskCell() * (gr.width / (deskGrid.offsetWidth || gr.width) || 1);
   var items = deskItemList();
   var item = items.filter(function(it) { return it.id === d.id; })[0];
   if (!item) return;

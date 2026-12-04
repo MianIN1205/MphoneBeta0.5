@@ -34,7 +34,7 @@ function saveDeskIconPresets() {
 }
 var deskIconOrig = {};   // 原来的图标和名字，恢复默认用
 function deskIconItems() {
-  return Array.prototype.slice.call(document.querySelectorAll('#deskGrid > .dock-item[id], .dock > .dock-item[id]'));
+  return Array.prototype.slice.call(document.querySelectorAll('.desk-pager .desk-grid > .dock-item[id], .dock > .dock-item[id]'));
 }
 deskIconItems().forEach(function(el) {
   deskIconOrig[el.id] = { icon: el.querySelector('.dock-icon').innerHTML, name: el.querySelector('.dock-label').textContent };

@@ -1,17 +1,38 @@
 /* 眠花糖机 — 外观界面：壁纸、字体、字号、状态栏卡片、系统顶栏颜色 */
 
-/* 系统顶栏颜色（安卓桌面程序 / 手机浏览器地址栏）：取最上层界面的 --system-bar-color。
-   默认固定白底黑字（浅色底时系统自动用黑色文字图标）；也可以在全局 CSS 或某个界面上改，比如 #appChatRoom { --system-bar-color: #FFE7E7; } */
-:root { --system-bar-color: #FFFFFF; }
-
-/* 外观 → 系统顶栏颜色 */
+/* 外观 → 系统顶栏颜色、全局缩放 */
+.sysbar-row { margin-top: 12px; padding-bottom: 0; gap: 8px; flex-wrap: wrap; }
+.sysbar-options { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .sysbar-color {
-  width: 34px; height: 26px; padding: 0; border: 1px solid rgba(200,170,175,0.55);
+  width: 29px; height: 27px; padding: 0; border: 1px solid rgba(200,170,175,0.55);
   border-radius: 8px; background: none; cursor: pointer; flex-shrink: 0;
 }
 .sysbar-color::-webkit-color-swatch-wrapper { padding: 2px; }
 .sysbar-color::-webkit-color-swatch { border: none; border-radius: 6px; }
-.sysbar-reset { margin-left: auto; margin-right: 8px; font-size: 12px; color: #b08890; cursor: pointer; }
+.sysbar-mode {
+  position: relative; isolation: isolate; display: flex;
+  padding: 3px; border-radius: 18px; background: rgba(195, 153, 165, .17); touch-action: pan-y;
+}
+.sysbar-mode::before {
+  content: ''; position: absolute; z-index: -1; inset: 3px auto 3px 3px;
+  width: calc(50% - 3px); border-radius: 15px; background: #fffafc;
+  box-shadow: 0 1px 5px rgba(95, 54, 72, .13);
+  transition: transform .18s ease;
+}
+.sysbar-mode.is-custom::before { transform: translateX(100%); }
+.sysbar-mode button {
+  min-width: 58px; padding: 5px 6px; border: 0; border-radius: 15px;
+  color: #806873; background: transparent; font: inherit; font-size: 10.5px;
+  white-space: nowrap; cursor: pointer;
+}
+.sysbar-mode button[aria-pressed="true"] { color: #673d51; font-weight: 650; }
+@media (prefers-reduced-motion: reduce) { .sysbar-mode::before { transition: none; } }
+.appearance-scale-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 40px; gap: 10px;
+  align-items: center; margin-top: 12px;
+  color: #604f56; font-size: 12px; font-weight: 600;
+}
+.appearance-scale-row output { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* =============================================
    外观界面 — 壁纸区
