@@ -15,12 +15,13 @@ var WIDGET_TYPES = {
 };
 function widgetSize(w) { var t = WIDGET_TYPES[w.type] || {}; return { w: t.w || 2, h: t.h || 2 }; }
 var DESK_COLS = 4;
-var DESK_MIN_ROWS = 5;
+var DESK_MIN_ROWS = 6;
+var DESK_BLINDBOX_POS = { x: 0, y: 5 };
 var deskWidgets = mphoneStore.load('mphone_widgets', null);
 var deskLayout = mphoneStore.load('mphone_desk_layout', {});   // { 'app:dockNotes': { x, y }, 'w:小组件id': { x, y } }
 if (!Array.isArray(deskWidgets)) {
   // 第一次打开：默认桌面（用户定的布局，2026-11-09 照她的桌面截图）：
-  // 纪念日 2×2 在左上，右边 见面 花房 / 记忆库 星星瓶；第三排 灯塔 书架 + 右边黑胶唱片 2×2；左边胶囊 2×2；下面 桌宠 慢信；盲盒单独在第二页
+  // 纪念日 2×2 在左上，右边 见面 花房 / 记忆库 星星瓶；第三排 灯塔 书架 + 右边黑胶唱片 2×2；左边胶囊 2×2；下面 桌宠 慢信；盲盒在最后一行左侧
   deskWidgets = [
     { id: 'anniv0', type: 'anniv', style: 'avatars', charId: '', image: '', emoji: '💝' },
     { id: 'vinyl0', type: 'vinyl', image: '', text1: '' },
@@ -31,7 +32,8 @@ if (!Array.isArray(deskWidgets)) {
     'w:anniv0': { x: 0, y: 0 }, 'app:dockMeet': { x: 2, y: 0 }, 'app:dockGreenhouse': { x: 3, y: 0 },
     'app:dockMemory': { x: 2, y: 1 }, 'app:dockStarJar': { x: 3, y: 1 },
     'app:dockLighthouse': { x: 0, y: 2 }, 'app:dockNotes': { x: 1, y: 2 }, 'w:vinyl0': { x: 2, y: 2 },
-    'w:caps0': { x: 0, y: 3 }, 'app:dockPet': { x: 2, y: 4 }, 'app:dockLetters': { x: 3, y: 4 }
+    'w:caps0': { x: 0, y: 3 }, 'app:dockPet': { x: 2, y: 4 }, 'app:dockLetters': { x: 3, y: 4 },
+    'app:dockBlindbox': Object.assign({}, DESK_BLINDBOX_POS)
   };
   mphoneStore.save('mphone_desk_layout', deskLayout);
 }
@@ -64,38 +66,9 @@ function saveDeskLayout() { mphoneStore.save('mphone_desk_layout', deskLayout); 
   });
 })();
 var deskEl = document.querySelector('.desktop');
-var deskPhone = deskEl.closest('.phone');
 var deskGrid = document.getElementById('deskGrid');
+var deskInfoCard = deskEl.querySelector('.info-card');
 var deskEditing = false;
-var deskPager = document.getElementById('deskPager');
-var deskPageControls = document.getElementById('deskPageControls');
-var deskPageButtons = Array.from(deskPageControls.querySelectorAll('button'));
-var DESK_MAIN_PAGE = Array.from(deskPager.children).indexOf(deskGrid.parentElement);
-function currentDeskPage() {
-  return deskPager.clientWidth ? Math.round(deskPager.scrollLeft / deskPager.clientWidth) : DESK_MAIN_PAGE;
-}
-function showDeskPage(index, smooth) {
-  deskPager.scrollTo({ left: index * deskPager.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
-}
-deskPageButtons.forEach(function(button, index) {
-  button.addEventListener('click', function() {
-    showDeskPage(index, !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  });
-});
-function paintDeskPage() {
-  var current = currentDeskPage();
-  deskPageButtons.forEach(function(button, index) {
-    if (index === current) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
-  });
-  var placeholder = !!deskPager.children[current]?.classList.contains('desk-page-placeholder');
-  if (placeholder !== deskPhone.classList.contains('desk-on-placeholder')) {
-    deskPhone.classList.toggle('desk-on-placeholder', placeholder);
-    if (typeof petRefresh === 'function') petRefresh();
-  }
-}
-deskPager.addEventListener('scroll', paintDeskPage, { passive: true });
-paintDeskPage();
 
 // 小组件里「两人头像」的那个角色：自己选的；没选就用第一个聊过天的
 function widgetChar(w) {
@@ -201,15 +174,6 @@ function buildWidget(w) {
 // ---------- 网格排布 ----------
 // 格子大小：按宽度算；但屏幕矮的时候（iPhone 加到主屏、小屏手机）按高度缩一点，让所有图标和下面的程序坞都放得下
 // （以前默认桌面 6～7 行，矮屏上把程序坞挤出了屏幕，用户的朋友 iPhone 上遇到过）
-function sizeDeskPages(rows) {
-  var style = getComputedStyle(deskGrid);
-  var idealRow = (deskGrid.clientWidth / DESK_COLS || 75) * (parseFloat(style.getPropertyValue('--desk-row-ratio')) || 1);
-  var room = deskPager.clientHeight - parseFloat(style.marginTop);
-  var rowHeight = room > 0 ? Math.min(idealRow, deskEditing ? Math.max(52, room / rows) : room / rows) : idealRow;
-  if (deskEditing) rows = Math.max(rows, Math.floor(room / rowHeight));
-  deskPager.style.setProperty('--desk-rows', rows);
-  deskPager.style.setProperty('--desk-cell', rowHeight + 'px');
-}
 function deskItemList() {
   var apps = Array.prototype.map.call(deskGrid.querySelectorAll(':scope > .dock-item'), function(el) {
     return { id: 'app:' + el.id, el: el, w: 1, h: 1 };
@@ -240,7 +204,12 @@ function renderWidgets() {
   var ids = {};
   items.forEach(function(it) { ids[it.id] = true; });
   Object.keys(deskLayout).forEach(function(k) { if (!ids[k]) delete deskLayout[k]; });
-  items.forEach(function(it) { if (!deskLayout[it.id]) deskLayout[it.id] = deskFirstFree(it, items); });
+  items.forEach(function(it) {
+    if (deskLayout[it.id]) return;
+    // 从分页桌面升级，优先让盲盒回原位，已经被用户占用时只给盲盒另找空格。
+    deskLayout[it.id] = it.id === 'app:dockBlindbox' && deskFits(it, DESK_BLINDBOX_POS, items)
+      ? Object.assign({}, DESK_BLINDBOX_POS) : deskFirstFree(it, items);
+  });
   saveDeskLayout();
   var maxRow = 0;
   items.forEach(function(it) {
@@ -248,6 +217,7 @@ function renderWidgets() {
     if (it.widget) {
       el = document.createElement('div');
       el.className = 'desk-widget';
+      el.dataset.widgetType = it.widget.type;
       el.appendChild(buildWidget(it.widget));
       var lb = document.createElement('span');
       lb.className = 'dock-label';
@@ -282,7 +252,7 @@ function renderWidgets() {
     el.style.gridRow = (p.y + 1) + ' / span ' + it.h;
     maxRow = Math.max(maxRow, p.y + it.h);
   });
-  sizeDeskPages(Math.max(DESK_MIN_ROWS, maxRow));
+  applyDeskGridSize(deskGrid, Math.max(DESK_MIN_ROWS, maxRow), deskEditing);
   deskGrid.classList.add('desk-ready');
   if (!deskEditing) saveDeskSnap();
 }
@@ -296,11 +266,17 @@ function saveDeskSnap() {
     var w = Array.prototype.map.call(deskGrid.querySelectorAll(':scope > .desk-widget'), function(el) {
       return el.outerHTML.replace(/data:image\/[^"')\s&]{60000,}/g, '');
     });
-    var snap = JSON.stringify({ pos: pos, w: w, rows: Number(deskPager.style.getPropertyValue('--desk-rows')), noLabels: document.querySelector('.phone').classList.contains('hide-dock-labels') });
-    if (snap.length > 1500000) snap = JSON.stringify({ pos: pos, w: [] });
+    var preview = { pos: pos, w: w, rows: Number(deskEl.style.getPropertyValue('--desk-rows')), noLabels: document.querySelector('.phone').classList.contains('hide-dock-labels') };
+    var snap = JSON.stringify(preview);
+    if (snap.length > 1500000) {
+      // 预览超出预算时保留组件位置与文字，图片等正式桌面载入。
+      preview.w = w.map(function(html) { return html.replace(/data:image\/[^"')\s&]+/g, ''); });
+      snap = JSON.stringify(preview);
+    }
+    if (snap.length > 1500000) snap = JSON.stringify({ pos: pos });
     if (snap === deskSnapLast) return;
-    deskSnapLast = snap;
     mphoneLocal.setItem('mphoneDeskSnap', snap);
+    deskSnapLast = snap;
   } catch (e) {}
 }
 function removeWidget(w) {
@@ -316,12 +292,11 @@ function setDeskEditing(on) {
   deskEditing = on;
   if (!on) endDeskDrag();
   deskEl.classList.toggle('editing', on);
-  if (on) showDeskPage(DESK_MAIN_PAGE, false);
   renderWidgets();
 }
 var deskHold = null, deskHoldX = 0, deskHoldY = 0, deskSuppressClick = false;
 deskEl.addEventListener('pointerdown', function(e) {
-  if (deskEditing || e.target.closest('.desk-edit-bar, .desk-page-controls') || currentDeskPage() !== DESK_MAIN_PAGE) return;
+  if (deskEditing || e.target.closest('.desk-edit-bar')) return;
   deskHoldX = e.clientX; deskHoldY = e.clientY;
   var item = e.target.closest('.desk-grid > .desk-widget, .desk-grid > .dock-item');
   var id = item && item.dataset.deskId;
@@ -358,8 +333,11 @@ deskEl.addEventListener('click', function(e) {
 }, true);
 deskEl.addEventListener('contextmenu', function(e) { e.preventDefault(); });
 document.getElementById('deskEditDone').addEventListener('click', function() { setDeskEditing(false); });
-if (typeof ResizeObserver === 'function') new ResizeObserver(renderWidgets).observe(deskPager);
-else window.addEventListener('resize', renderWidgets);
+if (typeof ResizeObserver === 'function') {
+  var deskSizeObserver = new ResizeObserver(renderWidgets);
+  deskSizeObserver.observe(deskEl);
+  deskSizeObserver.observe(deskInfoCard);
+} else window.addEventListener('resize', renderWidgets);
 
 // ---------- 编辑时拖动：手指跟着一个影子走，松手时落到对应格子 ----------
 var deskDrag = null;
@@ -398,6 +376,10 @@ deskGrid.addEventListener('pointermove', function(e) {
     d.ghost = d.el.cloneNode(true);
     d.ghost.className += ' desk-ghost';
     d.ghost.style.cssText += ';position:fixed;margin:0;left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;';
+    var ghostFace = d.ghost.querySelector('.widget-face, .dock-icon');
+    var face = d.el.querySelector('.widget-face, .dock-icon').getBoundingClientRect();
+    ghostFace.style.width = face.width + 'px';
+    ghostFace.style.height = face.height + 'px';
     document.body.appendChild(d.ghost);
     d.el.classList.add('desk-dragging');
   }
@@ -417,7 +399,7 @@ function endDeskDrag(e) {
   }
   if (!d.moved || !e || e.type === 'pointercancel') return;
   var gr = deskGrid.getBoundingClientRect();
-  var rows = Number(deskPager.style.getPropertyValue('--desk-rows'));
+  var rows = Number(deskEl.style.getPropertyValue('--desk-rows'));
   var columnWidth = gr.width / DESK_COLS;
   var rowHeight = gr.height / rows;
   var items = deskItemList();

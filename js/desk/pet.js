@@ -436,8 +436,7 @@ function petRefresh() {
   petMailSync(screenPets);
   petMailSync(homePets);
   var covered = !!document.querySelector('.app-screen.active, .settings-screen.active');
-  var placeholder = !covered && petLayer.parentElement.classList.contains('desk-on-placeholder');
-  var show = !placeholder && !appPet.classList.contains('active') && (petCfg.follow || !covered) && petCfg.pets.some(function(p) { return p.out; });
+  var show = !appPet.classList.contains('active') && (petCfg.follow || !covered) && petCfg.pets.some(function(p) { return p.out; });
   petLayer.classList.toggle('follow', petCfg.follow);
   petLayer.classList.toggle('off', !show);
   screenPets.run(show);

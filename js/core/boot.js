@@ -15,7 +15,7 @@ document.body.classList.toggle('phone-fullscreen', mphoneInitialFull);
 
 // 版本号：index.html 里的样式、boot.js 和下面加载的脚本网址都带 ?v=这个数，sw.js 里也是同一个（改了东西推之前跑 tools/bump-version.py 一起加一）。
 // 这样新的页面只会要新版本的文件、旧页面只要旧的，不会像以前网慢时那样新页面配上手机里存的旧脚本（外观里图标预设空着，用户遇到过）
-var MPHONE_V = '217';
+var MPHONE_V = '218';
 document.querySelectorAll('[data-app-version]').forEach(function(node) {
   node.textContent = 'v' + MPHONE_V;
 });
@@ -155,7 +155,7 @@ var bootPhone = document.querySelector('.phone');
 var bootTargetId = '';
 var bootStatus = null;
 function rememberDesktopTap(event) {
-  var target = event.target.closest('.desk-pager .dock-item[id], .phone > .dock .dock-item[id]');
+  var target = event.target.closest('#deskGrid > .dock-item[id], .phone > .dock .dock-item[id]');
   if (!target) return;
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -200,6 +200,9 @@ mphoneStore.init().then(function() {
     s.onerror = function() {
       console.error('[Mphone] 功能脚本加载失败:', src);
       if (i === MPHONE_SCRIPTS.length - 1) finishBoot();
+    };
+    if (src === 'js/desk/widgets.js') s.onload = function() {
+      if (document.getElementById('deskGrid').classList.contains('desk-ready')) hideBootSplash();
     };
     if (i === MPHONE_SCRIPTS.length - 1) s.onload = function() {
       mphoneReadyFns.forEach(function(fn) { try { fn(); } catch (e) { console.error(e); } });
