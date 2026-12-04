@@ -74,17 +74,22 @@ document.getElementById('lookShareCancel').addEventListener('click', function() 
 closeOnBackdrop(lookShareOverlay);
 document.getElementById('lookShareOk').addEventListener('click', function() {
   var pick = { chat: document.getElementById('lookShareChat').checked, drama: document.getElementById('lookShareDrama').checked, status: document.getElementById('lookShareStatus').checked };
-  if (!pick.chat && !pick.drama && !pick.status) { showToast('至少勾一样', 'error'); return; }
+  if (!pick.chat && !pick.drama && !pick.status) {
+    if (lookShareMode === 'export') showExportResult(false, '请至少勾选一个美化分区。');
+    else showToast('至少勾一样', 'error');
+    return;
+  }
   if (lookShareMode === 'export') {
-    var cur = lookShareCurrent(), out = { app: 'mphone', type: 'look', version: 1, name: document.getElementById('charAlias').value.trim() || document.getElementById('charName').value.trim() || '' };
-    ['chat', 'drama', 'status'].forEach(function(k) { if (pick[k]) out[k] = cur[k]; });
-    var json = JSON.stringify(out), base = '眠花糖机美化' + (out.name ? '_' + out.name : '');
-    // 安卓分享不认 .json，就换成 .txt（导入时也认）
-    var files = [new File([json], base + '.json', { type: 'application/json' }), new File([json], base + '.txt', { type: 'text/plain' })];
-    var ok = navigator.canShare && files.filter(function(f) { try { return navigator.canShare({ files: [f] }); } catch (_) { return false; } })[0];
-    if (ok && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) navigator.share({ files: [ok] }).catch(function() {});
-    else downloadBlob(new Blob([json], { type: 'application/json' }), base + '.json');
-    lookShareOverlay.classList.remove('open');
+    try {
+      var cur = lookShareCurrent(), out = { app: 'mphone', type: 'look', version: 1, name: document.getElementById('charAlias').value.trim() || document.getElementById('charName').value.trim() || '' };
+      ['chat', 'drama', 'status'].forEach(function(k) { if (pick[k]) out[k] = cur[k]; });
+      var name = ('眠花糖机美化' + (out.name ? '_' + out.name : '')).replace(/[\\/:*?"<>|]/g, '_') + '.json';
+      lookShareOverlay.classList.remove('open');
+      downloadExport(new Blob([JSON.stringify(out)], { type: 'application/json' }), name);
+    } catch (err) {
+      console.warn('[Mphone] 导出角色美化失败', err);
+      showExportResult(false, '无法生成美化文件，请重试。');
+    }
     return;
   }
   // 导入：换掉勾了的那几样

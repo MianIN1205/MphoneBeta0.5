@@ -205,7 +205,7 @@ document.getElementById('deskIconPresetSave').addEventListener('click', function
 // 导出 / 导入自己存的图标预设（用户要的：按分类单独导出，方便备份）
 document.getElementById('deskIconPresetOut').addEventListener('click', function() {
   var mine = deskIconPresets.list.filter(function(p) { return !p.builtin; }).map(function(p) { return { name: p.name, base: p.base || '', icons: p.icons || {} }; });
-  if (!mine.length) { showToast('还没有自己存的预设，先「存为预设」', 'plain'); return; }
+  if (!mine.length) { showExportResult(false, '还没有自己保存的桌面图标预设。'); return; }
   mphoneExportFile('icon-presets', { items: mine }, '桌面图标预设');
 });
 document.getElementById('deskIconPresetIn').addEventListener('click', function() {

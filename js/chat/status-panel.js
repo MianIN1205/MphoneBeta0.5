@@ -151,7 +151,9 @@ function fillStatusTpl(tpl, vals, char) {
 function statusPanelOpen() { return crStatusPanel.classList.contains('open'); }
 
 function statusPanelAvailable(char) {
-  return currentCrSubView !== 'contacts' || (statusOnFor(char, true) && dramaStatusPrefs(char).place === 'title');
+  if (!char) return false;
+  if (currentCrSubView === 'contacts') return statusOnFor(char, true) && dramaStatusPrefs(char).place === 'title';
+  return !char.look || !('statusOn' in char.look) || statusOnFor(char, false);
 }
 
 function statusCardMarkup(look, body) {
@@ -214,18 +216,22 @@ function statusPreviewEl(a) {
   return statusCardEl(char, Object.assign({}, DEFAULT_LOOK, char.look || {}, typeof statusLookPatch === 'function' ? statusLookPatch(a) : {}), true);
 }
 // 照一套状态栏写法画一张卡片（和面板里一样放进 Shadow DOM）：有最近一条状态栏就用它；没有时（needLast = false）把模板里的 $1、$2 换成「…」画个样子
-function statusCardEl(char, look, sample) {
+function statusCardEl(char, look, sample, system) {
   var hist = sample ? [] : (char && chatHistories[char.id]) || [];
   var last = sample ? { status: '时间：15:30|地点：窗边|心情：轻松' } : null;
-  for (var i = hist.length - 1; i >= 0; i--) if (hist[i] && hist[i].status) { last = hist[i]; break; }
+  for (var i = hist.length - 1; i >= 0; i--) if (hist[i] && hist[i].status && !hist[i].recalled) { last = hist[i]; break; }
   var spec = statusSpec(look);
   if (!last && (!spec || !spec.tpl)) return null;
   if (!last) last = { status: '' };
-  var rx = last.status && spec ? statusRegexRender(spec, last.status) : null, body, lined = false;
+  var rx = !system && last.status && spec ? statusRegexRender(spec, last.status) : null, body, lined = false;
   if (!rx && spec && spec.tpl && (sample || !last.status)) {
     rx = String(spec.tpl).replace(/\$\d+|\{\{\s*match\s*\}\}/gi, sample ? '示例' : '…');
   }
-  if (rx) body = statusSafeHtml(fillMacros(rx, char));
+  if (system) {
+    var notes = last.statusNotes || readSystemStatusNotes(last.status);
+    if (!Object.keys(notes).length) notes = { weather: '傍晚 · 晴', place: '窗边', activity: '把随手记下的几句话理一理', mood: '有点期待', thought: '原本想等写完再说，还是先留一句吧。' };
+    body = systemStatusHtml(char || {}, notes);
+  } else if (rx) body = statusSafeHtml(fillMacros(rx, char));
   else if (statusIsHtml(last.status)) body = statusSafeHtml(fillMacros(last.status, char));
   else { body = statusTextHtml(fillMacros(last.status, char).replace(/\n+/g, '|')); lined = true; }
   var wrap = document.createElement('div');
@@ -243,6 +249,21 @@ function renderStatusPanel() {
   var drama = currentCrSubView === 'contacts', look = statusLookFor(char, drama);
   // 从旧到新排成一行，打开时停在最新一条；往右滑看更早的；剧情窗口看剧情里的状态栏
   var all = ((drama ? dramaHistories : chatHistories)[char.id] || []).filter(function(m) { return m.status && !m.recalled; }).slice(drama ? -STATUS_HISTORY_DRAMA : -STATUS_HISTORY);
+  // v0.5 暮色感知：系统状态栏没有历史记录时，实时显示一张
+  var isSysSt = !drama && typeof isSystemStatus === 'function' && isSystemStatus(char);
+  if (!all.length && isSysSt && typeof systemStatusHtml === 'function') {
+    var liveItem = document.createElement('div');
+    liveItem.className = 'cr-sp-item';
+    var liveCard = document.createElement('div');
+    liveCard.className = 'cr-status-card';
+    liveCard.attachShadow({ mode: 'open' }).innerHTML = statusCardMarkup(look, systemStatusHtml(char));
+    liveItem.appendChild(liveCard);
+    var liveTrack = document.createElement('div');
+    liveTrack.className = 'cr-sp-track';
+    liveTrack.appendChild(liveItem);
+    crStatusPanel.appendChild(liveTrack);
+    return;
+  }
   if (!all.length) {
     var empty = document.createElement('div');
     empty.className = 'cr-sp-empty';
@@ -289,7 +310,7 @@ function renderStatusPanel() {
           return;
         }
         openConfirm('删除这一条状态？（聊天消息还在，只删状态栏）', function() {
-          delete m.status; delete m.statusHtml; delete m.statusLined;
+          delete m.status; delete m.statusHtml; delete m.statusLined; delete m.statusNotes;
           saveHistories();
           renderStatusPanel();
         });

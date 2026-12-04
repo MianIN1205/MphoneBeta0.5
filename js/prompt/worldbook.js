@@ -241,7 +241,7 @@ function renderWbList() {
 // 导出世界书：眠花糖机的世界书文件（「导入世界书」认得），一个文件夹或者全部
 function wbExport(groups, name) {
   groups = groups.filter(function(g) { return g.entries.length; });
-  if (!groups.length) { showToast('还没有世界书', 'plain'); return; }
+  if (!groups.length) { showExportResult(false, '没有可以导出的世界书。'); return; }
   mphoneExportFile('worldbook', { folders: groups.map(function(g) {
     return { name: g.name, entries: g.entries.map(function(e) { return { name: e.name, keywords: e.keywords || '', content: e.content || '', followModels: e.followModels || '', pos: wbPosition(e.pos), enabled: e.enabled !== false, kind: wbKind(e), rule: wbIsRule(e), depth: promptDepth(e.depth) }; }) };
   }) }, '世界书-' + name);

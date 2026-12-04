@@ -8,6 +8,9 @@
   border-radius: 52px;
 }
 .mine-acc-overlay.open { display: flex; }
+#exportResultOverlay { z-index: 610; }
+.export-result-modal { width: min(296px, calc(100% - 32px)); box-sizing: border-box; }
+.export-result-modal .stk-hint { margin: 0; text-align: center; white-space: pre-line; overflow-wrap: anywhere; }
 
 .mine-acc-modal {
   background: rgba(255,248,252,0.98);

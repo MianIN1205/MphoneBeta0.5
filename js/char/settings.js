@@ -484,7 +484,6 @@ function setLookForm(l) {
   document.getElementById('statusFind').value = l.statusFind || '';
   document.getElementById('statusRules').value = l.statusRules || '';
   if (typeof syncStatusRegexForm === 'function') syncStatusRegexForm(true);
-  document.getElementById('statusSub').classList.toggle('open', l.statusOn);
   if (typeof statusPresetBox !== 'undefined') statusPresetBox.refresh();   // 预设抽屉上写现在用的是哪个
 }
 
@@ -1098,10 +1097,6 @@ csPages.addEventListener('touchstart', function(e) {
   }, { passive: true });
 });
 
-// 子选项随开关展开
-document.getElementById('statusOn').addEventListener('change', function() {
-  document.getElementById('statusSub').classList.toggle('open', this.checked);
-});
 document.querySelectorAll('#layoutFormatRow .pf-radio-btn').forEach(function(btn) {
   btn.addEventListener('click', function() {
     document.querySelectorAll('#layoutFormatRow .pf-radio-btn').forEach(function(b) { b.classList.remove('selected'); });

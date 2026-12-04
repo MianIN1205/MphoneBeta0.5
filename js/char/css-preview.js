@@ -201,7 +201,7 @@ var actionLookPreviewMenu = document.getElementById('actionLookPreviewMenu');
 var actionLookPreviewOrigin = null;
 var activeLookPreview = null;
 
-function actionLookPreviewButton(makePreview, hasMenu) {
+function actionLookPreviewButton(makePreview, hasMenu, title) {
   var button = document.createElement('button');
   button.type = 'button';
   button.className = 'cr-action-code-btn';
@@ -214,6 +214,7 @@ function actionLookPreviewButton(makePreview, hasMenu) {
     actionLookPreviewOrigin = button;
     activeLookPreview = makePreview;
     actionLookPreviewTools.hidden = !hasMenu;
+    document.getElementById('actionLookPreviewTitle').textContent = title || '美化预览';
     actionLookPreview.classList.add('open');
     paintActionLookPreview(preview, false);
     actionLookPreviewClose.focus({ preventScroll: true });

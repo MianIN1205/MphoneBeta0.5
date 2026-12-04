@@ -309,7 +309,9 @@ function applyChatRoomStyle(char) {
   // 有状态栏时顶上名字右边一个很小的朝下箭头：让人知道点名字能看状态栏（用户要的，自然一点的提示）
   var stDrama = currentCrSubView === 'contacts';
   var showTitleStatus = statusOnFor(char, stDrama) && (!stDrama || dramaStatusPrefs(char).place === 'title');
-  appChatRoom.classList.toggle('cr-has-status', showTitleStatus && ((stDrama ? dramaHistories : chatHistories)[char.id] || []).some(function(m) { return m.status && !m.recalled; }));
+  var liveStatus = !stDrama && typeof isSystemStatus === 'function' && isSystemStatus(char);
+  var hasStatusHistory = ((stDrama ? dramaHistories : chatHistories)[char.id] || []).some(function(m) { return m.status && !m.recalled; });
+  appChatRoom.classList.toggle('cr-has-status', showTitleStatus && (liveStatus || hasStatusHistory));
   if (typeof paintChatSubTitle === 'function') paintChatSubTitle(char);
 
   crQbPlace(!!tplBgColor(part));   // 仿siya：拓展栏挤进顶栏那一行（用户要的：顶栏太空）

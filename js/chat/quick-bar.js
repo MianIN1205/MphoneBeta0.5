@@ -154,7 +154,7 @@ var statusPresetBox = { refresh: function() {
 function setStatusPresetId() { return 'sp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function applyStatusPresetToForm(p) {
   document.getElementById('statusOn').checked = true;
-  document.getElementById('statusSub').classList.add('open');
+
   document.getElementById('statusFields').value = p.fields || DEFAULT_LOOK.statusFields;
   document.getElementById('statusTpl').value = p.tpl || '';
   document.getElementById('statusCss').value = p.css || '';
@@ -213,7 +213,7 @@ statusPresetDelete.addEventListener('click', function() {
   });
 });
 document.getElementById('statusPresetExport').addEventListener('click', function() {
-  if (!statusPresets.length) { showToast('还没有自己存的预设', 'plain'); return; }
+  if (!statusPresets.length) { showExportResult(false, '还没有自己保存的状态栏预设。'); return; }
   mphoneExportFile('status-presets', { items: statusPresets }, '状态栏预设');
 });
 statusPresetBox.refresh();
@@ -248,17 +248,44 @@ function fitStatusLivePreview() {
   var width = Math.max(card.offsetWidth, card.scrollWidth);
   var height = Math.max(card.offsetHeight, card.scrollHeight);
   if (!width || !height) return;
-  var scale = Math.max(0.25, Math.min(0.66, (box.clientWidth - 10) / width, (box.clientHeight - 10) / height));
+  var style = getComputedStyle(box);
+  var availableHeight = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  var scale = Math.max(0.2, Math.min(0.66, (box.clientWidth - 10) / width, availableHeight / height));
   card.style.zoom = String(Math.floor(scale * 1000) / 1000);
 }
 var statusLiveObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(fitStatusLivePreview) : null;
 if (statusLiveObserver) statusLiveObserver.observe(document.getElementById('statusLive'));
 else window.addEventListener('resize', fitStatusLivePreview);
+function statusFormLook() {
+  var p = statusFormPreset();
+  return Object.assign({}, DEFAULT_LOOK, { statusOn: true, statusFields: p.fields, statusTpl: p.tpl, statusCss: p.css, statusFind: p.find, statusRules: p.rules });
+}
+function statusFormPreview() {
+  var c = charList[editingCharIndex], look = statusFormLook();
+  var system = typeof isSystemStatus === 'function' && isSystemStatus(Object.assign({}, c, { look: look }));
+  return statusCardEl(c, look, false, system);
+}
+var statusEnlarge = actionLookPreviewButton(statusFormPreview, false, '状态栏预览');
+statusEnlarge.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5H2.5V6m7.5-3.5h3.5V6m0 4v3.5H10m-4 0H2.5V10"/></svg>';
+statusEnlarge.title = '放大预览';
+statusEnlarge.setAttribute('aria-label', '放大状态栏预览');
+document.getElementById('statusPreviewActions').appendChild(statusEnlarge);
+document.getElementById('statusFoldBtn').addEventListener('click', function() {
+  var content = document.getElementById('statusSub');
+  content.hidden = !content.hidden;
+  this.setAttribute('aria-expanded', String(!content.hidden));
+  if (!content.hidden) fitStatusLivePreview();
+});
+document.getElementById('statusOn').addEventListener('change', statusLivePaint);
 function statusLivePaint() {
   var box = document.getElementById('statusLive');
-  if (!box) return;
-  var p = statusFormPreset(), c = typeof editingCharIndex !== 'undefined' && editingCharIndex >= 0 ? charList[editingCharIndex] : null;
-  var el = statusCardEl(c, Object.assign({}, DEFAULT_LOOK, { statusOn: true, statusFields: p.fields, statusTpl: p.tpl, statusCss: p.css, statusFind: p.find, statusRules: p.rules }), false);
+  var c = Object.assign({}, charList[editingCharIndex], { look: statusFormLook() });
+  var active = document.getElementById('statusOn').checked
+    ? (typeof isSystemStatus === 'function' && isSystemStatus(c) ? statusBuiltin() : charStatusPreset(c))
+    : null;
+  document.getElementById('statusAppliedName').textContent = active === 'custom' ? '自定义' : active ? active.name : '未启用';
+  var el = statusFormPreview();
+  statusEnlarge.disabled = !el;
   if (statusLiveObserver && box.firstElementChild) statusLiveObserver.unobserve(box.firstElementChild);
   box.replaceChildren();
   if (!el) {
@@ -315,7 +342,7 @@ document.getElementById('statusImportFile').addEventListener('change', function(
     if (!pick) { showToast('✗ 这个文件里没找到酒馆正则', 'error'); return; }
     if (!statusRegexOf(pick.findRegex)) { showToast('✗ 正则写法认不出来', 'error'); return; }
     document.getElementById('statusOn').checked = true;
-    document.getElementById('statusSub').classList.add('open');
+
     document.getElementById('statusTpl').value = pick.replaceString.trim();
     document.getElementById('statusFind').value = pick.findRegex;
     statusImportName = String(pick.scriptName || '').slice(0, 16);

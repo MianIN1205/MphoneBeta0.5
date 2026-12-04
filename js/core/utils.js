@@ -69,6 +69,25 @@ function closeOnBackdrop(overlay, onClose) {
 }
 closeOnBackdrop(confirmOverlay, closeConfirm);
 
+var exportResultOverlay = document.getElementById('exportResultOverlay');
+var exportResultClose = document.getElementById('exportResultClose');
+var exportResultOrigin = null;
+function showExportResult(success, message) {
+  document.getElementById('exportResultTitle').textContent = success ? '导出成功' : '导出失败';
+  document.getElementById('exportResultText').textContent = message;
+  if (!exportResultOverlay.classList.contains('open')) exportResultOrigin = document.activeElement;
+  exportResultOverlay.classList.add('open');
+  exportResultClose.focus({ preventScroll: true });
+}
+function closeExportResult() {
+  exportResultOverlay.classList.remove('open');
+  if (exportResultOrigin && exportResultOrigin.getClientRects().length) exportResultOrigin.focus({ preventScroll: true });
+  exportResultOrigin = null;
+}
+exportResultClose.addEventListener('click', closeExportResult);
+closeOnBackdrop(exportResultOverlay, closeExportResult);
+exportResultOverlay.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeExportResult(); });
+
 // 点一下 / 长按（按住半秒），长按后松手不算点一下
 function bindPress(el, onTap, onLong) {
   var timer = null, fired = false, sx = 0, sy = 0;
@@ -104,17 +123,64 @@ function downloadBlob(blob, name) {
   a.href = url;
   a.download = name;
   document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
+  }
 }
-// 手机上走系统分享（可以存到「文件」），电脑上直接下载
+async function downloadExport(blob, name) {
+  var handle;
+  // 只有可写句柄能告诉网页何时写入完成。普通下载没有完成回调。
+  if (typeof window.showSaveFilePicker === 'function' && (!navigator.userActivation || navigator.userActivation.isActive)) {
+    try {
+      handle = await window.showSaveFilePicker({ suggestedName: String(name).replace(/[\\/:*?"<>|]/g, '_') });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return false;
+      if (!err || (err.name !== 'SecurityError' && err.name !== 'NotSupportedError')) {
+        console.warn('[Mphone] 无法选择保存位置', err);
+        showExportResult(false, '无法打开文件保存窗口，请重试。');
+        return false;
+      }
+    }
+  }
+  if (!handle) {
+    try {
+      downloadBlob(blob, name);
+    } catch (err) {
+      console.warn('[Mphone] 无法发起下载', err);
+      showExportResult(false, '无法发起文件下载，请重试。');
+    }
+    return false;
+  }
+  var stream;
+  try {
+    stream = await handle.createWritable();
+    await stream.write(blob);
+    await stream.close();
+  } catch (err) {
+    if (stream) await stream.abort().catch(function() {});
+    console.warn('[Mphone] 无法写入导出文件', err);
+    showExportResult(false, '文件未能写入本地。请检查保存位置和可用空间后重试。');
+    return false;
+  }
+  showExportResult(true, '已保存到本地。\n' + handle.name);
+  return true;
+}
+
+// 手机上优先分享支持的附件，分享失败时尝试本地保存。
 function shareOrDownload(blob, name) {
-  var file = new File([blob], name, { type: blob.type });
   var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-  if (touch && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file] }).catch(function() {});
-  downloadBlob(blob, name);
-  return Promise.resolve();
+  if (touch && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+    try {
+      var data = { files: [new File([blob], name, { type: blob.type })] };
+      if (navigator.canShare(data)) return navigator.share(data).catch(function(err) {
+        if (!err || err.name !== 'AbortError') return downloadExport(blob, name);
+      });
+    } catch (_) { /* 分享不可用，尝试本地保存。 */ }
+  }
+  return downloadExport(blob, name);
 }
 
 // 读取 zip 里第一个符合条件的文件（docx 导入、NovelAI 生图结果共用）
@@ -361,8 +427,13 @@ function showToast(msg, type, options) {
 
 // 分类导出 / 导入（用户要的：能自定义的东西都能按分类单独导出、导入，方便备份和分享）：文件是 { app: 'mphone', type, version, … }
 function mphoneExportFile(type, data, name) {
-  var obj = Object.assign({ app: 'mphone', type: type, version: 1, exportedAt: Date.now() }, data);
-  return shareOrDownload(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }), String(name).replace(/[\\/:*?"<>|]/g, '_') + '.json');
+  try {
+    var obj = Object.assign({ app: 'mphone', type: type, version: 1, exportedAt: Date.now() }, data);
+    downloadExport(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }), String(name).replace(/[\\/:*?"<>|]/g, '_') + '.json');
+  } catch (err) {
+    console.warn('[Mphone] 无法生成导出文件', err);
+    showExportResult(false, '无法生成导出文件，请重试。');
+  }
 }
 function mphoneImportFile(type, cb) {
   pickFile('.json,.txt,application/json,text/plain', function(f) {
@@ -404,7 +475,7 @@ function mountPresetDrawer(before, o) {
       tools.innerHTML = '<button data-x="out">导出全部</button><button data-x="in">导入</button>';
       tools.querySelector('[data-x="out"]').addEventListener('click', function() {
         var items = o.share.items();
-        if (!items.length) { showToast('还没有自己存的预设', 'plain'); return; }
+        if (!items.length) { showExportResult(false, '还没有自己保存的预设。'); return; }
         mphoneExportFile(o.share.type, { items: items }, o.share.file || '预设');
       });
       tools.querySelector('[data-x="in"]').addEventListener('click', function() {

@@ -132,11 +132,17 @@ function statusLookFor(char, drama) {
 }
 
 function statusOnFor(char, drama) {
-  return !!(char && !char.isGroup && (drama ? dramaStatusPrefs(char).on : char.look && char.look.statusOn));
+  if (!char || char.isGroup) return false;
+  if (drama) return !!dramaStatusPrefs(char).on;
+  return !!(char.look && char.look.statusOn) || (typeof isSystemStatus === 'function' && isSystemStatus(char));
 }
 // 状态栏：照「生成规则」写，小手机用正则认出来画成卡片（statusSpec，见 js/char/settings.js）
 function statusRulesFor(char, drama) {
   var rules = [];
+  if (!drama && typeof isSystemStatus === 'function' && isSystemStatus(char)) {
+    return ['在聊天回复之后，用 <status> 和 </status> 包住角色近况。天气：…、心情：…、位置：…、在做什么：…、心里话：…。每项单独一行。' +
+      '天气、位置和动作按照角色所在情境写，没交代的可以留空。心情用短语描述，心里话是角色想到但没说出口的一句话。文字简短，贴合角色，数值由小手机填写。'];
+  }
   if (statusOnFor(char, drama)) {
     var look = statusLookFor(char, drama);
     var spec = statusSpec(look);
@@ -182,7 +188,7 @@ function promptTaggedRules(tag, messages) {
 function orderPromptBeforeHistory(messages) {
   var sections = [
     ['全局共用', 'MianIN专属'],
-    ['角色资料', '日常与环境', '情绪状态', '亲密度', '情绪回忆', '记忆总结', '剧情前情', '记忆', '旧事回查', '每日相处记录', '跨窗口前情',
+    ['角色资料', '日常与环境', '情绪状态', '亲密度', '情绪回忆', '沟通感知', '对话氛围', '记忆总结', '剧情前情', '记忆', '旧事回查', '每日相处记录', '跨窗口前情',
       '社交圈与动态', '查手机上下文', '世界书', '系统世界书'],
     ['场景规则', '通话规则', '群公告', '剧情预设'],
     ['本轮重点'],
@@ -698,11 +704,19 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   }
   if (isChatHist && typeof intimacyBehaviorGuide === 'function') {
     var intimLine = intimacyBehaviorGuide(char);
-    if (intimLine) msgs.push({ role: 'system', content: promptBlock('亲密度', '【你们的关系】' + intimacyLevelLabel(char) + '——' + intimLine), previewLabel: '亲密度' });
+    if (intimLine) msgs.push({ role: 'system', content: promptBlock('亲密度', intimLine), previewLabel: '亲密度' });
   }
   if (isChatHist && typeof emoMemoryCallback === 'function') {
     var emoCb = emoMemoryCallback(char);
     if (emoCb) msgs.push({ role: 'system', content: promptBlock('情绪回忆', emoCb), previewLabel: '情绪关联回忆' });
+  }
+  // 感知用本轮可见的聊天范围。预览和发送都只读，不改变角色的状态。
+  if (isChatHist && !callScene && !char.builtinAssistant && typeof twilightUserMessages === 'function') {
+    var twilight = twilightUserMessages(history);
+    var tidalTxt = tidalPromptText(twilight);
+    var castTxt = castPromptText(twilight);
+    if (tidalTxt) msgs.push({ role: 'system', content: promptBlock('沟通感知', tidalTxt), previewLabel: '沟通节奏' });
+    if (castTxt) msgs.push({ role: 'system', content: promptBlock('对话氛围', castTxt), previewLabel: '对话氛围' });
   }
   // 聊天窗口：TA 刚发现用户翻了自己的手机（查手机，见 js/chat/peek.js）
   var peekSys = (isChatHist && typeof peekCaughtPrompt === 'function') ? [peekLockPrompt(char), peekCaughtPrompt(char)].filter(Boolean).join('\n') : '';
@@ -739,10 +753,14 @@ function callLineText(line) {
     line.sceneText && '文字画面：' + line.sceneText, (line.frames?.length || line.frame) && '（随此句发送了 ' + (line.frames?.length || 1) + ' 张画面）'].filter(Boolean).join('\n');
 }
 
+function userMsgHiddenFromChar(m) {
+  return m.role === 'user' && m.recalled && m.recallVisibleToChar !== true;
+}
+
 function msgTextForAI(m) {
   if (m.recalled) {
     if (m.role !== 'assistant') {
-      if (m.role !== 'user' || m.recallVisibleToChar !== true) return '[用户撤回了一条消息]';
+      if (m.role !== 'user' || userMsgHiddenFromChar(m)) return '[用户撤回了一条消息]';
       var original = msgBodyForAI(m);
       return original ? '[用户撤回了一条消息，原内容如下]\n' + original : '[用户撤回了一条消息]';
     }
@@ -784,7 +802,7 @@ function msgBodyForAI(m) {
 // 图片和录音交给支持对应媒体的模型，语音转写作为音频不可用时的替代内容。
 function msgContentForAI(m, rich, char) {
   var text = msgTextForAI(m);
-  if (!rich || m.role !== 'user' || (m.recalled && m.recallVisibleToChar !== true)) return text;
+  if (!rich || m.role !== 'user' || userMsgHiddenFromChar(m)) return text;
   var recallNotice = m.recalled ? '[用户撤回了一条消息，原内容如下]\n' : '';
   // 表情包：角色打开了「能看到表情包图片」时，带上导入时存好的小图（见 js/chat/stickers.js）
   if (m.sticker && mediaCfg.vision && typeof stickerImageForAI === 'function') {

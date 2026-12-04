@@ -592,14 +592,19 @@ function memDocxCharParas(char) {
   return paras;
 }
 function memExportDocx(chars) {
-  var paras = [];
-  chars.forEach(function(c, i) {
-    if (i) paras.push({ pageBreak: true });
-    paras = paras.concat(memDocxCharParas(c));
-  });
-  var d = new Date(), stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-  shareOrDownload(memBuildDocx(paras), (chars.length === 1 ? memCharName(chars[0]) + '的记忆_' : '全部角色的记忆_') + stamp + '.docx');
-  showToast('✓ 已导出 Word 文档', 'success');
+  if (!chars.length) { showExportResult(false, '没有可以导出的角色记忆。'); return; }
+  try {
+    var paras = [];
+    chars.forEach(function(c, i) {
+      if (i) paras.push({ pageBreak: true });
+      paras = paras.concat(memDocxCharParas(c));
+    });
+    var d = new Date(), stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    shareOrDownload(memBuildDocx(paras), (chars.length === 1 ? memCharName(chars[0]) + '的记忆_' : '全部角色的记忆_') + stamp + '.docx');
+  } catch (err) {
+    console.warn('[Mphone] 导出记忆失败', err);
+    showExportResult(false, '无法生成记忆文档，请重试。');
+  }
 }
 document.getElementById('memLibExport').addEventListener('click', function() {
   var c = memCharById(memLibChar);

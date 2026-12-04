@@ -210,6 +210,7 @@ function recallMsg(t, visibleToChar) {
                                           : (m.imgSrc || m.sticker) ? '' : m.content;
   delete m.quote;
   delete m.status;
+  delete m.statusNotes;
   var notice = renderRecallNotice(m, list, null);
   notice._autoTime = t.row._autoTime;
   list.insertBefore(notice, t.row);

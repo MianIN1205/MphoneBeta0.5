@@ -2,15 +2,25 @@
 
 // ---------- 记忆备份：单个角色的设置 + 记录 + 总结 ----------
 function pickFile(accept, cb) {
+  var previous = document.getElementById('mphoneFilePicker');
+  if (previous) previous.remove();
   var input = document.createElement('input');
+  input.id = 'mphoneFilePicker';
   input.type = 'file';
   input.accept = accept;
-  input.addEventListener('change', function() { if (this.files[0]) cb(this.files[0]); });
+  input.hidden = true;
+  input.addEventListener('change', function() {
+    var file = input.files[0];
+    input.remove();
+    if (file) cb(file);
+  });
+  input.addEventListener('cancel', function() { input.remove(); });
+  document.body.appendChild(input);
   input.click();
 }
 
 document.getElementById('memExportBtn').addEventListener('click', function() {
-  if (editingCharIndex < 0) { showToast('请先保存角色', 'error'); return; }
+  if (editingCharIndex < 0) { showExportResult(false, '请先保存角色。'); return; }
   var char = charList[editingCharIndex];
   var c = Object.assign({}, char), id = char.id;
   delete c._autoBusy; delete c._lastChatAt; delete c._sumBusy;
@@ -24,11 +34,10 @@ document.getElementById('memExportBtn').addEventListener('click', function() {
   chooseBackupFormat(async function(light) {
     try {
       var file = await makeBackupFile(stringifyBackup(data, light, [data.chat, data.drama]), light, char.charAlias || char.charName || '未命名');
-      downloadBlob(file.blob, file.name);
-      showToast('✓ 已导出', 'success');
+      downloadExport(file.blob, file.name);
     } catch (err) {
       console.warn('[Mphone] 导出角色备份失败', err);
-      showToast('✗ 导出备份失败', 'error');
+      showExportResult(false, '无法准备角色备份文件，请重试。');
     }
   }, char);
 });

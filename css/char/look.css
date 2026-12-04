@@ -211,9 +211,26 @@
 .st-fold-meta { margin-left: auto; font-size: 11px; font-weight: 400; color: #bbb; }
 .st-fold > .custom-css-textarea { margin-bottom: 4px; }
 .st-fold > .auto-hint { margin: 2px 0 10px; }
+#csStatusWrap.settings-card { padding: 0; }
+.st-status-header { display: flex; align-items: center; gap: 10px; padding: 0 11px; }
+.st-status-header > .st-toggle-wrap { flex: 0 0 auto; }
+.st-status-summary { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; min-height: 44px;
+  padding: 0; border: 0; background: none; color: #594b51; font: inherit; font-size: 13px; font-weight: 600;
+  text-align: left; cursor: pointer; }
+.st-status-summary::before { content: ""; flex: 0 0 auto; width: 6px; height: 6px; border: solid #946e81;
+  border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.st-status-summary[aria-expanded="true"]::before { transform: rotate(45deg); }
+.st-status-applied { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: right; color: #846775; font-size: 12px; font-weight: 500; }
+.st-status-content { margin: 0 11px; padding: 5px 0 14px; border-top: 1px solid #f0e6eb; }
 .st-status-hint { margin: 0 0 5px; }
 .st-workbench { display: grid; grid-template-columns: minmax(0, 3fr) minmax(104px, 2fr); gap: 8px; margin-bottom: 8px; }
-.st-live { min-width: 0; height: 112px; overflow: auto; padding: 5px; border-radius: 10px; background: #faf4f6; }
+.st-preview { position: relative; min-width: 0; height: 112px; border-radius: 10px; background: #faf4f6; }
+.st-live { box-sizing: border-box; min-width: 0; height: 100%; overflow: auto; padding: 5px; }
+.st-preview .cr-action-code-btn { position: absolute; right: 3px; bottom: 3px; z-index: 1; display: grid; place-items: center;
+  width: 24px; height: 24px; padding: 0; border-radius: 6px; background: transparent; color: #846775; }
+.st-preview .cr-action-code-btn:hover, .st-preview .cr-action-code-btn:focus-visible { background: #f1e5ec; }
+.st-preview .cr-action-code-btn:disabled { opacity: .48; cursor: default; }
 .st-live .cr-action-status-preview { margin: 0 auto; padding: 0; max-height: none; overflow: visible; zoom: .52; }
 .st-preset-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-content: start; }
 .st-preset-tools select { grid-column: 1 / -1; min-width: 0; padding: 5px 6px; font-size: 11px; }

@@ -1,7 +1,7 @@
 // 眠花糖机 — 收到回复：拆成多条（|||、撤回、表情包、日程）、发送和生成中的 ⏹、重新生成
 
 // 取出 <status>…</status>。角色有时忘了写结尾：遇到 |||、别的标记或者到结尾，就算状态结束
-var STATUS_RE = /<status>([\s\S]*?)(?:<\/status>|(?=\|\|\||<\/?(?:签名|拍一拍|前情|记忆|日程|提醒|闹钟|撤回)[\s>\/])|$)/i;
+var STATUS_RE = /<status>([\s\S]*?)(?:<\/status>|(?=\|\|\||<\/?(?:签名|个性签名|网名|情绪|拍一拍|前情|记忆|日程|提醒|闹钟|撤回)[\s>\/])|$)/i;
 function takeStatus(text) {
   var status = '';
   text = String(text || '').replace(STATUS_RE, function(_, s) { status = s.trim(); return ''; });
@@ -36,7 +36,9 @@ var REPLY_TAGS = [
 ];
 var REPLY_HIDE_RE = new RegExp('<(' + REPLY_TAGS.reduce(function(a, t) { return a.concat(t.names); }, []).join('|') + ')(?![\\u4e00-\\u9fffA-Za-z])[\\s\\S]*?(<\\/\\1>|$)', 'gi');
 function replyHideTags(text) {
-  return String(text || '').replace(REPLY_HIDE_RE, '').replace(/<拍一拍[^>]*>(<\/拍一拍>)?/g, '');
+  var shown = String(text || '').replace(REPLY_HIDE_RE, '').replace(/<拍一拍[^>]*>(<\/拍一拍>)?/g, '');
+  if (typeof EMO_TAG_RE !== 'undefined') shown = shown.replace(EMO_TAG_RE, '').replace(/<情绪(?=[\s/>]|$)[^>]*$/g, '');
+  return shown;
 }
 function replySeparators(text) {
   return String(text || '').split(/(```[\s\S]*?(?:```|$))/).map(function(part, i) {
@@ -103,7 +105,8 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta) {
   // 状态栏：聊天和剧情按各自选中的规则提取并渲染。
   var sc = charOfHistory(hist), sDrama = !!(sc && dramaHistories[sc.id] === hist);
   var sLook = sc && (chatHistories[sc.id] === hist || (sDrama && statusOnFor(sc, true))) ? statusLookFor(sc, sDrama) : null;
-  var sSpec = sLook && sLook.statusOn ? statusSpec(sLook) : null;
+  var systemStatus = !sDrama && sc && chatHistories[sc.id] === hist && typeof isSystemStatus === 'function' && isSystemStatus(sc);
+  var sSpec = !systemStatus && sLook && sLook.statusOn ? statusSpec(sLook) : null;
   if (sSpec && typeof statusRegexTake === 'function') {
     var rt = statusRegexTake(sSpec, status || raw);
     if (rt.status) { if (!status) raw = rt.text; status = rt.status; }
@@ -123,6 +126,17 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta) {
   if (typeof memExtractTags === 'function') {
     var hc = charOfHistory(hist);
     raw = memExtractTags(hc, raw, hc && dramaHistories[hc.id] === hist ? 'drama' : 'chat', hist);
+  }
+  // v0.5 暮色感知：从回复中提取情绪标签 → 推动情绪状态机
+  var twilightPrivate = sc && !sc.builtinAssistant && !sc.isGroup && chatHistories[sc.id] === hist;
+  if (twilightPrivate && typeof emoExtractTag === 'function') {
+    var plainReply = emoExtractTag(sc, raw);
+    // 没写情绪标签时，保留已有的正文回退。
+    if (plainReply === raw) {
+      var guessedEmotion = emoGuessFromText(plainReply);
+      if (guessedEmotion) emoMerge(sc, guessedEmotion, 2);
+    }
+    raw = plainReply;
   }
   // 聊天窗口关了动描：新回复里 *星号* 包住的动作描写直接去掉（已经存下的消息不动）
   var rc = charOfHistory(hist);
@@ -164,7 +178,7 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta) {
   var added = parts.map(function(p) {
     return typeof p === 'string' ? { role: 'assistant', content: p, time: now } : Object.assign({ role: 'assistant', time: now }, p);
   });
-  if (added.length && status) {
+  if (added.length && status && !systemStatus) {
     added[added.length - 1].status = status;
     if (sLook && typeof statusBodyOf === 'function') statusBodyOf(sc, sLook, added[added.length - 1]);   // 收到时就画好存起来，以后打开面板直接用
   }
@@ -183,7 +197,19 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta) {
     if (list) renderHistMsg(m, list, empty);
     else delete m._flash;   // 没在看这个对话：回来时直接是撤回提示
   });
-  if (status && typeof refreshStatusPanel === 'function') refreshStatusPanel();
+  if (twilightPrivate && added.length) {
+    if (typeof intimacyUpdate === 'function') intimacyUpdate(sc, hist);
+    if (systemStatus) {
+      var lastStatusMsg = added[added.length - 1];
+      lastStatusMsg.status = '[系统状态栏]';
+      var notes = readSystemStatusNotes(status);
+      if (Object.keys(notes).length) lastStatusMsg.statusNotes = notes;
+      lastStatusMsg.statusHtml = systemStatusHtml(sc, notes);
+      lastStatusMsg.statusLined = false;
+    }
+    saveCharList();
+  }
+  if ((status || (systemStatus && added.length)) && typeof refreshStatusPanel === 'function') refreshStatusPanel();
   // 照片、配图：生图模式下排队画出来（画好前先是文字图片）
   if (typeof genPendingPhotos === 'function' && rc && imgUse(isDramaHist ? 'drama' : 'chat') === 'gen') genPendingPhotos(hist, added.filter(function(m) { return m.textImg; }), rc);
   return added;

@@ -43,10 +43,9 @@ function shareBackupFiles(json) {
   }
   return null;
 }
-function downloadBackup(file) {
-  downloadBlob(file.blob, file.name);
-  if (file.wholeBackup) markLocalBackup();
-  showToast('✓ 已导出备份', 'success');
+async function downloadBackup(file) {
+  var saved = await downloadExport(file.blob, file.name);
+  if (saved && file.wholeBackup) markLocalBackup();
 }
 
 var backupExportOverlay = document.getElementById('backupExportOverlay');
@@ -54,8 +53,14 @@ var pendingBackupFile = null;
 var backupScopeOverlay = document.getElementById('backupScopeOverlay');
 function offerBackupFile(file, wholeBackup) {
   file.wholeBackup = wholeBackup;
-  var shareFile = new File([file.blob], file.name, { type: file.blob.type });
-  if (!navigator.canShare || !navigator.canShare({ files: [shareFile] })) {
+  var canShare = false;
+  if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+    try {
+      var shareFile = new File([file.blob], file.name, { type: file.blob.type });
+      canShare = navigator.canShare({ files: [shareFile] });
+    } catch (_) { /* 当前浏览器无法共享这个文件。 */ }
+  }
+  if (!canShare) {
     downloadBackup(file);
     return;
   }
@@ -91,7 +96,7 @@ backupScopeOverlay.querySelectorAll('[data-backup-mode]').forEach(function(btn) 
       await exportWholeBackup(true, false);
     } catch (err) {
       console.warn('[Mphone] 导出备份失败', err);
-      showToast('✗ 导出备份失败', 'error');
+      showExportResult(false, '无法准备备份文件，请重试。');
     }
   });
 });
@@ -100,13 +105,14 @@ document.getElementById('backupShareBtn').addEventListener('click', function() {
   var file = pendingBackupFile;
   pendingBackupFile = null;
   if (!file) return;
-  var shareFile = new File([file.blob], file.name, { type: file.blob.type });
-  navigator.share({ files: [shareFile], title: '眠花糖机备份' }).then(function() {
-    if (file.wholeBackup) markLocalBackup();
-    showToast('✓ 已导出备份', 'success');
-  }, function(err) {
+  try {
+    var shareFile = new File([file.blob], file.name, { type: file.blob.type });
+    navigator.share({ files: [shareFile], title: '眠花糖机备份' }).catch(function(err) {
+      if (!err || err.name !== 'AbortError') downloadBackup(file);
+    });
+  } catch (err) {
     if (!err || err.name !== 'AbortError') downloadBackup(file);
-  });
+  }
 });
 document.getElementById('backupDownloadBtn').addEventListener('click', function() {
   backupExportOverlay.classList.remove('open');
@@ -355,7 +361,7 @@ async function exportWholeBackup(light, compress) {
     offerBackupFile(await makeBackupFile(backupJson(light), light, null, compress), true);
   } catch (err) {
     console.warn('[Mphone] 导出整机备份失败', err);
-    showToast('✗ 导出备份失败', 'error');
+    showExportResult(false, '无法准备备份文件，请重试。');
   }
 }
 
