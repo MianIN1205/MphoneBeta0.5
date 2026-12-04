@@ -485,6 +485,63 @@ var topColorCanvas = document.createElement('canvas');
 topColorCanvas.width = topColorCanvas.height = 1;
 var topColorContext = topColorCanvas.getContext('2d', { willReadFrequently: true });
 
+// 桌面壁纸按居中 cover 显示，取可见画面顶部的一条色带。
+var wallpaperTopSample = null;
+function wallpaperTopColor(phone) {
+  var background = getComputedStyle(phone).backgroundImage;
+  var match = background.match(/^url\((?:"([^"]*)"|'([^']*)'|([^)]*))\)$/);
+  if (!match) {
+    wallpaperTopSample = null;
+    return '';
+  }
+  var src = match[1] || match[2] || match[3];
+  if (!wallpaperTopSample || wallpaperTopSample.src !== src) {
+    var current = { src: src, image: new Image(), ready: false, ratio: 0, color: '' };
+    wallpaperTopSample = current;
+    current.image.crossOrigin = 'anonymous';
+    current.image.onload = function() {
+      if (wallpaperTopSample !== current) return;
+      current.ready = true;
+      scheduleSystemBarColor();
+    };
+    current.image.src = src;
+  }
+  var sample = wallpaperTopSample;
+  if (!sample.ready || !phone.clientWidth || !phone.clientHeight) return '';
+  var ratio = phone.clientWidth / phone.clientHeight;
+  if (sample.ratio === ratio) return sample.color;
+  sample.ratio = ratio;
+
+  var image = sample.image;
+  var width = Math.min(image.naturalWidth, image.naturalHeight * ratio);
+  var height = width / ratio;
+  var left = (image.naturalWidth - width) / 2;
+  var top = (image.naturalHeight - height) / 2;
+  var canvas = document.createElement('canvas');
+  canvas.width = 24;
+  canvas.height = 4;
+  var ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx || !width || !height) return '';
+  try {
+    ctx.drawImage(image, left + width * 0.1, top, width * 0.8, height * 0.09, 0, 0, canvas.width, canvas.height);
+    var pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    var red = 0, green = 0, blue = 0, weight = 0;
+    for (var i = 0; i < pixels.length; i += 4) {
+      var alpha = pixels[i + 3];
+      red += pixels[i] * alpha;
+      green += pixels[i + 1] * alpha;
+      blue += pixels[i + 2] * alpha;
+      weight += alpha;
+    }
+    sample.color = weight ? 'rgb(' + [red, green, blue].map(function(channel) {
+      return Math.round(channel / weight);
+    }).join(',') + ')' : '';
+  } catch (_) {
+    sample.color = '';
+  }
+  return sample.color;
+}
+
 function windowTopColor() {
   var phone = document.querySelector('.phone');
   var screens = document.querySelectorAll('.app-screen.active, .settings-screen.active');
@@ -498,6 +555,8 @@ function windowTopColor() {
   var nav = screen.querySelector(':scope > .settings-nav');
   var explicit = getComputedStyle(nav || screen).getPropertyValue('--system-bar-color').trim();
   if (explicit && CSS.supports('color', explicit)) return explicit;
+  var wallpaperColor = screen === phone ? wallpaperTopColor(phone) : '';
+  if (wallpaperColor) return wallpaperColor;
   if (!topColorContext) return getComputedStyle(screen).backgroundColor;
 
   // 合成透明标题栏与页面底色。纯图片壁纸沿用下面的颜色层。
@@ -532,6 +591,9 @@ function scheduleSystemBarColor() {
 }
 new MutationObserver(scheduleSystemBarColor).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
 new MutationObserver(scheduleSystemBarColor).observe(document.head, { subtree: true, childList: true, characterData: true });
+new MutationObserver(scheduleSystemBarColor).observe(phoneEl, { attributes: true, attributeFilter: ['style'] });
+if (typeof ResizeObserver === 'function') new ResizeObserver(scheduleSystemBarColor).observe(phoneEl);
+else window.addEventListener('resize', scheduleSystemBarColor);
 function setSysBarMode(mode) {
   sysBarMode = mode === 'custom' ? 'custom' : 'follow';
   var isCustom = sysBarMode === 'custom';
