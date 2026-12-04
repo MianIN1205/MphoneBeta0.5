@@ -316,7 +316,22 @@ document.getElementById('statusImportBtn').addEventListener('click', function() 
 document.getElementById('statusImportFile').addEventListener('change', function() {
   var file = this.files && this.files[0];
   if (!file) return;
-  file.text().then(function(text) {
+  var draft = csLookParts, tpl = document.getElementById('statusTpl'), original = tpl.value;
+  readEditableTextFile(file).then(function(text) {
+    if (draft !== csLookParts || csLookView !== 'chat' || tpl.value !== original || !appCharSetting.classList.contains('active')) {
+      showToast('当前美化已切换或修改，请重新导入', 'plain');
+      return;
+    }
+    if (!/\.json$/i.test(file.name)) {
+      var html = importedCodeText(text, 'html').trim();
+      if (/^<(?:!--|!?[a-z][\w:-]*(?:[\s/>]))/i.test(html)) {
+        tpl.value = html;
+        document.getElementById('statusCodeFold').open = true;
+        tpl.dispatchEvent(new Event('input', { bubbles: true }));
+        showToast('已载入美化 HTML，保存后生效', 'success');
+        return;
+      }
+    }
     var data = parseImportedJson(text);
     if (data.app === 'mphone' && data.type === 'status-presets' && Array.isArray(data.items)) {
       var imported = 0, selected = statusPresetSelect.value;
@@ -352,7 +367,7 @@ document.getElementById('statusImportFile').addEventListener('change', function(
     syncStatusRegexForm(true);
     document.getElementById('statusCodeFold').open = true;
     showToast('✓ 已导入「' + (pick.scriptName || '状态栏') + '」' + (list.length > 1 ? '（文件里有 ' + list.length + ' 条，用了最像状态栏的一条）' : '') + '，把配套的规则贴进「生成规则」，点保存生效', 'success');
-  }).catch(function() { showToast('✗ 读不了这个文件，请选状态栏预设或酒馆正则 JSON', 'error'); });
+  }).catch(function() { showToast('✗ 读不了这个文件，请选状态栏预设、酒馆正则 JSON 或含 HTML 的文档', 'error'); });
 });
 
 function renderQuickPop() {

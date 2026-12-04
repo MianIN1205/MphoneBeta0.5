@@ -80,6 +80,7 @@ onMphoneReady(function() {
     '.private-call-options:not([hidden])': function(layer) { layer.querySelector('[data-options-done], [data-camera-done]').click(); },
     '.private-call-help[open]': function(layer) { layer.close(); },
     '.wb-ctx-overlay': function() { wbCloseMenu(); },
+    '.desktop.editing': function() { setDeskEditing(false); },
     '#appReader.chat-open #readerChat': function() { setReaderChat(false); }
   };
   var layerSelectors = Object.keys(layerBack);

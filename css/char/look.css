@@ -261,3 +261,8 @@
 .bubble-tpl b { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 500; color: #8a7480; }
 .bubble-tpl.selected .btpl-box { border-color: #e08aa6; box-shadow: 0 0 0 2px rgba(224,138,166,0.25); }
 .bubble-tpl.selected b { color: #c25a7e; font-weight: 600; }
+
+/* CSS 编辑框的单项导入、导出与预设操作同排 */
+.css-window-presets .pd-bar { gap: 4px; }
+.css-window-presets .pd-btn { padding-inline: 7px; white-space: nowrap; }
+.css-window-presets .pd-head { gap: 4px; padding-inline: 7px; }

@@ -19,8 +19,12 @@ function paintFeedDot() {
     var seenInMoment = typeof momentSeen !== 'undefined' ? momentSeen[post.author.id] || 0 : 0;
     return post.time > Math.max(feedSeenAt, seenInMoment);
   });
-  feedTab.classList.toggle('has-new-feed', unread);
-  feedTab.setAttribute('aria-label', unread ? '动态，有新动态' : '动态');
+  var account = getMineAccount();
+  var newInteraction = feedInboxEntries(account).some(function(item) { return item.time > feedInboxSeen(account); });
+  feedInboxButton.classList.toggle('has-unread', newInteraction);
+  feedInboxButton.setAttribute('aria-label', newInteraction ? '动态消息，有未读' : '动态消息');
+  feedTab.classList.toggle('has-new-feed', unread || newInteraction);
+  feedTab.setAttribute('aria-label', unread || newInteraction ? '动态，有未读' : '动态');
 }
 onMphoneReady(paintFeedDot);
 
@@ -76,6 +80,112 @@ function findCharIdx(id) {
   return -1;
 }
 function sameAuthor(a, b) { return a && b && a.type === b.type && a.id === b.id; }
+
+
+var feedInboxButton = document.getElementById('feedInboxBtn');
+var feedInboxOverlay = document.getElementById('feedInboxOverlay');
+var feedInboxList = document.getElementById('feedInboxList');
+var feedInboxRead = mphoneStore.load('mphone_feed_inbox_read', null);
+if (!feedInboxRead) {
+  feedInboxRead = { since: Date.now(), accounts: {} };
+  mphoneStore.save('mphone_feed_inbox_read', feedInboxRead);
+}
+
+function feedMentions(text, account) {
+  var value = String(text || '');
+  return [account.name, account.id].some(function(name) {
+    name = String(name || '').trim().replace(/^[@＠]/, '');
+    if (!name) return false;
+    var escaped = name.replace(/[.*+?^\x24{}()|[\]\\]/g, '\\$&');
+    return new RegExp('(?:^|[^\\p{L}\\p{N}_@＠])[＠@]' + escaped + '(?![\\p{L}\\p{N}_])', 'iu').test(value);
+  });
+}
+
+function feedCommentActivity(post, comment, account) {
+  if (!comment.author || sameAuthor(comment.author, account)) return '';
+  if (sameAuthor(comment.replyTo, account)) return '回复了你';
+  if (feedMentions(comment.text, account)) return '提到了你';
+  if (sameAuthor(post.author, account)) return '评论了你的动态';
+  return '';
+}
+
+function feedLikeKey(author) { return author.type + ':' + author.id; }
+function addFeedLike(post, author) {
+  post.likes.push(author);
+  (post.likeTimes || (post.likeTimes = {}))[feedLikeKey(author)] = Date.now();
+}
+function feedInboxEntries(account) {
+  var entries = [];
+  feedPosts.forEach(function(post) {
+    if (!post.author) return;
+    var own = sameAuthor(post.author, account);
+    if (own) (post.likes || []).forEach(function(author) {
+      if (!author || sameAuthor(author, account)) return;
+      entries.push({ post: post, author: author, action: '赞了你的动态', time: post.likeTimes?.[feedLikeKey(author)] || post.time });
+    });
+    else if (feedMentions(post.text, account)) {
+      entries.push({ post: post, author: post.author, action: '在动态里提到了你', time: post.time });
+    }
+    (post.comments || []).forEach(function(comment) {
+      var action = feedCommentActivity(post, comment, account);
+      if (action) entries.push({ post: post, author: comment.author, comment: comment, action: action, time: comment.time });
+    });
+  });
+  return entries;
+}
+function feedInboxSeen(account) {
+  return feedInboxRead.accounts['user:' + account.id] || feedInboxRead.since;
+}
+function renderFeedInbox() {
+  var account = getMineAccount(), seen = feedInboxSeen(account);
+  var entries = feedInboxEntries(account).sort(function(a, b) { return b.time - a.time; });
+  var scrollTop = feedInboxList.scrollTop;
+  feedInboxList.replaceChildren();
+  if (!entries.length) {
+    var empty = document.createElement('p');
+    empty.className = 'feed-empty-hint';
+    empty.textContent = '还没有和你有关的动态消息';
+    feedInboxList.appendChild(empty);
+  }
+  entries.forEach(function(item) {
+    var row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'feed-inbox-row';
+    var avatar = document.createElement('span');
+    avatar.className = 'feed-inbox-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    var owner = item.author.type === 'char' ? charList[findCharIdx(item.author.id)] : null;
+    var image = owner?.charAvatar || item.author.avatar;
+    paintAvatar(avatar, image, owner?.charAvatarColor);
+    if (!image) avatar.textContent = Array.from(item.author.name || '·')[0];
+    var title = document.createElement('strong'), detail = document.createElement('span'), time = document.createElement('small');
+    title.textContent = item.author.name + (item.author.type === 'npc' ? '（NPC）' : '') + ' ' + item.action;
+    detail.textContent = item.comment?.text || item.post.text || '图片动态';
+    time.textContent = item.time ? feedTimeText(item.time) : '';
+    row.append(avatar, title, detail, time);
+    row.addEventListener('click', function() {
+      feedInboxOverlay.classList.remove('open');
+      focusFeedTarget(item.post.id, item.comment?.id);
+    });
+    feedInboxList.appendChild(row);
+  });
+  feedInboxList.scrollTop = scrollTop;
+  if (entries.length && entries[0].time > seen) {
+    feedInboxRead.accounts['user:' + account.id] = entries[0].time;
+    mphoneStore.save('mphone_feed_inbox_read', feedInboxRead);
+  }
+}
+
+feedInboxButton.addEventListener('click', function() {
+  feedPopup.classList.remove('open');
+  closeFeedComment();
+  feedInboxOverlay.classList.add('open');
+  feedInboxList.scrollTop = 0;
+  renderFeedInbox();
+  paintFeedDot();
+});
+document.getElementById('feedInboxClose').addEventListener('click', function() { feedInboxOverlay.classList.remove('open'); });
+closeOnBackdrop(feedInboxOverlay);
 
 function feedTimeText(t) {
   var d = (Date.now() - t) / 1000;
@@ -133,6 +243,7 @@ function textImgDataUrl(text) {
 
 // ---------- 渲染 ----------
 function renderFeed() {
+  if (feedInboxOverlay.classList.contains('open') && document.visibilityState === 'visible') renderFeedInbox();
   syncFeedReadState();
   var me = getMineAccount();
   // 横幅：主账号头像、昵称，以及自定义背景
@@ -216,8 +327,10 @@ function renderFeedPost(post, me) {
   likeBtn.className = 'feed-act-btn' + (liked ? ' liked' : '');
   likeBtn.textContent = (liked ? '♥' : '♡') + ' 赞';
   likeBtn.addEventListener('click', function() {
-    if (liked) post.likes = post.likes.filter(function(a) { return !sameAuthor(a, me); });
-    else post.likes.push(me);
+    if (liked) {
+      post.likes = post.likes.filter(function(a) { return !sameAuthor(a, me); });
+      if (post.likeTimes) delete post.likeTimes[feedLikeKey(me)];
+    } else addFeedLike(post, me);
     saveFeed();
     renderFeed();
   });
@@ -366,12 +479,15 @@ document.querySelectorAll('.chat-tab-item').forEach(function(tab) {
   tab.addEventListener('click', function() {
     var isFeed = this.dataset.tab === 'feed';
     feedMoreBtn.classList.toggle('visible', isFeed);
-    if (!isFeed) { feedPopup.classList.remove('open'); closeFeedComment(); }
+    feedInboxButton.classList.toggle('visible', isFeed);
+    if (!isFeed) { feedPopup.classList.remove('open'); feedInboxOverlay.classList.remove('open'); closeFeedComment(); }
     else renderFeed();
   });
 });
 dockChat.addEventListener('click', function() {
   feedMoreBtn.classList.remove('visible');
+  feedInboxButton.classList.remove('visible');
+  feedInboxOverlay.classList.remove('open');
   feedPopup.classList.remove('open');
 });
 feedMoreBtn.addEventListener('click', function(e) {
@@ -599,6 +715,18 @@ function charRecentPosts(char, n) {
   return feedPosts.filter(function(p) { return p.author && p.author.type === me.type && p.author.id === me.id; }).slice(0, n || 6);
 }
 var FEED_ANGLES = ['今天吃到 / 喝到的东西', '路上看到的一个小画面', '工作或学习里的一件小事', '天气和季节', '突然想起的一件旧事', '最近在听的歌、在看的书或剧', '一点说不清的小情绪', '身边的朋友或家人', '一个小小的计划或愿望', '和 {{user}} 有关、但不直说的一句话', '一句自言自语的吐槽', '睡前或刚醒时的念头'];
+function feedMentionHint() {
+  var user = getMineAccount();
+  return '如果确实想在动态或评论里提到用户，可以写「@' + user.name + '」，称呼后留空格或标点。不需要时不用写。';
+}
+function notifyFeedComments(char, post, comments) {
+  var account = getMineAccount();
+  comments.forEach(function(comment) {
+    var action = feedCommentActivity(post, comment, account);
+    if (action) notifyFeedActivity(char, post, action + '：' + comment.text, comment);
+  });
+}
+
 function generateCharPost(idx) {
   var char = charList[idx];
   if (!char) return Promise.reject(new Error('角色不存在'));
@@ -609,7 +737,7 @@ function generateCharPost(idx) {
     (recent.length ? '你最近已经发过这些动态：\n' + recent.join('\n') + '\n这次要发一条新的：换一个话题、换一种说法，不要重复或改写上面任何一条，也不要和它们用一样的开头、句式和配图。' : '') +
     '这次可以从「' + angle + '」这个角度想想（只是给你一点灵感，不合适就按你自己的生活来）。' +
     '像真人发朋友圈：内容可以和最近的聊天、生活、心情相关；一两句到几小句，口语，可以分行，一般不超过 100 字；不写动作描写和 *星号*，不加 # 话题标签。' +
-    '想配图的话，在正文后面用 <文字图>画面描述</文字图> 附上 1～3 张「文字图」（用一两句话描述照片里的画面，比如：窗外的晚霞，橘粉色的云）；不配图也可以。'
+    feedMentionHint() + '想配图的话，在正文后面用 <文字图>画面描述</文字图> 附上 1～3 张「文字图」（用一两句话描述照片里的画面，比如：窗外的晚霞，橘粉色的云）；不配图也可以。'
   )]);
   return callApiOnce(msgs, char).then(function(text) {
     text = memExtractTags(char, text, 'feed').replace(actionRe(), '').replace(/#[^#\s]{1,20}#?/g, '').replace(/[ \t]{2,}/g, ' ');   // TA 顺手记下的记忆；动作描写、# 话题标签去掉
@@ -624,7 +752,8 @@ function generateCharPost(idx) {
     var post = feedPosts[0];
     if (typeof renderMoments === 'function') renderMoments();   // 「此刻」那排圆圈亮一圈
     memLogFeed(char, '我在动态里发了：' + post.text.slice(0, 80));
-    notifyFeedActivity(char, post, '发布了新动态：' + (post.text || '[图片]'));
+    var action = feedMentions(post.text, getMineAccount()) ? '在动态里提到了你' : '发布了新动态';
+    notifyFeedActivity(char, post, action + '：' + (post.text || '[图片]'));
     if (typeof feedGenImages === 'function') feedGenImages(post);
     charNpcComments(post, idx).catch(function(err) { console.warn('[Mphone] NPC 评论失败:', err); });
   });
@@ -657,13 +786,15 @@ function charNpcComments(post, idx) {
     (pastComments.length ? '你之前几条动态下面已经有过这些评论：\n' + pastComments.join('\n') + '\n这次的评论要针对这条动态的具体内容，不要重复或改写上面的话，换不同的人、不同的说法。' : '') +
     '每人说 1～3 句，口语，就着这条动态的具体内容说；有些动态没人评论也正常。需要接话时，用 replies 指向前面出现的名字。' +
     '然后你看心情回复：可以都回、只回一部分，也可以一个都不回；回复一到三句，还是你平时的口吻。都不写动作描写和 *星号*。' +
-    '点赞的人可以不评论，评论的人也可以不点赞。允许没有人点赞。只输出 JSON：{"likes": ["点赞者姓名"], "comments": [{"name": "名字", "text": "评论"}], "replies": [{"from": "自己或上述某个评论者的名字", "to": "回复谁的名字", "text": "回复"}]}，不回复时 replies 为空数组。'
+    feedMentionHint() + '点赞的人可以不评论，评论的人也可以不点赞。允许没有人点赞。只输出 JSON：{"likes": ["点赞者姓名"], "comments": [{"name": "名字", "text": "评论"}], "replies": [{"from": "自己或上述某个评论者的名字", "to": "回复谁的名字", "text": "回复"}]}，不回复时 replies 为空数组。'
   )]);
   return callApiOnce(msgs, char).then(function(text) {
     var m = String(text).match(/\{[\s\S]*\}/);
     if (!m) return;
     var o; try { o = JSON.parse(m[0]); } catch (_) { return; }
     var clean = function(s) { return String(s || '').replace(actionRe(), '').replace(/[ \t]{2,}/g, ' ').trim(); };
+    if (!feedPosts.includes(post)) return;
+    var before = post.comments.length;
     var names = Object.create(null);
     (Array.isArray(o.comments) ? o.comments : []).slice(0, 4).forEach(function(c) {
       var name = clean(c && c.name).slice(0, 12), txt = clean(c && c.text);
@@ -687,7 +818,7 @@ function charNpcComments(post, idx) {
       if (!name || name === me.name || name === (resolveCharAccount(char) || {}).nickname || others.indexOf(name) >= 0) return;
       var author = npcAuthor(char, name);
       if (post.likes.some(function(a) { return sameAuthor(a, author); })) return;
-      post.likes.push(author);
+      addFeedLike(post, author);
       liked.push(name);
     });
     var got = Object.keys(names).concat(liked.filter(function(name) { return !names[name]; }));
@@ -697,6 +828,7 @@ function charNpcComments(post, idx) {
     }
     saveFeed();
     renderFeed();
+    notifyFeedComments(char, post, post.comments.slice(before));
   });
 }
 
@@ -803,12 +935,13 @@ function charInteract(post, idx) {
     '评论像真人在朋友圈下面回复：口语，一到三句，不写动作描写和 *星号*。' +
     (parent ? '\n本次要回应的用户留言：' + parent.text : '') +
     (npcOptions.size ? '\n这些人也看到了用户这条留言：' + Array.from(npcOptions.keys()).join('、') + '。可选零到两人接话，优先考虑用户直接回复的那位。按各自口吻写，各自独立决定是否回复，不用替所有人说话。' : '') +
-    '只输出 JSON：{"like": true 或 false, "comment": "角色的评论", "npcReplies": [{"name": "评论者的名字", "text": "回复"}]}。不想评论时 comment 为空，不需要 NPC 回复时 npcReplies 为空。'
+    feedMentionHint() + '只输出 JSON：{"like": true 或 false, "comment": "角色的评论", "npcReplies": [{"name": "评论者的名字", "text": "回复"}]}。不想评论时 comment 为空，不需要 NPC 回复时 npcReplies 为空。'
   )]);
   return callApiOnce(msgs, char).then(function(text) {
     var r = parseInteraction(memExtractTags(char, text, 'feed'));
     r.comment = r.comment.replace(actionRe(), '').replace(/[ \t]{2,}/g, ' ').trim();
-    if (r.like && !isOwn && !post.likes.some(function(a) { return sameAuthor(a, me); })) post.likes.push(me);
+    if (!feedPosts.includes(post)) return;
+    if (r.like && !isOwn && !post.likes.some(function(a) { return sameAuthor(a, me); })) addFeedLike(post, me);
     if (r.comment) {
       post.comments.push(makeFeedComment(me, r.comment, parent));
       memLogFeed(char, (isOwn ? '我在自己的动态下回复：' : '我在 ' + post.author.name + ' 的动态下评论：') + r.comment.slice(0, 80));
@@ -846,7 +979,7 @@ function feedTick() {
 setInterval(feedTick, 15000);
 if (typeof onMphoneReady === 'function') onMphoneReady(function() { setTimeout(feedTick, 5000); });
 
-// opts.auto：到点自动来的，没人要回就不提示，回了就弹「某某评论了你的动态」
+// opts.auto：到点自动来的，没人要回就不提示。
 function requestFeedInteraction(post, opts) {
   opts = opts || {};
   if (post._busy) return;
@@ -857,7 +990,6 @@ function requestFeedInteraction(post, opts) {
     if (canSee && charNeedsToRespond(post, me)) targets.push(idx);
   });
   if (!targets.length) { if (!opts.auto) showToast('暂时没有需要回应的角色', 'success'); return; }
-  var mine = post.author.type === 'user';
   post._busy = true;
   renderFeed();
   var chain = Promise.resolve();
@@ -867,19 +999,16 @@ function requestFeedInteraction(post, opts) {
       var before = post.comments.length, liked = post.likes.length;
       return charInteract(post, idx).then(function() {
         if (!opts.auto) return;
-        var me = charAuthor(charList[idx]);
-        var said = post.comments.slice(before).filter(function(c) {
-          return sameAuthor(c.author, me) || (c.author.type === 'npc' && c.replyTo && c.replyTo.type === 'user');
-        });
-        var toYou = said.some(function(c) { return c.replyTo && c.replyTo.type === 'user'; });
-        var msg = said.length ? (toYou ? '回复了你' : mine ? '评论了你的动态' : '在动态下说了话')
-          : post.likes.length > liked && mine ? '赞了你的动态' : '';
-        if (!msg) return;
+        var char = charList[idx];
+        if (!char || !feedPosts.includes(post)) return;
+        var comments = post.comments.slice(before), likeAdded = post.likes.length > liked;
+        if (!comments.length && !likeAdded) return;
         saveFeed(); renderFeed();
-        // 和你有关的（回你、评论 / 赞你的动态）弹小横幅（用户要的），别的还是小提示
-        var comment = said[said.length - 1];
-        if (toYou || mine) notifyFeedActivity(charList[idx], post, (comment && comment.author.type === 'npc' ? comment.author.name + ' ' : '') + msg + (comment ? '：' + comment.text : ''), comment);
-        else showToast('「' + me.name + '」' + msg, 'plain');
+        notifyFeedComments(char, post, comments);
+        if (likeAdded && sameAuthor(post.author, getMineAccount())) notifyFeedActivity(char, post, '赞了你的动态');
+        if (comments.length && !comments.some(function(comment) { return feedCommentActivity(post, comment, getMineAccount()); })) {
+          showToast('「' + charAuthor(char).name + '」在动态下说了话', 'plain');
+        }
       }).catch(function(err) { errors++; console.warn('[Mphone] 动态互动失败:', err); });
     });
   });

@@ -125,6 +125,7 @@ function buildWidget(w) {
       '<svg class="vinyl-arm" viewBox="0 0 100 100" aria-hidden="true"><path d="M86 13 L87 50 Q87 57 82 61" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>' +
       '<rect x="74" y="58" width="11" height="15" rx="3" fill="#fff" transform="rotate(28 79.5 65.5)"/><circle cx="78.4" cy="63.3" r="1.1" fill="#c9c2cc"/><circle cx="77" cy="66.6" r="1.1" fill="#c9c2cc"/>' +
       '<circle cx="86" cy="13" r="8.5" fill="#fff"/><circle cx="86" cy="13" r="4.5" fill="#efebf0"/></svg>';
+    face.dataset.widgetEdit = 'wgImageBtn';
     if (w.image) {
       var vl = face.querySelector('.vinyl-label');
       vl.style.backgroundImage = 'url("' + w.image + '")';
@@ -137,24 +138,32 @@ function buildWidget(w) {
     face.innerHTML = '<div class="caps-title"></div><div class="caps-pill"><span class="capsule-pic"></span><span class="caps-text"></span></div><div class="caps-pill rev"><span class="capsule-pic"></span><span class="caps-text"></span></div>';
     if (w.picSide === 'right') face.classList.add('swap');
     var tt = face.querySelector('.caps-title');
-    if (w.title) tt.textContent = w.title; else tt.remove();
+    if (w.title) { tt.textContent = w.title; tt.dataset.widgetEdit = 'wgCapTitle'; } else tt.remove();
     [[w.image, w.text1 || '要开心哦 ^^'], [w.image2, w.text2 || '嗯！你也是 ><']].forEach(function(p, i) {
       var pill = face.querySelectorAll('.caps-pill')[i];
-      if (p[0]) pill.querySelector('.capsule-pic').style.backgroundImage = 'url("' + p[0] + '")'; else pill.querySelector('.capsule-pic').textContent = '♡';
-      pill.querySelector('.caps-text').textContent = p[1];
+      var pic = pill.querySelector('.capsule-pic'), text = pill.querySelector('.caps-text');
+      pic.dataset.widgetEdit = i ? 'wgCapImg2' : 'wgCapImg1';
+      text.dataset.widgetEdit = i ? 'wgText2' : 'wgText1';
+      if (p[0]) pic.style.backgroundImage = 'url("' + p[0] + '")'; else pic.textContent = '♡';
+      text.textContent = p[1];
     });
     return face;
   }
   if (w.type === 'photo') {
+    face.dataset.widgetEdit = 'wgImageBtn';
     var src = w.image || widgetLatestPhoto();
     if (src) face.style.backgroundImage = 'url(' + src + ')';
     else face.innerHTML = '<div class="widget-empty">🖼️<br>还没有图片</div>';
     return face;
   }
-  if (w.style === 'image' && w.image) face.style.backgroundImage = 'url(' + w.image + ')';
+  if (w.style === 'image') {
+    face.dataset.widgetEdit = 'wgImageBtn';
+    if (w.image) face.style.backgroundImage = 'url("' + w.image + '")';
+  }
   if (w.style === 'emoji') {
     var em = document.createElement('div');
     em.className = 'widget-emoji';
+    em.dataset.widgetEdit = 'wgEmoji';
     em.textContent = w.emoji || '💝';
     face.appendChild(em);
   } else if (w.style !== 'image') {
@@ -244,6 +253,7 @@ function renderWidgets() {
       lb.className = 'dock-label';
       // 胶囊下面不写名字（留一行空的，和图标的名字对齐）；唱片下面写歌名
       lb.textContent = it.widget.type === 'capsule' ? ' ' : (it.widget.type === 'vinyl' && it.widget.text1) || WIDGET_TYPES[it.widget.type].name;
+      if (it.widget.type === 'vinyl') lb.dataset.widgetEdit = 'wgText1';
       el.appendChild(lb);
       if (deskEditing) {
         var x = document.createElement('button');
@@ -253,11 +263,15 @@ function renderWidgets() {
         el.appendChild(x);
       }
       (function(w) {
-        el.addEventListener('click', function() {
-          if (deskEditing) { openWidgetEdit(w); return; }
+        el.addEventListener('click', function(event) {
+          if (deskEditing) {
+            openWidgetEdit(w);
+            activateWidgetField(event.target);
+            return;
+          }
           if (w.type === 'anniv') openAnnivScreen();
           else if (w.type === 'photo') { var src = w.image || widgetLatestPhoto(); if (src) openImgViewer(src, { source: '桌面小组件' }); }
-          else if (w.type === 'vinyl' && w.image) openImgViewer(w.image, { source: '桌面小组件' });
+          else if (w.type === 'vinyl' && w.image) openVinylCover(w);
         });
       })(it.widget);
       deskGrid.appendChild(el);
@@ -300,6 +314,7 @@ function removeWidget(w) {
 // ---------- 编辑桌面：长按桌面进入，点「完成」或空白处退出 ----------
 function setDeskEditing(on) {
   deskEditing = on;
+  if (!on) endDeskDrag();
   deskEl.classList.toggle('editing', on);
   if (on) showDeskPage(DESK_MAIN_PAGE, false);
   renderWidgets();
@@ -308,11 +323,20 @@ var deskHold = null, deskHoldX = 0, deskHoldY = 0, deskSuppressClick = false;
 deskEl.addEventListener('pointerdown', function(e) {
   if (deskEditing || e.target.closest('.desk-edit-bar, .desk-page-controls') || currentDeskPage() !== DESK_MAIN_PAGE) return;
   deskHoldX = e.clientX; deskHoldY = e.clientY;
+  var item = e.target.closest('.desk-grid > .desk-widget, .desk-grid > .dock-item');
+  var id = item && item.dataset.deskId;
   clearTimeout(deskHold);
   deskHold = setTimeout(function() {
     deskHold = null;
     deskSuppressClick = true;
     setDeskEditing(true);
+    if (id) {
+      var replacement = Array.from(deskGrid.children).find(function(el) { return el.dataset.deskId === id; });
+      if (replacement) {
+        prepareDeskDrag(replacement, e);
+        armDeskDrag(deskDrag);
+      }
+    }
     if (navigator.vibrate) navigator.vibrate(15);
   }, 550);
 });
@@ -339,19 +363,36 @@ else window.addEventListener('resize', renderWidgets);
 
 // ---------- 编辑时拖动：手指跟着一个影子走，松手时落到对应格子 ----------
 var deskDrag = null;
+function prepareDeskDrag(el, e) {
+  var rect = el.getBoundingClientRect();
+  var d = { el: el, id: el.dataset.deskId, pointer: e.pointerId, sx: e.clientX, sy: e.clientY,
+    offX: e.clientX - rect.left, offY: e.clientY - rect.top, ready: false, moved: false, ghost: null };
+  deskDrag = d;
+  d.timer = setTimeout(function() { if (deskDrag === d) armDeskDrag(d); }, 380);
+}
+function armDeskDrag(d) {
+  clearTimeout(d.timer);
+  d.ready = true;
+  d.el.classList.add('desk-hold-ready');
+  try { d.el.setPointerCapture(d.pointer); } catch (_) {}
+}
 deskGrid.addEventListener('pointerdown', function(e) {
-  if (!deskEditing || e.target.closest('.widget-remove')) return;
+  if (!deskEditing || deskDrag || e.target.closest('.widget-remove')) return;
   var el = e.target.closest('.desk-grid > .dock-item, .desk-grid > .desk-widget');
-  if (!el) return;
-  var r = el.getBoundingClientRect();
-  deskDrag = { el: el, id: el.dataset.deskId, sx: e.clientX, sy: e.clientY, offX: e.clientX - r.left, offY: e.clientY - r.top, moved: false, ghost: null };
-  try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  if (el) prepareDeskDrag(el, e);
 });
 deskGrid.addEventListener('pointermove', function(e) {
   var d = deskDrag;
-  if (!d) return;
+  if (!d || e.pointerId !== d.pointer) return;
   if (!d.moved) {
     if (Math.abs(e.clientX - d.sx) < 6 && Math.abs(e.clientY - d.sy) < 6) return;
+    if (!d.ready) {
+      clearTimeout(d.timer);
+      deskDrag = null;
+      deskSuppressClick = true;
+      setTimeout(function() { deskSuppressClick = false; }, 350);
+      return;
+    }
     d.moved = true;
     var r = d.el.getBoundingClientRect();
     d.ghost = d.el.cloneNode(true);
@@ -365,13 +406,16 @@ deskGrid.addEventListener('pointermove', function(e) {
 });
 function endDeskDrag(e) {
   var d = deskDrag;
+  if (!d || (e && d.pointer !== e.pointerId)) return;
   deskDrag = null;
-  if (!d || !d.moved) return;
-  d.ghost.remove();
-  d.el.classList.remove('desk-dragging');
-  deskSuppressClick = true;
-  setTimeout(function() { deskSuppressClick = false; }, 350);
-  if (!e || e.type === 'pointercancel') return;
+  clearTimeout(d.timer);
+  d.el.classList.remove('desk-hold-ready', 'desk-dragging');
+  if (d.ghost) d.ghost.remove();
+  if (d.ready) {
+    deskSuppressClick = true;
+    setTimeout(function() { deskSuppressClick = false; }, 350);
+  }
+  if (!d.moved || !e || e.type === 'pointercancel') return;
   var gr = deskGrid.getBoundingClientRect();
   var rows = Number(deskPager.style.getPropertyValue('--desk-rows'));
   var columnWidth = gr.width / DESK_COLS;
@@ -412,8 +456,11 @@ function endDeskDrag(e) {
   saveDeskLayout();
   renderWidgets();
 }
-deskGrid.addEventListener('pointerup', endDeskDrag);
-deskGrid.addEventListener('pointercancel', endDeskDrag);
+deskEl.addEventListener('pointerup', endDeskDrag);
+deskEl.addEventListener('pointercancel', endDeskDrag);
+deskGrid.addEventListener('pointerleave', function(e) {
+  if (deskDrag && !deskDrag.ready && deskDrag.pointer === e.pointerId) endDeskDrag();
+});
 
 // ---------- 添加小组件 ----------
 var widgetAddOverlay = document.getElementById('widgetAddOverlay');
@@ -446,6 +493,25 @@ closeOnBackdrop(widgetAddOverlay);
 // ---------- 编辑小组件：样式、和谁、图片、Emoji（改了立刻生效） ----------
 var widgetEditOverlay = document.getElementById('widgetEditOverlay');
 var wgEditing = null;
+function openVinylCover(w) {
+  openImgViewer(w.image, { source: '黑胶唱片', onReplace: function() {
+    closeImgViewer();
+    openImgPicker(function(src) {
+      w.image = src;
+      saveWidgets();
+      renderWidgets();
+      openVinylCover(w);
+    });
+  } });
+}
+function activateWidgetField(target) {
+  var part = target.closest('[data-widget-edit]');
+  if (!part) return;
+  var field = document.getElementById(part.dataset.widgetEdit);
+  if (field.tagName === 'BUTTON') field.click();
+  else field.focus();
+}
+document.getElementById('wgPreview').addEventListener('click', function(e) { activateWidgetField(e.target); });
 function fillWidgetEdit() {
   var w = wgEditing, anniv = w.type === 'anniv';
   document.getElementById('wgEditTitle').textContent = '编辑' + WIDGET_TYPES[w.type].name + '小组件';

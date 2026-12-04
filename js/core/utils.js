@@ -246,6 +246,23 @@ function readDocxText(buf, opts) {
   });
 }
 
+// 文本导入保留代码的换行，兼容 Windows 保存的 UTF-16 和 GBK。
+function readEditableTextFile(file, opts) {
+  return file.arrayBuffer().then(function(buf) {
+    if (/\.docx$/i.test(file.name)) return readDocxText(buf, opts);
+    var bytes = new Uint8Array(buf);
+    if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(buf);
+    if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+    catch (_) { return new TextDecoder('gbk').decode(buf); }
+  });
+}
+function importedCodeText(text, language) {
+  var fence = new RegExp('(?:^|\\n)[ \\t]*```(?:' + language + ')?[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n[ \\t]*```[ \\t]*(?=\\r?\\n|$)', 'i');
+  var match = String(text || '').match(fence);
+  return match ? match[1] : text;
+}
+
 // ---------- 时间显示 ----------
 // 两个时间戳相差几个自然日（按本地日期算）
 function daysAgo(t) {

@@ -785,22 +785,19 @@ function stkImportGrouped(list) {
   showToast('✓ 导入了 ' + added + ' 个' + (newCats ? '，新建 ' + newCats + ' 个分类' : '') + (skipped ? '，' + skipped + ' 个已经有了' : ''), 'success');
 }
 
-// 读文档：txt 先按 UTF-8 读，读不通再按 GBK（Windows 记事本存的中文常见）
+// 文档和纯文本都允许放链接清单，同样识别 JSON 中的名字与链接。
 function stkReadDocText(file) {
   var name = file.name.toLowerCase();
-  if (/\.docx$/.test(name)) return file.arrayBuffer().then(function(buf) { return readDocxText(buf, { links: true }); });
   if (/\.(doc|xls|xlsx|pdf)$/.test(name)) return Promise.reject(new Error('这种文档读不了，可以另存为 docx 或 txt 再导入'));
-  return file.arrayBuffer().then(function(buf) {
-    var text;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
-    catch (_) { text = new TextDecoder('gbk').decode(buf); }
-    text = text.replace(/^\uFEFF/, '');
-    if (/\.json$/.test(name) || /^\s*[\[{]/.test(text)) {
+  return readEditableTextFile(file, { links: true }).then(function(text) {
+    if (/\.json$/.test(name) || /^\s*(?:[\[{]|```)/.test(text)) {
       try {
-        var j = JSON.parse(text);
-        var grouped = stkGroupedFromJson(j);
-        if (grouped) return { grouped: grouped };
-        return stkFromJson(j);
+        var data = parseImportedJson(text);
+        if (/\.json$/.test(name)) {
+          var grouped = stkGroupedFromJson(data);
+          if (grouped) return { grouped: grouped };
+        }
+        return stkFromJson(data);
       } catch (_) {}
     }
     return text;
@@ -829,7 +826,7 @@ document.getElementById('stkImportBtn').addEventListener('click', function(e) {
 
 // 从文档导入：认出来的「名字 链接」先填进下面的框里，看一眼、选好分类再点「导入」
 document.getElementById('stkImportDoc').addEventListener('click', function() {
-  pickFile('.txt,.md,.csv,.json,.docx,.html,.htm,text/plain,application/json', function(file) {
+  pickFile('.txt,.md,.csv,.json,.docx,.html,.htm,text/plain,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document', function(file) {
     stkReadDocText(file).then(function(text) {
       // 带分类的文件：按原来的分类直接全部导入（导完提示导了多少、新建了几个分类）
       if (text && text.grouped) { stkImportGrouped(text.grouped); return; }

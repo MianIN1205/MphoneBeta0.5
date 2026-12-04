@@ -51,6 +51,8 @@ function openImgViewer(src, info) {
   ivState.author = info.author || '';
   ivState.refId = info.refId || '';
   ivState.onDelete = typeof info.onDelete === 'function' ? info.onDelete : null;
+  ivState.onReplace = typeof info.onReplace === 'function' ? info.onReplace : null;
+  document.getElementById('imgViewerReplace').hidden = !ivState.onReplace;
   ivState.delText = info.delText || '';
   document.getElementById('imgViewerDel').hidden = !ivState.onDelete;
   ivShowPhoto();
@@ -72,6 +74,10 @@ function closeImgViewer() {
 }
 
 document.getElementById('imgViewerClose').addEventListener('click', closeImgViewer);
+document.getElementById('imgViewerReplace').addEventListener('click', function(e) {
+  e.stopPropagation();
+  if (ivState.onReplace) ivState.onReplace();
+});
 document.addEventListener('keydown', function(e) {
   if (!imgViewer.classList.contains('open')) return;
   if (e.key === 'Escape') closeImgViewer();

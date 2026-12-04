@@ -234,19 +234,28 @@ function notifyNewMessages(char, added) {
   showSystemNotification(tb[0], tb[1],
     { icon: notifyIcon(char), tag: 'chat-' + char.id, renotify: true, data: { open: 'chat', charId: char.id } });
 }
-// 动态通知携带原帖和评论，前台横幅和系统通知使用同一条跳转路径。
+// 动态通知携带原帖和评论。前台排队显示，同一轮的角色和 NPC 分开通知。
+var feedNoticeQueue = [];
+function showNextFeedNotice() {
+  if (document.visibilityState !== 'visible' || inappNotice.classList.contains('show')) return;
+  var next = feedNoticeQueue.shift();
+  if (next) showInAppNotice(next.sender, [{ role: 'assistant', content: next.text, time: Date.now() }], next.target);
+}
 function notifyFeedActivity(char, post, text, comment) {
   if (!char || !post || !text) return;
   var target = { open: 'feed', postId: post.id, commentId: comment && comment.id };
+  var npc = comment && comment.author.type === 'npc' ? comment.author : null;
+  var sender = npc ? { id: npc.id, charName: npc.name, charAvatar: npc.avatar || '' } : char;
   if (document.visibilityState === 'visible') {
-    showInAppNotice(char, [{ role: 'assistant', content: text, time: Date.now() }], target);
+    feedNoticeQueue.push({ sender: sender, target: target, text: text });
+    showNextFeedNotice();
     return;
   }
   playMsgSound();
   if (!notifyReady()) return;
-  var tb = notifyTitleBody(char.charAlias || char.charName || '角色', text);
-  var tag = 'feed-' + post.id + '-' + (target.commentId || char.id);
-  showSystemNotification(tb[0] + ' · 动态', tb[1], { icon: notifyIcon(char), tag: tag, renotify: true, data: target });
+  var tb = notifyTitleBody(sender.charAlias || sender.charName || '角色', text);
+  var tag = 'feed-' + post.id + '-' + (target.commentId || (sender.id + '-' + text.slice(0, 12)));
+  showSystemNotification(tb[0] + ' · 动态', tb[1], { icon: notifyIcon(sender), tag: tag, renotify: true, data: target });
 }
 
 // 小手机里的消息横幅：在小手机里、但没在看这个对话时收到消息，从顶部弹出（头像、名字、内容），点一下进对话，4 秒后收起
@@ -259,7 +268,9 @@ function hideInAppNotice() {
   inappNotice.classList.remove('show');
   inappNotice.style.transform = '';
   inappNotice.style.opacity = '';
+  if (feedNoticeQueue.length) queueMicrotask(showNextFeedNotice);
 }
+document.addEventListener('visibilitychange', showNextFeedNotice);
 function showInAppNotice(char, added, target) {
   if (!char || !added || !added.length || document.visibilityState !== 'visible') return;
   var round = added[0].time || 0;
