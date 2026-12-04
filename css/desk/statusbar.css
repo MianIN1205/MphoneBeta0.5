@@ -54,5 +54,5 @@
 }
 
 /* 外观里关掉小手机自带的状态栏时，顶栏和桌面不再给它留位置 */
-.phone.no-statusbar .settings-nav { padding-top: 16px; }
+.phone.no-statusbar { --settings-nav-status-space: 16px; }
 .phone.no-statusbar .desktop { padding-top: 28px; }

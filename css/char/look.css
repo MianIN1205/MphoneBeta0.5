@@ -203,11 +203,6 @@
 .cs-look-preview .chat-msg-avatar { width: 26px; height: 26px; }
 .cs-look-preview .chat-msg-bubble { font-size: 13px; }
 
-/* 美化 → 状态栏：做法说明、导入按钮、收起来的代码框 */
-.st-mode-hint { margin: 2px 0 10px; }
-.st-import-btn { width: 100%; padding: 10px 0; border-radius: 12px; border: 1.5px dashed rgba(208, 88, 120, 0.35); background: rgba(255, 240, 244, 0.7);
-  color: #c05070; font-size: 13.5px; font-weight: 600; font-family: inherit; cursor: pointer; }
-.st-import-info { font-size: 11px; color: #aaa; margin: 6px 2px 10px; }
 .st-fold { margin: 0 0 8px; border-radius: 12px; background: rgba(0, 0, 0, 0.03); padding: 0 10px; }
 .st-fold > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 10px 0; cursor: pointer; font-size: 13px; font-weight: 600; color: #555; -webkit-tap-highlight-color: transparent; }
 .st-fold > summary::-webkit-details-marker { display: none; }
@@ -216,12 +211,17 @@
 .st-fold-meta { margin-left: auto; font-size: 11px; font-weight: 400; color: #bbb; }
 .st-fold > .custom-css-textarea { margin-bottom: 4px; }
 .st-fold > .auto-hint { margin: 2px 0 10px; }
-/* 状态栏设置：预设 → 现在的样子 → 「规则和代码」点开才看（用户要的）；代码框只露四五行，往下滑或拖右下角拉大 */
-.st-live-label { font-size: 12px; color: #aaa; margin: 2px 2px 6px; }
-.st-live { margin-bottom: 10px; }
-.st-live .cr-action-status-preview { margin: 0; }
+.st-status-hint { margin: 0 0 5px; }
+.st-workbench { display: grid; grid-template-columns: minmax(0, 3fr) minmax(104px, 2fr); gap: 8px; margin-bottom: 8px; }
+.st-live { min-width: 0; height: 112px; overflow: auto; padding: 5px; border-radius: 10px; background: #faf4f6; }
+.st-live .cr-action-status-preview { margin: 0 auto; padding: 0; max-height: none; overflow: visible; zoom: .52; }
+.st-preset-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-content: start; }
+.st-preset-tools select { grid-column: 1 / -1; min-width: 0; padding: 5px 6px; font-size: 11px; }
+.st-preset-tools button { min-width: 0; min-height: 23px; border: 0; border-radius: 7px; background: #f7edf1;
+  color: #745363; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; }
+.st-preset-tools button:disabled { opacity: .48; cursor: default; }
+#statusPresetSave { grid-column: 1 / -1; background: #f1e0e8; color: #733d59; }
 .st-code-label { display: flex; align-items: center; gap: 6px; margin: 8px 0 6px; font-size: 12.5px; font-weight: 600; color: #666; }
-.st-fold > .st-import-btn { margin-top: 2px; }
 #statusSub .custom-css-textarea, #customCssInput, #globalCssInput { height: 104px; min-height: 0; }
 
 /* 剧情窗口文本框风格：一排小卡片（js/char/settings.js 的 renderDramaBoxStyles） */

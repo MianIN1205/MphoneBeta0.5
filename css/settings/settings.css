@@ -19,7 +19,7 @@
 
 .settings-nav {
   display: flex; align-items: center;
-  padding: 50px 20px 12px;
+  padding: var(--settings-nav-status-space, 50px) 20px 12px;
   position: relative; flex-shrink: 0;
   z-index: 20;
   background: rgba(255, 228, 225, 0.72);
@@ -721,7 +721,7 @@ select.img-pick-src { display: none; }
 /* 设置与外观的紧凑排版，桌面格子和聊天气泡仍沿用各自尺寸。 */
 #settingsScreen .settings-nav, #appAppearance .settings-nav,
 #appCharSetting .settings-nav, #appGroupSetting .settings-nav, #appMemory .settings-nav {
-  padding-left: 14px; padding-right: 14px; padding-top: 38px; padding-bottom: 7px;
+  padding-left: 14px; padding-right: 14px; padding-top: var(--settings-nav-status-space, 38px); padding-bottom: 7px;
 }
 #settingsScreen .settings-content, #appAppearance .settings-content,
 #appCharSetting .settings-content, #appGroupSetting .settings-content, #appMemory .settings-content {

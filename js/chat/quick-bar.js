@@ -128,31 +128,95 @@ function statusFormPreset() {
   var v = function(id) { return document.getElementById(id).value; };
   return { fields: v('statusFields').trim() || DEFAULT_LOOK.statusFields, tpl: v('statusTpl').trim(), css: v('statusCss'), find: v('statusFind').trim(), rules: v('statusRules').trim() };
 }
-var statusPresetBox = mountPresetDrawer(document.querySelector('#statusSub .st-live-label'), {
-  list: function() { return [Object.assign(statusBuiltin(), { builtin: true })].concat(statusPresets); },
-  apply: function(p) {
-    document.getElementById('statusOn').checked = true;
-    document.getElementById('statusSub').classList.add('open');
-    document.getElementById('statusFields').value = p.fields || DEFAULT_LOOK.statusFields;
-    document.getElementById('statusTpl').value = p.tpl || '';
-    document.getElementById('statusCss').value = p.css || '';
-    document.getElementById('statusFind').value = p.find || '';
-    document.getElementById('statusRules').value = p.rules || '';
-    syncStatusRegexForm(true);
-  },
-  save: function(name) {
-    statusPresets = statusPresets.filter(function(x) { return x.name !== name; }).concat([Object.assign({ id: 'sp' + Date.now().toString(36), name: name }, statusFormPreset())]);
-    saveStatusPresets();
-  },
-  del: function(p) { statusPresets = statusPresets.filter(function(x) { return x.id !== p.id; }); saveStatusPresets(); },
-  match: function() {
-    var mine = statusFormPreset(), key = JSON.stringify(statusPresetSpec(mine));
-    return this.list().filter(function(p) { return JSON.stringify(statusPresetSpec(p)) === key && (p.css || '') === (mine.css || ''); })[0] || null;
-  },
-  suggest: function() { return statusImportName; },
-  share: { type: 'status-presets', file: '状态栏预设', items: function() { return statusPresets; },
-    add: function(list) { var n = 0; list.forEach(function(p) { if (!p || !p.name) return; statusPresets = statusPresets.filter(function(x) { return x.name !== p.name; }).concat([Object.assign({}, p, { id: 'sp' + Date.now().toString(36) + n })]); n++; }); saveStatusPresets(); return n; } }
+var statusPresetSelect = document.getElementById('statusPresetSelect');
+var statusPresetRename = document.getElementById('statusPresetRename');
+var statusPresetDelete = document.getElementById('statusPresetDelete');
+function statusPresetChoices() { return [Object.assign(statusBuiltin(), { id: 'builtin', builtin: true })].concat(statusPresets); }
+function statusSelectedPreset() {
+  return statusPresetChoices().find(function(p) { return String(p.id) === statusPresetSelect.value; });
+}
+function paintStatusPresets(id) {
+  statusPresetSelect.replaceChildren(new Option('选择预设', ''));
+  statusPresetChoices().forEach(function(p) {
+    statusPresetSelect.add(new Option(p.name + (p.builtin ? '（自带）' : ''), p.id));
+  });
+  statusPresetSelect.value = id || '';
+  var selected = statusSelectedPreset();
+  statusPresetRename.disabled = statusPresetDelete.disabled = !selected || !!selected.builtin;
+}
+var statusPresetBox = { refresh: function() {
+  var mine = statusFormPreset(), key = JSON.stringify(statusPresetSpec(mine));
+  var match = statusPresetChoices().find(function(p) {
+    return JSON.stringify(statusPresetSpec(p)) === key && (p.css || '') === (mine.css || '');
+  });
+  paintStatusPresets(match && match.id);
+} };
+function setStatusPresetId() { return 'sp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function applyStatusPresetToForm(p) {
+  document.getElementById('statusOn').checked = true;
+  document.getElementById('statusSub').classList.add('open');
+  document.getElementById('statusFields').value = p.fields || DEFAULT_LOOK.statusFields;
+  document.getElementById('statusTpl').value = p.tpl || '';
+  document.getElementById('statusCss').value = p.css || '';
+  document.getElementById('statusFind').value = p.find || '';
+  document.getElementById('statusRules').value = p.rules || '';
+  syncStatusRegexForm(true);
+}
+statusPresetSelect.addEventListener('change', function() {
+  var p = statusSelectedPreset();
+  if (p) applyStatusPresetToForm(p);
+  paintStatusPresets(p && p.id);
 });
+function storeStatusPreset(p) {
+  saveStatusPresets();
+  paintStatusPresets(p.id);
+  showToast('✓ 已保存「' + p.name + '」', 'success');
+}
+function saveStatusPresetCopy() {
+  askName('另存状态栏预设', statusImportName, function(name) {
+    name = name.slice(0, 16);
+    if (statusPresetChoices().some(function(p) { return p.name === name; })) {
+      showToast('已有同名预设，请换个名字', 'plain'); return;
+    }
+    var p = Object.assign({ id: setStatusPresetId(), name: name }, statusFormPreset());
+    statusPresets.push(p);
+    storeStatusPreset(p);
+  });
+}
+document.getElementById('statusPresetSave').addEventListener('click', function() {
+  var p = statusSelectedPreset();
+  if (!p || p.builtin) { saveStatusPresetCopy(); return; }
+  openConfirm('保存状态栏预设', function() {
+    Object.assign(p, statusFormPreset());
+    storeStatusPreset(p);
+  }, { desc: '覆盖「' + p.name + '」，或保留原预设并另存。', okText: '覆盖', alt: '另存', onAlt: saveStatusPresetCopy });
+});
+statusPresetRename.addEventListener('click', function() {
+  var p = statusSelectedPreset();
+  if (!p || p.builtin) return;
+  askName('重命名状态栏预设', p.name, function(name) {
+    name = name.slice(0, 16);
+    if (statusPresetChoices().some(function(other) { return other.id !== p.id && other.name === name; })) {
+      showToast('已有同名预设，请换个名字', 'plain'); return;
+    }
+    p.name = name;
+    storeStatusPreset(p);
+  });
+});
+statusPresetDelete.addEventListener('click', function() {
+  var p = statusSelectedPreset();
+  if (!p || p.builtin) return;
+  openConfirm('删除预设「' + p.name + '」？', function() {
+    statusPresets = statusPresets.filter(function(other) { return other.id !== p.id; });
+    saveStatusPresets();
+    paintStatusPresets('');
+  });
+});
+document.getElementById('statusPresetExport').addEventListener('click', function() {
+  if (!statusPresets.length) { showToast('还没有自己存的预设', 'plain'); return; }
+  mphoneExportFile('status-presets', { items: statusPresets }, '状态栏预设');
+});
+statusPresetBox.refresh();
 
 // 导入酒馆正则状态栏（regex JSON，单个、数组、或者藏在预设 / 角色卡里的都认）：正则 + 美化 HTML 原样放进来，规则让用户自己贴
 // 状态栏只有一种写法：生成规则 + 匹配正则 + 美化 HTML。fold = true：刚填好表单（打开设置、套用预设、导入）时，
@@ -168,7 +232,7 @@ function syncStatusRegexForm(fold) {
       $('statusRules').value = c.rules + (extra ? '\n每一项的要求：\n' + extra : '');
     }
   }
-  [['statusTpl', 'statusTplMeta'], ['statusFind', 'statusFindMeta'], ['statusRules', 'statusRulesMeta'], ['statusCss', 'statusCssMeta']].forEach(function(p) {
+  [['statusTpl', 'statusTplMeta'], ['statusFind', 'statusFindMeta'], ['statusRules', 'statusRulesMeta']].forEach(function(p) {
     var v = $(p[0]).value.trim();
     $(p[1]).textContent = v ? v.length + ' 字' : '空着';
   });
@@ -176,13 +240,34 @@ function syncStatusRegexForm(fold) {
   statusLivePaint();
 }
 // 「现在的样子」：照表单里现在的写法画一张卡片（这个角色有状态栏记录就用最近一条，没有就画个样子）
+function fitStatusLivePreview() {
+  var box = document.getElementById('statusLive'), card = box.firstElementChild;
+  if (!card || !card.classList.contains('cr-action-status-preview') || !box.clientWidth) return;
+  // 用接近实际弹窗的宽度排版，再等比缩到预览里。
+  card.style.width = Math.max(225, Math.min(360, box.closest('.phone').clientWidth - 52)) + 'px';
+  var width = Math.max(card.offsetWidth, card.scrollWidth);
+  var height = Math.max(card.offsetHeight, card.scrollHeight);
+  if (!width || !height) return;
+  var scale = Math.max(0.25, Math.min(0.66, (box.clientWidth - 10) / width, (box.clientHeight - 10) / height));
+  card.style.zoom = String(Math.floor(scale * 1000) / 1000);
+}
+var statusLiveObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(fitStatusLivePreview) : null;
+if (statusLiveObserver) statusLiveObserver.observe(document.getElementById('statusLive'));
+else window.addEventListener('resize', fitStatusLivePreview);
 function statusLivePaint() {
   var box = document.getElementById('statusLive');
   if (!box) return;
   var p = statusFormPreset(), c = typeof editingCharIndex !== 'undefined' && editingCharIndex >= 0 ? charList[editingCharIndex] : null;
   var el = statusCardEl(c, Object.assign({}, DEFAULT_LOOK, { statusOn: true, statusFields: p.fields, statusTpl: p.tpl, statusCss: p.css, statusFind: p.find, statusRules: p.rules }), false);
-  box.innerHTML = '';
-  if (el) box.appendChild(el); else box.innerHTML = '<div class="auto-hint" style="margin:0;">还画不出来：规则和代码里还没写好</div>';
+  if (statusLiveObserver && box.firstElementChild) statusLiveObserver.unobserve(box.firstElementChild);
+  box.replaceChildren();
+  if (!el) {
+    box.innerHTML = '<div class="auto-hint" style="margin:0;">还画不出来：规则和代码里还没写好</div>';
+    return;
+  }
+  box.appendChild(el);
+  if (statusLiveObserver) statusLiveObserver.observe(el);
+  fitStatusLivePreview();
 }
 ['statusTpl', 'statusFind', 'statusRules', 'statusCss'].forEach(function(id) {
   document.getElementById(id).addEventListener('input', function() { syncStatusRegexForm(); });
@@ -205,7 +290,26 @@ document.getElementById('statusImportFile').addEventListener('change', function(
   var file = this.files && this.files[0];
   if (!file) return;
   file.text().then(function(text) {
-    var list = statusRegexScripts(parseImportedJson(text));
+    var data = parseImportedJson(text);
+    if (data.app === 'mphone' && data.type === 'status-presets' && Array.isArray(data.items)) {
+      var imported = 0, selected = statusPresetSelect.value;
+      data.items.forEach(function(item) {
+        if (!item || typeof item.name !== 'string' || !item.name.trim()) return;
+        var name = item.name.trim().slice(0, 16);
+        var previous = statusPresets.find(function(p) { return p.name === name; });
+        var preset = previous || { id: setStatusPresetId(), name: name };
+        ['fields', 'tpl', 'css', 'find', 'rules'].forEach(function(key) {
+          preset[key] = typeof item[key] === 'string' ? item[key] : '';
+        });
+        if (!previous) statusPresets.push(preset);
+        imported++;
+      });
+      saveStatusPresets();
+      paintStatusPresets(selected);
+      showToast('✓ 导入了 ' + imported + ' 个预设', 'success');
+      return;
+    }
+    var list = statusRegexScripts(data);
     // 有好几条时，挑替换成 HTML 的、最长的那条（一般就是状态栏本体）
     var pick = list.filter(function(r) { return /<[a-z]/i.test(r.replaceString); }).sort(function(a, b) { return b.replaceString.length - a.replaceString.length; })[0] || list[0];
     if (!pick) { showToast('✗ 这个文件里没找到酒馆正则', 'error'); return; }
@@ -215,12 +319,13 @@ document.getElementById('statusImportFile').addEventListener('change', function(
     document.getElementById('statusTpl').value = pick.replaceString.trim();
     document.getElementById('statusFind').value = pick.findRegex;
     statusImportName = String(pick.scriptName || '').slice(0, 16);
+    paintStatusPresets('');
     // 之前贴的规则留着（重新导入改好的正则时不用再贴）；小手机自己换算出来的那种清掉，换成酒馆的要贴的
     if (/^每次回复的最后另起一行，按下面的格式写你此刻的状态/.test(document.getElementById('statusRules').value)) document.getElementById('statusRules').value = '';
     syncStatusRegexForm(true);
     document.getElementById('statusCodeFold').open = true;
     showToast('✓ 已导入「' + (pick.scriptName || '状态栏') + '」' + (list.length > 1 ? '（文件里有 ' + list.length + ' 条，用了最像状态栏的一条）' : '') + '，把配套的规则贴进「生成规则」，点保存生效', 'success');
-  }).catch(function() { showToast('✗ 读不了这个文件，要酒馆导出的正则 JSON', 'error'); });
+  }).catch(function() { showToast('✗ 读不了这个文件，请选状态栏预设或酒馆正则 JSON', 'error'); });
 });
 
 function renderQuickPop() {
