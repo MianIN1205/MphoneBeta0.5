@@ -15,6 +15,7 @@ var WIDGET_TYPES = {
 };
 function widgetSize(w) { var t = WIDGET_TYPES[w.type] || {}; return { w: t.w || 2, h: t.h || 2 }; }
 var DESK_COLS = 4;
+var DESK_MIN_ROWS = 5;
 var deskWidgets = mphoneStore.load('mphone_widgets', null);
 var deskLayout = mphoneStore.load('mphone_desk_layout', {});   // { 'app:dockNotes': { x, y }, 'w:小组件id': { x, y } }
 if (!Array.isArray(deskWidgets)) {
@@ -63,11 +64,16 @@ function saveDeskLayout() { mphoneStore.save('mphone_desk_layout', deskLayout); 
   });
 })();
 var deskEl = document.querySelector('.desktop');
+var deskPhone = deskEl.closest('.phone');
 var deskGrid = document.getElementById('deskGrid');
 var deskEditing = false;
 var deskPager = document.getElementById('deskPager');
 var deskPageControls = document.getElementById('deskPageControls');
 var deskPageButtons = Array.from(deskPageControls.querySelectorAll('button'));
+var DESK_MAIN_PAGE = Array.from(deskPager.children).indexOf(deskGrid.parentElement);
+function currentDeskPage() {
+  return deskPager.clientWidth ? Math.round(deskPager.scrollLeft / deskPager.clientWidth) : DESK_MAIN_PAGE;
+}
 function showDeskPage(index, smooth) {
   deskPager.scrollTo({ left: index * deskPager.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
 }
@@ -76,14 +82,20 @@ deskPageButtons.forEach(function(button, index) {
     showDeskPage(index, !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   });
 });
-deskPager.addEventListener('scroll', function() {
-  if (!deskPager.clientWidth) return;
-  var current = Math.round(deskPager.scrollLeft / deskPager.clientWidth);
+function paintDeskPage() {
+  var current = currentDeskPage();
   deskPageButtons.forEach(function(button, index) {
     if (index === current) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
-}, { passive: true });
+  var placeholder = !!deskPager.children[current]?.classList.contains('desk-page-placeholder');
+  if (placeholder !== deskPhone.classList.contains('desk-on-placeholder')) {
+    deskPhone.classList.toggle('desk-on-placeholder', placeholder);
+    if (typeof petRefresh === 'function') petRefresh();
+  }
+}
+deskPager.addEventListener('scroll', paintDeskPage, { passive: true });
+paintDeskPage();
 
 // 小组件里「两人头像」的那个角色：自己选的；没选就用第一个聊过天的
 function widgetChar(w) {
@@ -180,24 +192,14 @@ function buildWidget(w) {
 // ---------- 网格排布 ----------
 // 格子大小：按宽度算；但屏幕矮的时候（iPhone 加到主屏、小屏手机）按高度缩一点，让所有图标和下面的程序坞都放得下
 // （以前默认桌面 6～7 行，矮屏上把程序坞挤出了屏幕，用户的朋友 iPhone 上遇到过）
-function deskCell() {
-  var w = deskGrid.clientWidth / DESK_COLS || 75;
-  var room = deskPager.clientHeight - parseFloat(getComputedStyle(deskGrid).marginTop);
-  var need = 1;
-  Object.keys(deskLayout || {}).forEach(function(id) {
-    if (id === 'app:dockBlindbox') return;
-    var p = deskLayout[id], h = 1;
-    if (id.indexOf('w:') === 0) { var wd = deskWidgets.filter(function(x) { return 'w:' + x.id === id; })[0]; if (wd) h = widgetSize(wd).h; }
-    need = Math.max(need, p.y + h);
-  });
-  if (room <= 0) return w;
-  return Math.min(w, deskEditing ? Math.max(52, room / need) : room / need);
-}
-// 能放多少行：铺满时钟卡片到桌面底部之间
-function deskRows() {
-  var cell = deskCell();
-  var room = deskPager.clientHeight - parseFloat(getComputedStyle(deskGrid).marginTop);
-  return Math.max(4, Math.floor(room / cell));
+function sizeDeskPages(rows) {
+  var style = getComputedStyle(deskGrid);
+  var idealRow = (deskGrid.clientWidth / DESK_COLS || 75) * (parseFloat(style.getPropertyValue('--desk-row-ratio')) || 1);
+  var room = deskPager.clientHeight - parseFloat(style.marginTop);
+  var rowHeight = room > 0 ? Math.min(idealRow, deskEditing ? Math.max(52, room / rows) : room / rows) : idealRow;
+  if (deskEditing) rows = Math.max(rows, Math.floor(room / rowHeight));
+  deskPager.style.setProperty('--desk-rows', rows);
+  deskPager.style.setProperty('--desk-cell', rowHeight + 'px');
 }
 function deskItemList() {
   var apps = Array.prototype.map.call(deskGrid.querySelectorAll(':scope > .dock-item'), function(el) {
@@ -223,9 +225,6 @@ function deskFirstFree(item, items) {
 }
 
 function renderWidgets() {
-  var cell = deskCell();
-  deskGrid.style.setProperty('--desk-cell', cell + 'px');
-  document.getElementById('deskSecondGrid').style.setProperty('--desk-cell', cell + 'px');
   deskGrid.querySelectorAll(':scope > .desk-widget').forEach(function(el) { el.remove(); });
   var items = deskItemList();
   // 去掉已经不存在的；没有位置的找第一个空位
@@ -269,8 +268,7 @@ function renderWidgets() {
     el.style.gridRow = (p.y + 1) + ' / span ' + it.h;
     maxRow = Math.max(maxRow, p.y + it.h);
   });
-  // 编辑时把空格子也撑出来，方便拖过去
-  deskGrid.style.minHeight = deskEditing ? (Math.max(maxRow, deskRows()) * cell) + 'px' : '';
+  sizeDeskPages(Math.max(DESK_MIN_ROWS, maxRow));
   deskGrid.classList.add('desk-ready');
   if (!deskEditing) saveDeskSnap();
 }
@@ -284,7 +282,7 @@ function saveDeskSnap() {
     var w = Array.prototype.map.call(deskGrid.querySelectorAll(':scope > .desk-widget'), function(el) {
       return el.outerHTML.replace(/data:image\/[^"')\s&]{60000,}/g, '');
     });
-    var snap = JSON.stringify({ pos: pos, w: w, cell: deskGrid.style.getPropertyValue('--desk-cell'), noLabels: document.querySelector('.phone').classList.contains('hide-dock-labels') });
+    var snap = JSON.stringify({ pos: pos, w: w, rows: Number(deskPager.style.getPropertyValue('--desk-rows')), noLabels: document.querySelector('.phone').classList.contains('hide-dock-labels') });
     if (snap.length > 1500000) snap = JSON.stringify({ pos: pos, w: [] });
     if (snap === deskSnapLast) return;
     deskSnapLast = snap;
@@ -302,13 +300,13 @@ function removeWidget(w) {
 // ---------- 编辑桌面：长按桌面进入，点「完成」或空白处退出 ----------
 function setDeskEditing(on) {
   deskEditing = on;
-  if (on) showDeskPage(0, false);
   deskEl.classList.toggle('editing', on);
+  if (on) showDeskPage(DESK_MAIN_PAGE, false);
   renderWidgets();
 }
 var deskHold = null, deskHoldX = 0, deskHoldY = 0, deskSuppressClick = false;
 deskEl.addEventListener('pointerdown', function(e) {
-  if (deskEditing || e.target.closest('.desk-edit-bar, .desk-page-controls') || deskPager.scrollLeft > deskPager.clientWidth / 2) return;
+  if (deskEditing || e.target.closest('.desk-edit-bar, .desk-page-controls') || currentDeskPage() !== DESK_MAIN_PAGE) return;
   deskHoldX = e.clientX; deskHoldY = e.clientY;
   clearTimeout(deskHold);
   deskHold = setTimeout(function() {
@@ -375,16 +373,18 @@ function endDeskDrag(e) {
   setTimeout(function() { deskSuppressClick = false; }, 350);
   if (!e || e.type === 'pointercancel') return;
   var gr = deskGrid.getBoundingClientRect();
-  var cell = deskCell() * (gr.width / (deskGrid.offsetWidth || gr.width) || 1);
+  var rows = Number(deskPager.style.getPropertyValue('--desk-rows'));
+  var columnWidth = gr.width / DESK_COLS;
+  var rowHeight = gr.height / rows;
   var items = deskItemList();
   var item = items.filter(function(it) { return it.id === d.id; })[0];
   if (!item) return;
   var pos = {
-    x: Math.round((e.clientX - d.offX - gr.left) / cell),
-    y: Math.round((e.clientY - d.offY - gr.top) / cell)
+    x: Math.round((e.clientX - d.offX - gr.left) / columnWidth),
+    y: Math.round((e.clientY - d.offY - gr.top) / rowHeight)
   };
   pos.x = Math.max(0, Math.min(DESK_COLS - item.w, pos.x));
-  pos.y = Math.max(0, Math.min(deskRows() - item.h, pos.y));
+  pos.y = Math.max(0, Math.min(rows - item.h, pos.y));
   var old = deskLayout[item.id];
   if (deskFits(item, pos, items)) {
     deskLayout[item.id] = pos;

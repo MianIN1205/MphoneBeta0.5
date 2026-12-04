@@ -487,6 +487,21 @@
   font-family: inherit; transition: opacity 0.15s, transform 0.15s;
 }
 .char-action-btn:active { opacity: 0.72; transform: scale(0.97); }
+.char-card-actions { gap: 6px; }
+.char-card-actions .char-action-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 0;
+  border-radius: 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.char-card-actions .char-action-pending {
+  background: #f5f1f1;
+  color: #807a7d;
+  box-shadow: none;
+}
 .char-upload-btn {
   background: rgba(255,255,255,0.92);
   border: 1.5px solid rgba(200,180,180,0.40);

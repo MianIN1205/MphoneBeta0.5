@@ -231,6 +231,12 @@ function renderPromptPreview(idx, char, drama) {
   var lastRequest = lastChatRequestMedia.get(historySource);
   try {
     var format = [].concat(drama ? dramaFormatRules(char) : chatFormatRules(char), cotRules(drama, char));
+    if (!drama && !char.isGroup) {
+      var importantDates = importantDateContext(char, historySource);
+      format.push({ role: 'system', content: promptBlock('纪念日规则', fillMacros(importantDateRule(importantDates), char)) });
+      var dateFocus = importantDateFocus(importantDates);
+      if (dateFocus) format.push({ role: 'system', content: promptBlock('本轮重点', fillMacros(dateFocus, char)) });
+    }
     msgs = buildMsgs(idx, historySource, null, true)
       .concat(format.map(function(m) {
         var raw = partsText(m.content);

@@ -28,6 +28,7 @@ var REPLY_TAGS = [
   { names: ['前情'] },
   { names: ['文件'] },
   { names: ['日程', '提醒', '闹钟'] },
+  { names: ['记住纪念日', '提过纪念日'] },
   { names: ['改密码'], take: 'peekTakeLockTag' },                     // TA 决定改手机密码（js/chat/peek.js）
   { names: ['星星'], take: 'starTakeTag' },                           // 悄悄叠的星星放进星星瓶（js/desk/starjar.js）
   { names: ['待关心', '已关心', '补人设'], take: 'lifeTakeTags' },     // js/char/life.js
@@ -472,6 +473,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
   }
   var listId = isChatView ? 'chatMsgList' : 'dramaMsgList';
   if (!requestOnly && userText) { var um = { role: 'user', content: userText, time: Date.now() }; hist.push(um); renderHistMsg(um); saveHistories(); }
+  var importantDates = isChatView && !isGrp ? importantDateContext(replyChar, hist) : null;
   var typing = appendMsg('ai', '', true);
   var ctrl = new AbortController();
   var aiText = '';
@@ -536,9 +538,12 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     text = saveHistoryVoiceNotes(text, historySession, hist);
     text = saveHistoryPhotoNotes(text, historySession, hist).replace(/<回查记录>[\s\S]*?(<\/回查记录>|$)/g, '').trim();
     if (!isGrp) text = replyTakeTags(replyChar, text);   // 改密码、星星、待关心、记下持有…（见上面的标签表）
+    var dateChanges = importantDates ? takeImportantDateTags(text, importantDates) : null;
+    if (dateChanges) text = dateChanges.text;
     var mark = list ? list.lastChild : null;
     var lead = !toolAnchor && toolRun.entries.length ? toolRun : null;
     var added = (isGrp && isChatView) ? groupCommitReply(replyChar, hist, text, list) : commitAssistantReply(hist, text, list, null, lead ? { mcpLead: lead } : null);
+    if (dateChanges && added.length) saveImportantDates(replyChar, importantDates, dateChanges);
     if (lead && added.length && generation.toolNotice) {
       var provisional = generation.toolNotice;
       if (list && provisional.open) {
@@ -658,7 +663,10 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     var rules = [].concat(isChatView ? chatFormatRules(replyChar) : dramaFormatRules(replyChar), cotRules(!isChatView, replyChar));
     var replyFocus = isChatView && !isGrp && currentTurn.length ? '直接回应用户最后一轮的话。背景只在能帮助当前话题时用上。除非对方请你确认或引用，只需接话，不必把对方刚说的内容换一种说法再说一遍。' +
       (correctingOldTopic ? ' 用户正在纠正串话。承认接错后，回到眼前的话题；不确定在问什么就问一句，别猜用户还说了别的话。' : '') : '';
-    if (replyFocus) rules.push({ role: 'system', content: promptBlock('本轮重点', replyFocus) });
+    var dateFocus = importantDates ? importantDateFocus(importantDates) : '';
+    if (importantDates) rules.push({ role: 'system', content: promptBlock('纪念日规则', fillMacros(importantDateRule(importantDates), replyChar)) });
+    var focus = [replyFocus, dateFocus].filter(Boolean).join('\n');
+    if (focus) rules.push({ role: 'system', content: promptBlock('本轮重点', fillMacros(focus, replyChar)) });
     var replyTools = records.some(function(record) { return record.tool; }) && !/重新|最新|现在.*查/.test(question) ? [] : mcpToolsForTurn(mcpTools, question);
     var offeredTools = new Set(replyTools.map(function(tool) { return tool.name; }));
     var options = {

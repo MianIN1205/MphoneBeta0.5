@@ -15,8 +15,8 @@ var apiSleepHint = document.getElementById('apiSleepHint');
 function paintApiSleep() {
   apiSleepInput.checked = mphoneIsSleeping();
   apiSleepHint.textContent = mphoneIsSleeping()
-    ? '休眠中。关闭开关即可恢复 API 连接和主动消息。'
-    : '开启后暂停 API 和云端连接，本地功能照常使用。';
+    ? '已暂停联网，本地可用'
+    : '暂停 API 和云端';
 }
 apiSleepInput.addEventListener('change', function() { setMphoneSleep(this.checked); });
 window.addEventListener('mphone-api-sleep-change', paintApiSleep);

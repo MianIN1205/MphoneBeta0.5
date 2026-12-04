@@ -413,7 +413,8 @@ function realWorldContext(char, hist) {
   if (typeof togetherContextLine === 'function') { var tl = togetherContextLine(char, hist); if (tl) lines.push(tl); }
   if (typeof lifeContextLines === 'function') lifeContextLines(char).forEach(function(l) { lines.push(l); });   // TA 的今天、记着要关心的事（js/char/life.js）
   // 生日临近（7 天内）：今天是谁的生日、还有几天
-  var acc0 = resolveCharAccount(char), bc = birthDaysLeft(char.charBirth), bu = birthDaysLeft(acc0 && acc0.birthday);
+  var rememberedBirthday = importantDateContext(char, hist).birthday;
+  var bc = birthDaysLeft(char.charBirth), bu = rememberedBirthday ? birthDaysLeft('2000-' + rememberedBirthday) : -1;
   if (bc === 0) lines.push('今天是你的生日。');
   else if (bc > 0) lines.push('再过 ' + bc + ' 天是你的生日。');
   if (bu === 0) lines.push('今天是{{user}}的生日！');

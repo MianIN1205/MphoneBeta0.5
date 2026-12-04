@@ -17,12 +17,20 @@ document.getElementById('contactsNewBtn').addEventListener('click', function(e) 
 document.getElementById('contactsImportBtn').addEventListener('click', function(e) {
   e.stopPropagation();
   contactsAddPopup.classList.remove('open');
+  pickCharCard();
+});
+document.getElementById('charCardInBtn').addEventListener('click', pickCharCard);
+document.querySelectorAll('[data-card-pending]').forEach(function(button) {
+  button.addEventListener('click', function() { showToast('「' + button.textContent + '」功能还没开放'); });
+});
+
+function pickCharCard() {
   pickFile('.png,.json,.docx,.ee,.gz,image/png,application/json,application/gzip', function(file) {
     importCharFile(file)
       .then(function(draft) { if (!draft) return; openCharSetting(-1, draft); showToast('✓ 已读取，确认后点「保存」', 'success'); })
       .catch(function(err) { showToast('✗ ' + (err.message || '无法读取该文件'), 'error'); });
   });
-});
+}
 
 function importCharFile(file) {
   var name = file.name.toLowerCase();

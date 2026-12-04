@@ -115,8 +115,10 @@ function autoSendMessage(idx) {
     var md = emoDescribe(char);
     if (md) moodHint = '你现在的心情：' + md + '。主动消息的语气和内容自然地带着这个心情。';
   }
+  var importantDates = importantDateContext(char, hist);
+  var dateHints = [importantDateRule(importantDates), importantDateFocus(importantDates)].filter(Boolean).join('\n');
   var msgs = charContextMsgs(idx).concat(chatFormatRules(char)).concat([activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + (moodHint ? moodHint + '\n' : '') + ask +
-    '不要写 (1h)、(read)、（已读）这类标时间或已读的记号，隔了多久小手机自己会显示。')]);
+    '\n' + fillMacros(dateHints, char) + '\n不要写 (1h)、(read)、（已读）这类标时间或已读的记号，隔了多久小手机自己会显示。')]);
   // TA 正在写的时候算这个聊天窗口「正在回复」：点开能看到正在输入、❄️ 变 ⏹（点了就打断），不会再叫一次回复撞在一起
   var gk = typeof genKey === 'function' ? genKey(char, true) : '', ctrl = new AbortController();
   var gen = { ctrl: ctrl, char: char, auto: true, typing: null, previews: function() { return []; } };
@@ -134,6 +136,8 @@ function autoSendMessage(idx) {
     var showNow = viewing;   // 聊天室开着就画进聊天列表（停在剧情那边时也画，切回来就看得到），另一边的按钮冒小红点
     if (viewing && typeof crMarkOtherView === 'function') crMarkOtherView(true);
     if (typeof replyTakeTags === 'function') text = replyTakeTags(char, text);   // 和正式回复取同一张标签表（js/chat/reply.js）：改密码、星星、待关心、记下持有
+    var dateChanges = takeImportantDateTags(text, importantDates);
+    text = dateChanges.text;
     var autoPrevAt = 0;
     for (var i = hist.length - 1; i >= 0; i--) {
       var m = hist[i];
@@ -146,6 +150,7 @@ function autoSendMessage(idx) {
       showNow ? document.getElementById('chatMsgList') : null,
       showNow ? document.getElementById('chatRoomEmpty') : null, { autoPrevAt: autoPrevAt });
     if (!added.length) throw new Error('模型返回了内容，但没有可显示的回复');
+    saveImportantDates(char, importantDates, dateChanges);
     if (typeof peekCaughtDone === 'function') peekCaughtDone(char);
     saveHistories();
     // 主动发来消息的角色出现在消息列表
