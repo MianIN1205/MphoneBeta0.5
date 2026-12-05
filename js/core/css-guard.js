@@ -19,7 +19,7 @@ function cssGuardWalk(css) {
     }
     var brace = cssGuardFind(css, i, '{');
     if (brace < 0) { out += css.slice(i); break; }
-    var end = cssGuardMatch(css, brace);
+    var end = cssGuardFind(css, brace + 1, '}');
     if (end < 0) { out += css.slice(i); break; }
     var sel = css.slice(i, brace);
     var body = css.slice(brace + 1, end);
@@ -29,7 +29,7 @@ function cssGuardWalk(css) {
     } else if (/^@font-face/i.test(head) || /^@(-webkit-)?keyframes/i.test(head)) {
       out += css.slice(i, end + 1);
     } else {
-      out += sel + '{' + cssGuardDecls(sel, body) + '}';
+      out += cssGuardRule(sel, body);
     }
     i = end + 1;
   }
@@ -37,7 +37,7 @@ function cssGuardWalk(css) {
 }
 
 function cssGuardFind(css, from, ch) {
-  var quote = '';
+  var quote = '', round = 0, square = 0, curly = 0;
   for (var i = from; i < css.length; i++) {
     var c = css.charAt(i);
     if (quote) {
@@ -52,75 +52,74 @@ function cssGuardFind(css, from, ch) {
       i = end + 1;
       continue;
     }
-    if (c === ch) return i;
+    if (c === '\\') { i++; continue; }
+    if (c === ch && !round && !square && !curly) return i;
+    if (c === '(') round++;
+    else if (c === ')' && round) round--;
+    else if (c === '[') square++;
+    else if (c === ']' && square) square--;
+    else if (c === '{' && !round && !square) curly++;
+    else if (c === '}' && curly && !round && !square) curly--;
   }
   return -1;
 }
 
-function cssGuardMatch(css, open) {
-  var depth = 0, quote = '';
-  for (var i = open; i < css.length; i++) {
-    var c = css.charAt(i);
-    if (quote) {
-      if (c === '\\') { i++; continue; }
-      if (c === quote) quote = '';
-      continue;
-    }
-    if (c === '"' || c === "'") { quote = c; continue; }
-    if (c === '/' && css.charAt(i + 1) === '*') {
-      var end = css.indexOf('*/', i + 2);
-      if (end < 0) return -1;
-      i = end + 1;
-      continue;
-    }
-    if (c === '{') depth++;
-    else if (c === '}') {
-      depth--;
-      if (!depth) return i;
-    }
+function cssGuardSplit(css, delimiter) {
+  var parts = [], start = 0, end;
+  while ((end = cssGuardFind(css, start, delimiter)) >= 0) {
+    parts.push(css.slice(start, end));
+    start = end + 1;
   }
-  return -1;
+  parts.push(css.slice(start));
+  return parts;
 }
 
 function cssGuardKeep(sel) {
-  return sel.split(',').some(function(part) {
-    var raw = part.replace(/\/\*[\s\S]*?\*\//g, '').trim();
-    if (/::?[\w-]+/.test(raw)) return false;
-    var s = raw;
-    if (/^(\*|html|body|\.phone)$/.test(s)) return true;
-    if (/#(dockAppearance|dockSettings|appAppearance|globalCssClearBtn|cssClearPickBtn|cssClearOverlay|cssClearClose)\b/.test(s)) return true;
-    if (/(^|[\s>+~])\.(dock|back-btn|settings-nav)(?![-a-zA-Z0-9_])/.test(s)) return true;
-    return false;
+  if (/^(\*|html|body|:root|\.phone|\.dock|\.settings-nav)$/.test(sel)) return true;
+  if (/(^|[\s>+~])#(dockAppearance|dockSettings|appAppearance|globalCssClearBtn|cssClearPickBtn|cssClearOverlay|cssClearClose)(?:\.[\w-]+)*$/.test(sel)) return true;
+  return /^#appAppearance(?:\.[\w-]+)*[\s>]+(?:\.settings-nav|\.back-btn)$/.test(sel);
+}
+
+function cssGuardCover(sel, body) {
+  // 只处理页面根部的遮罩，卡片和弹窗内铺满的控件可以正常点按。
+  if (!/^(?:html|body|:root|\.phone)(?:::?(?:before|after)|\s*>\s*[.#][\w-]+(?:::?(?:before|after))?)$/.test(sel)) return false;
+  var t = body.replace(/\/\*[\s\S]*?\*\//g, '');
+  function has(name, value) {
+    return new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*(?:' + value + ')\\s*(?:!\\s*important\\s*)?(?:;|$)', 'i').test(t);
+  }
+  if (!has('position', 'fixed|absolute')) return false;
+  var zero = '0(?:px)?';
+  return has('inset', zero + '(?:\\s+' + zero + '){0,3}') || (has('top', zero) && has('left', zero) &&
+    ((has('bottom', zero) && has('right', zero)) || has('width', '100%') && has('height', '100%')));
+}
+
+function cssGuardRule(sel, body) {
+  var plain = [], protectedSelectors = [], covers = [];
+  cssGuardSplit(sel, ',').forEach(function(part) {
+    var name = part.replace(/\/\*[\s\S]*?\*\//g, '').trim();
+    if (cssGuardKeep(name)) protectedSelectors.push(part);
+    else if (cssGuardCover(name, body)) covers.push(part);
+    else plain.push(part);
   });
-}
-
-function cssGuardCover(body) {
-  var t = body.replace(/\/\*[\s\S]*?\*\//g, '').toLowerCase().replace(/\s+/g, '');
-  if (!/position:(fixed|absolute)/.test(t)) return false;
-  var edge = function(name) { return new RegExp(name + ':0(px)?([;!]|$)').test(t); };
-  if (/inset:0(px)?([;!0]|$)/.test(t)) return true;
-  if (edge('top') && edge('bottom') && edge('left') && edge('right')) return true;
-  if (edge('top') && edge('left') && /width:100%/.test(t) && /height:100%/.test(t)) return true;
-  return false;
-}
-
-function cssGuardDecls(sel, body) {
-  var keep = cssGuardKeep(sel);
-  var bits = body.split(';');
-  var out = [];
-  bits.forEach(function(d) {
-    if (!d.trim()) return;
-    if (keep) {
-      var prop = d.replace(/\/\*[\s\S]*?\*\//g, '').split(':')[0].trim().toLowerCase();
-      if (prop === 'pointer-events' && /none/i.test(d)) return;
-      if (prop === 'display' && /none/i.test(d)) return;
-      if (prop === 'visibility' && /hidden/i.test(d)) return;
-      if (prop === 'opacity' && /^\s*0(\s*!important)?\s*$/i.test(d.slice(d.indexOf(':') + 1))) return;
+  var guarded = body;
+  if (protectedSelectors.length) {
+    guarded = cssGuardSplit(body, ';').filter(function(decl) {
+      return !/^\s*(?:(display|pointer-events)\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|opacity\s*:\s*0(?:\.0+|%)?)\s*(?:!\s*important\s*)?$/i
+        .test(decl.replace(/\/\*[\s\S]*?\*\//g, ''));
+    }).join(';');
+    if (guarded === body) {
+      if (!covers.length) return sel + '{' + body + '}';
+      plain = plain.concat(protectedSelectors);
+      protectedSelectors = [];
     }
-    out.push(d);
-  });
-  if (!keep && cssGuardCover(body)) out.push('pointer-events:none !important');
-  return out.join(';');
+  }
+  return cssGuardCoverRule(plain, covers, body) +
+    (protectedSelectors.length ? protectedSelectors.join(',') + '{' + guarded + '}' : '');
+}
+
+function cssGuardCoverRule(plain, covers, body) {
+  return (plain.length ? plain.join(',') + '{' + body + '}' : '') +
+    (covers.length ? covers.join(',') + '{' + body.trimEnd().replace(/;?$/, ';') + 'pointer-events:none !important}' : '');
 }
 
 function cssGuardPin() {
@@ -133,7 +132,7 @@ function cssGuardPin() {
       '#appAppearance.active .back-btn,#appAppearance.active #globalCssClearBtn,#appAppearance.active #cssClearPickBtn,' +
       '#cssClearOverlay #cssClearClose,#cssClearOverlay .pf-radio-btn{pointer-events:auto !important}';
   }
-  document.head.appendChild(el);
+  if (document.head.lastElementChild !== el) document.head.appendChild(el);
 }
 
 cssGuardPin();

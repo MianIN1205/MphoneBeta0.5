@@ -449,16 +449,21 @@ document.getElementById('globalCssApplyBtn').addEventListener('click', function(
 });
 
 function cssClearOne(c, idx, view) {
+  var target = view === 'drama' ? c.dramaLook : c;
+  if (!target || !target.customCss) {
+    showToast('这个窗口没有需要清除的 CSS', 'plain');
+    return;
+  }
   var name = c.charAlias || c.charName || '未命名';
   var which = view === 'drama' ? '剧情' : '聊天';
   openConfirm('清除「' + name + '」的' + which + '样式？', function() {
-    if (view === 'drama') {
-      if (!c.dramaLook) c.dramaLook = {};
-      c.dramaLook.customCss = '';
-    } else c.customCss = '';
+    var current = view === 'drama' ? c.dramaLook : c;
+    if (charList[idx] !== c || current !== target) return;
+    current.customCss = '';
     if (typeof saveCharList === 'function') saveCharList();
     var setting = document.getElementById('appCharSetting');
     if (setting && setting.classList.contains('active') && typeof editingCharIndex !== 'undefined' && editingCharIndex === idx) {
+      if (typeof csLookParts !== 'undefined' && csLookParts[view]) csLookParts[view].customCss = '';
       var editingDrama = typeof csLookView !== 'undefined' && csLookView === 'drama';
       if (editingDrama === (view === 'drama')) document.getElementById('customCssInput').value = '';
     }

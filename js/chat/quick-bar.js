@@ -251,8 +251,14 @@ function statusRefreshMeta() {
   });
 }
 function statusPaintMode() {
+  var editing = statusPreviewMode === 'edit';
   document.querySelectorAll('#statusPreviewMode button').forEach(function(b) {
-    b.classList.toggle('selected', b.dataset.mode === statusPreviewMode);
+    var selected = b.dataset.mode === statusPreviewMode;
+    b.classList.toggle('selected', selected);
+    b.setAttribute('aria-pressed', String(selected));
+  });
+  ['statusRules', 'statusFind', 'statusTpl', 'statusCss'].forEach(function(id) {
+    document.getElementById(id).readOnly = !editing;
   });
 }
 function statusHoldBegin() {
