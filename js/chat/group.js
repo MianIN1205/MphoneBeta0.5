@@ -287,7 +287,7 @@ function groupFormatRules(g) {
     '【群聊回复格式】接着群里的聊天往下说：不是每个人每次都要开口，谁会接这个话题谁就说，一共 ' + groupReplyN(g) + ' 条，像真的群聊一样有来有回、有人插话。' +
     '每条单独一行，开头写说话人的名字和冒号（名字只能是：' + names.join('、') + '），比如：\n' +
     names.slice(0, 2).map(function(n, i) { return n + '：' + (i ? '我在我在！' : '在吗。'); }).join('\n') +
-    '\n行首的名字用于标记是谁在说话。正文按角色之间平时的称呼来写：已经知道对方本名的，可以照关系和语境叫本名，也可以用熟悉的称呼；只认识群昵称的人就用群昵称。\n' + (typeof gpTagRule === 'function' ? gpTagRule() : '') + groupModRule(g) + groupWhisperRule(g) + (groupPatOn(g) ? '\n有人拍了拍某个成员时，被拍的人若想回拍，在自己那一行写 <拍一拍/>，表示拍了拍{{user}}。很少用，不要每轮都拍。' : '') + '\n骰子、猜拳和正反硬币按自己的性子决定发不发，不是每个人都要发。想发的人夹在自己的话中间，单独一行写 <骰子/>、<猜拳/> 或 <硬币/>，小手机会给这个人随机一个结果。不要自己写点数，也不要写自己出了石头、剪刀、布，或自己写 YES 还是 NO。\n同一个人连着说几句可以写在一行里，每句照常写标点，小手机会按句子分成气泡。像平时发微信一样说话，口语、短句；' + (groupActionOn(g) ? '有贴合当下的反应时，可以把自己的小动作、表情或偶尔一点没说出口的心声写在 *星号* 里，放在那个人的一行里。几个字也可以，没合适的就省略，不写旁白和括号说明' : '不写旁白、动作描写和括号说明') + '，不替{{user}}说话。' + langLine + trLine) }]);
+    '\n行首的名字用于标记是谁在说话。正文按角色之间平时的称呼来写：已经知道对方本名的，可以照关系和语境叫本名，也可以用熟悉的称呼；只认识群昵称的人就用群昵称。\n' + (typeof gpTagRule === 'function' ? gpTagRule() : '') + groupModRule(g) + groupWhisperRule(g) + (groupPatOn(g) ? '\n有人拍了拍某个成员时，被拍的人若想回拍，在自己那一行写 <拍一拍/>，表示拍了拍{{user}}。很少用，不要每轮都拍。' : '') + '\n骰子、猜拳和正反硬币按自己的性子决定发不发，不是每个人都要发。想发的人夹在自己的话中间，单独一行写 <骰子/>、<猜拳/> 或 <硬币/>，小手机会给这个人随机一个结果。不要自己写点数，也不要写自己出了石头、剪刀、布，或自己写 YES 还是 NO。\n同一个人连着说几句可以写在一行里，每句照常写标点，小手机会按句子分成气泡。像平时发微信一样说话，口语、短句；' + (groupActionOn(g) ? chatActionInstruction(cc, true) : '不写旁白、动作描写和括号说明') + '，不替{{user}}说话。' + langLine + trLine) }]);
 }
 
 // ---------- 成员各用自己的模型（群设置里开，参考别的小手机）：一个个人单独问一遍，后面的人看得到前面的人刚说了什么 ----------
@@ -303,7 +303,7 @@ function groupSoloText(g, hist, signal, webPage) {
       cfg.cot = 'off';
       var name = groupNick(g, c);
       var msgs = buildGroupMsgs(g, hist).concat(groupFormatRules(g));
-      if (webPage) msgs.push(webPage);
+      if (webPage) msgs.push.apply(msgs, webPage);
       if (acc) msgs.push({ role: 'assistant', content: acc.trim() });
       msgs.push(activityAsk('这一次只写「' + name + '」一个人在群里要说的话（接着上面大家刚说的往下），每行以「' + name + '：」开头，0～3 条；按 TA 自己的性格来，觉得不用开口就只输出一个字：无。'));
       return llmRequest(msgs, { stream: false, signal: signal, cfg: cfg }).then(function(text) {
@@ -560,6 +560,9 @@ function openGroupSetting(g) {
   document.getElementById('grpAutoOn').checked = !!cfg.autoOn;
   var cc = groupChatCfg(g);
   document.getElementById('grpActionOn').checked = !!cc.actionOn;
+  document.getElementById('grpActionDetails').open = false;
+  document.getElementById('grpActionCount').value = cc.actionCount || '';
+  document.getElementById('grpActionInstruction').value = cc.actionInstruction || '';
   document.getElementById('grpPatOn').checked = !!cc.patOn;
   document.getElementById('grpPatSuffix').value = cc.patSuffix || '';
   document.getElementById('grpTimeOn').checked = !!cc.timeOn;
@@ -1048,6 +1051,8 @@ document.getElementById('groupSaveBtn').addEventListener('click', function() {
   g.groupCfg = Object.assign({}, g.groupCfg || {}, { whisper: document.getElementById('grpWhisper').checked, solo: document.getElementById('grpSolo').checked, notice: notice, knows: e.knows, autoOn: document.getElementById('grpAutoOn').checked, autoGapH: e.gap, replyN: e.replyN });   // 管理员、禁言是马上生效的，不覆盖
   g.chatCfg = Object.assign({}, g.chatCfg || {}, {
     actionOn: document.getElementById('grpActionOn').checked,
+    actionCount: Math.max(0, Math.min(10, parseInt(document.getElementById('grpActionCount').value, 10) || 0)),
+    actionInstruction: document.getElementById('grpActionInstruction').value.trim().slice(0, 500),
     quickBar: document.getElementById('grpQuickBar').checked,
     patOn: document.getElementById('grpPatOn').checked,
     patSuffix: document.getElementById('grpPatSuffix').value.trim().slice(0, 8),

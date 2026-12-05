@@ -291,7 +291,7 @@ function readDiaryCfgForm() {
 document.getElementById('diaryAutoOn').addEventListener('change', function() {
   document.getElementById('diaryAutoSub').classList.toggle('open', this.checked);
 });
-var DEFAULT_LOOK = { showAvatar: true, headAvatar: false, headAlign: 'center', format: 'bubble', boxLayout: 'side', boxStyle: 'soft', boxMeta: true, boxActs: true, inkColor: '#ffffff', inkOpacity: 42, statusOn: false, statusDrama: false, statusFields: '心情,位置,在做什么,好感度', statusTpl: DEFAULT_STATUS_TPL, statusCss: '', statusFind: '', statusRules: '' };
+var DEFAULT_LOOK = { showAvatar: true, headAvatar: false, headAlign: 'center', format: 'bubble', boxLayout: 'side', boxStyle: 'soft', boxMeta: true, boxActs: true, inkColor: '#ffffff', inkOpacity: 42, thinkColor: '#ffffff', thinkOpacity: 72, thinkCss: '', statusOn: false, statusDrama: false, statusFields: '心情,位置,在做什么,好感度', statusTpl: DEFAULT_STATUS_TPL, statusCss: '', statusFind: '', statusRules: '' };
 
 // 表单里暂存的 USER 账号选择与各账号印象（切换账号时不丢）
 // csAccUid 为 '' 表示跟随主账号（「我的」里当前使用的账号）
@@ -402,6 +402,9 @@ function setChatCfgForm(c) {
   $('vectorMemOn').checked = c.vectorOn;
   $('quickBarOn').checked = c.quickBar;
   $('chatActionOn').checked = c.actionOn;
+  $('chatActionDetails').open = false;
+  $('chatActionCount').value = c.actionCount || '';
+  $('chatActionInstruction').value = c.actionInstruction || '';
   $('recallOn').checked   = c.recallOn;
   $('recallPeek').checked = c.recallPeek;
   $('peekNotice').checked = c.peekNotice;
@@ -444,6 +447,8 @@ function readChatCfgForm() {
     voiceStyle: $('voiceStyle').value,
     quickBar:  $('quickBarOn').checked,
     actionOn:  $('chatActionOn').checked,
+    actionCount: num('chatActionCount', 0, 0, 10),
+    actionInstruction: $('chatActionInstruction').value.trim().slice(0, 500),
     recallOn:  $('recallOn').checked,
     recallPeek: $('recallPeek').checked,
     peekNotice: $('peekNotice').checked,
@@ -475,6 +480,9 @@ function setLookForm(l) {
   document.getElementById('dramaBoxActs').checked = l.boxActs !== false;
   document.getElementById('inkColor').value = /^#[0-9a-fA-F]{6}$/.test(l.inkColor || '') ? l.inkColor : '#ffffff';
   document.getElementById('inkOpacity').value = l.inkOpacity === undefined ? 42 : l.inkOpacity;
+  document.getElementById('thinkStyleColor').value = /^#[0-9a-f]{6}$/i.test(l.thinkColor || '') ? l.thinkColor : DEFAULT_LOOK.thinkColor;
+  document.getElementById('thinkStyleOpacity').value = l.thinkOpacity == null ? DEFAULT_LOOK.thinkOpacity : l.thinkOpacity;
+  document.getElementById('thinkStyleCss').value = l.thinkCss || '';
   if (typeof updateInkSliderThumb === 'function') updateInkSliderThumb();
   document.getElementById('statusOn').checked = l.statusOn;
   document.getElementById('statusDrama').checked = !!l.statusDrama;
@@ -501,6 +509,9 @@ function readLookForm() {
     boxActs:      document.getElementById('dramaBoxActs').checked,
     inkColor:     document.getElementById('inkColor').value || '#ffffff',
     inkOpacity:   Math.max(0, Math.min(100, parseInt(document.getElementById('inkOpacity').value, 10) || 0)),
+    thinkColor:   document.getElementById('thinkStyleColor').value,
+    thinkOpacity: Number(document.getElementById('thinkStyleOpacity').value),
+    thinkCss:     document.getElementById('thinkStyleCss').value.trim().slice(0, 2000),
     statusOn:     document.getElementById('statusOn').checked,
     statusDrama:  document.getElementById('statusDrama').checked,
     statusFields: document.getElementById('statusFields').value.trim() || DEFAULT_LOOK.statusFields,
@@ -574,6 +585,7 @@ function setLookPartForm(view) {
   if (typeof customCssPresetBox !== 'undefined') customCssPresetBox.refresh();
   document.getElementById('csStatusWrap').style.display = view === 'chat' ? '' : 'none';
   csDramaStatusWrap.hidden = view !== 'drama';
+  document.getElementById('csThinkStyle').hidden = view !== 'chat';
   if (view === 'drama') {
     var status = dramaStatusPrefs({ look: csLookParts.chat.look, dramaLook: p });
     dramaStatusOn.checked = status.on;
@@ -675,6 +687,10 @@ function paintLookPreview() {
   var bg = p.chatBg || DEFAULT_CHAT_BG;
   box.style.background = bg.image ? 'url(' + bg.image + ') center / cover no-repeat' : ((typeof tplBgColor === 'function' && tplBgColor(p)) || bg.color || DEFAULT_CHAT_BG.color);
   csLookPreviewStyle.textContent = (typeof lookCss === 'function') ? lookCss(p, '#csLookPreview') : '';
+  var sample = document.getElementById('thinkStyleSample');
+  sample.style.background = box.style.background;
+  document.getElementById('thinkStyleOpacityValue').value = document.getElementById('thinkStyleOpacity').value + '%';
+  if (typeof thinkStyleCss === 'function') csLookPreviewStyle.textContent += thinkStyleCss(p, '#thinkStyleSample');
   renderBubbleTpls();   // 换了主题色、透明度，模板小卡片跟着变
 }
 
@@ -999,6 +1015,7 @@ function updateCharWbCount() {
 function openCharSetting(idx, draft, keepView, roomLookView) {
   editingCharIndex = idx;
   csRoomLookView = roomLookView || null;
+  document.getElementById('csThinkStyle').open = false;
   document.getElementById('csLookViewRow').style.display = csRoomLookView ? 'none' : '';
   if (idx === -1) fillCharForm(draft || {});
   else fillCharForm(charList[idx]);

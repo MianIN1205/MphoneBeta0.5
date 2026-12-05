@@ -245,9 +245,28 @@ function lookCss(part, scope) {
   }
   // 文本框（剧情窗口）：像酒馆那样一整块带框的；风格从 DRAMA_BOX_STYLES 里选（柔和的底色用主题颜色），连着的合成一个框（框的上下边不画，连成一块）
   if (look.format === 'box') css += dramaBoxCss(sel, look) + dramaBoxStyleCss(sel, look, colors, op);
-  css += inkCss(scope, look);
+  css += inkCss(scope, look) + thinkStyleCss(part, scope + ' #chatMsgList');
   return css;
 }
+function thinkStyleCss(part, scope) {
+  var look = part.look || {};
+  var color = /^#[0-9a-f]{6}$/i.test(look.thinkColor || '') ? look.thinkColor : DEFAULT_LOOK.thinkColor;
+  var opacity = look.thinkOpacity === '' || look.thinkOpacity == null ? DEFAULT_LOOK.thinkOpacity : Number(look.thinkOpacity);
+  opacity = (Number.isFinite(opacity) ? Math.max(0, Math.min(100, opacity)) : DEFAULT_LOOK.thinkOpacity) / 100;
+  var under = tplBgColor(part) || (part.chatBg && part.chatBg.color) || DEFAULT_CHAT_BG.color;
+  if (!/^#[0-9a-f]{6}$/i.test(under)) under = DEFAULT_CHAT_BG.color;
+  var front = parseInt(color.slice(1), 16), back = parseInt(under.slice(1), 16);
+  var light = [16, 8, 0].reduce(function(sum, shift, i) {
+    var channel = (((front >> shift) & 255) * opacity + ((back >> shift) & 255) * (1 - opacity)) / 255;
+    var linear = channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+    return sum + linear * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+  var declarations = document.createElement('span').style;
+  declarations.cssText = look.thinkCss || '';
+  return scope + ' .cr-think-head, ' + scope + ' .cr-think-body { background: ' + hexToRgba(color, opacity) +
+    '; color: ' + (light >= 0.179 ? '#241e23' : '#fff') + '; ' + declarations.cssText + ' }\n';
+}
+
 // 铺在背景上的小字背景：时间、拍一拍、撤回、说话人名字、动作小字。颜色和透明度在美化里设
 function inkCss(scope, look) {
   var color = /^#[0-9a-fA-F]{6}$/.test(look.inkColor || '') ? look.inkColor : '#ffffff';

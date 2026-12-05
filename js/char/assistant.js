@@ -165,7 +165,7 @@ var ASSISTANT_ZONE_HINT =
   '   不要加底的：气泡下面那行小时间 .cr-msg-stamp；剧情列表 #dramaMsgList（用户没说剧情也要，就不要加）；仿 siya。\n' +
   '   全站一起改：target 用 "global"，mode 用 "append"，选择器从 #appChatRoom:not(.cr-qb-in-nav) #chatMsgList 写起。\n' +
   '   只改某一个角色或某一个群：target 写那个名字，选择器同样从 #appChatRoom 写起，并加 !important。不要为了这一层去改全局，除非用户说所有聊天都要。\n' +
-  '7. 引用 .cr-quote、版本切换 .cr-alt-switch、思维链 .cr-think-bar、新消息胶囊 .cr-new-pill。各自独立，改小字背景时不要带上它们。\n' +
+  '7. 引用 .cr-quote、版本切换 .cr-alt-switch、新消息胶囊 .cr-new-pill。各自独立。思考标题 .cr-think-head 和正文 .cr-think-body 在聊天美化的「思维链样式」里单独调。\n' +
   '8. 输入栏 .chat-room-bottom（剧情时多一个 .drama-mode）、加号抽屉 #crPlusPanel、.cr-plus-box、.cr-plus-label、表情抽屉。普通图片 .img-bubble、表情包 .sticker-bubble、语音 .voice-bubble-inner、转账 .private-card-transfer、礼物 .private-card-gift 都不是气泡，不要用气泡的颜色盖过去。\n' +
   '9. 剧情文本框和自定义格式：框画在 #dramaMsgList .chat-msg-row:not(.cr-narr-row) 上，信息区是 .cr-msg-head。只在用户要改剧情窗口时动。旁白是 .cr-narr。\n' +
   '10. 状态栏用 set_status，卡片 CSS 只管卡片自己。不要把状态栏写进聊天 CSS，也不要给群用 set_status。\n' +

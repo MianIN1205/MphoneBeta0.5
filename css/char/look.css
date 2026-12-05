@@ -139,6 +139,16 @@
 .ink-color::-webkit-color-swatch { border: none; border-radius: 6px; }
 .ink-row .bubble-slider-wrapper { flex: 1; min-width: 0; }
 .ink-row .bubble-opacity-value { flex-shrink: 0; }
+.action-settings-title { flex: 1; }
+.action-settings-count { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.action-settings-count .field-input { width: 75px; margin: 0; text-align: center; }
+.action-settings-text { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; }
+.think-style-opacity::-webkit-slider-thumb { width: 13px; height: 13px; border-radius: 50%; background: #c57489; }
+.think-style-opacity::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: #c57489; }
+.think-style-opacity:focus-visible { outline: 2px solid #b86e88; outline-offset: 4px; }
+.think-style-sample { margin: 8px 0; padding: 8px; border-radius: 10px; }
+.think-style-sample .cr-think-bar { max-width: none; margin: 0; }
+.think-style-sample .cr-think-head { cursor: default; }
 
 /* 气泡效果 chips */
 .bubble-effect-section {

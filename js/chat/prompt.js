@@ -22,6 +22,17 @@ function paintChatSubTitle(char) {
   document.getElementById('chatRoomSubTitle').textContent = (char && char.headStatus) || CHAT_SUB_DEFAULT;
 }
 
+function chatActionInstruction(config, group) {
+  var instruction = typeof config.actionInstruction === 'string' ? config.actionInstruction.trim().slice(0, 500) : '';
+  var count = Math.max(0, Math.min(10, parseInt(config.actionCount, 10) || 0));
+  var content = instruction ? '动描内容按这项要求写：' + instruction + '\n' : group
+    ? '想写动作、神态时，用简短的小字表达。'
+    : '动作、神态、心理和环境可以写到气泡外，每处只写一小句。例如看了眼窗外、嘴角翘了一下。';
+  return content + '每处动描用一对半角星号包起来，段内不要再写半角星号。' +
+    (group ? '放在对应说话人的同一行。' : '正文使用你说出口的话，剧情篇幅与推进规则只用于剧情。') +
+    (count ? '这一轮一共写 ' + count + ' 处动描，配合本轮的话自然放在前后。' : '');
+}
+
 // 聊天回复的格式要求：语言 / 翻译 / 回复条数 / 状态栏（发消息和主动消息使用，动态不用）
 // 【回复格式 · 私聊】气泡、动作、状态栏、附件及小手机要解析的标签。
 function chatFormatRules(char) {
@@ -38,10 +49,7 @@ function chatFormatRules(char) {
     '先决定本轮想发几条，再按这个边界写。不要在一句话中间换行。' +
     '比如：在呢。刚下班，路上有点堵。你吃饭没？';
   if (c.actionOn) {
-    // 线上动描显示在气泡外，允许半句话或几个字的反应。
-    rules.push(wechat + '有能接住当下的话的小反应时，可以写在 *星号* 里，显示成气泡外的灰色小字。可以是自己的小动作、表情，也可以偶尔带一点没说出口的心声。' +
-      '几个字就够，例如 *嘴角翘了一下*、*把毯子往上拉了拉*、*还想再听她说一会儿*。先接话，没什么贴合当下的反应时，整轮只发气泡也可以。' +
-      '同一种动作别连着几轮写，别为凑动描编活动或替对方写反应。气泡里只放说出口的话。篇幅和推进剧情的要求只适用于剧情空间。');
+    rules.push(wechat + chatActionInstruction(c, false));
   } else {
     rules.push(wechat + '只写你发出去的聊天内容，不写动作、神态、心理和环境描写，也不要用 *星号* 或括号写旁白。' +
       '系统提示词和预设里关于篇幅、描写、推进剧情的要求只适用于剧情空间，这里不用照做。');
@@ -454,30 +462,61 @@ function cotRules(isDrama, char) {
   if (isDrama) return [];   // 思维链只给聊天窗口；剧情的思考交给预设（用户定的）
   var t = typeof cotPrompt === 'function' ? cotPrompt(cotModeFor(char, false)) : '';
   if (!t) return [];
-  // 「锁住」：开了我们自己的思维链时，最后再单独提醒一次——先想、再写正文（用户要的）。
-  // 用「用户」身份、标明是系统提示：Claude 这类接口会把系统提示都挪到最前面，放在最后一条才离回复最近
-  return promptTaggedRules('回复前准备', [{ role: 'system', content: fillMacros(t, char) }, { role: 'user', content: fillMacros('（这是小手机的系统提示，不是对方发来的消息）这次回复第一件事：先在 <thinking></thinking> 里把上面要想的想完，写完 </thinking> 再写正式回复；没写思考就直接回复不算完成。思考{{user}}看不到，正式回复里不要再提思考的内容。', char) }]);   // {{char}} / {{user}} 换成名字（以前这里没换，原样发出去了）
-}
-// 从回复里摘出思考：<thinking>…</thinking>、有的模型直接把自带思考写成 <think>…</think>；只有开头没有结尾的，余下内容仍归入思考；
-// 只有结尾没有开头的（模型忘了写开头）：结尾前面那段都算思考，不让它混进正文
-function takeThink(text) {
-  var think = [];
-  text = String(text || '');
-  var close = text.search(/<\/(thinking|think)>/i), open = text.search(/<(thinking|think)>/i);
-  if (close >= 0 && (open < 0 || open > close)) { var head = text.slice(0, close).trim(); if (head) think.push(head); text = text.slice(close).replace(/^<\/(thinking|think)>/i, ''); }
-  text = text.replace(/<(thinking|think)>([\s\S]*?)<\/\1>/gi, function(_, t, s) { if (s.trim()) think.push(s.trim()); return ''; });
-  text = text.replace(/<(thinking|think)>([\s\S]*)$/i, function(_, tag, content) {
-    if (content.trim()) think.push(content.trim());
-    return '';
-  });
-  text = text.replace(/<\/?(thinking|think)>/gi, '');
-  return { text: text.trim(), think: think.join('\n\n') };
+  return [{ role: 'system', content: promptBlock('回复前准备', fillMacros(t +
+    '\n先完整写完思考标签，再开始正式回复。正式回复只保留要对{{user}}说的话。', char)) }];
 }
 
-// 小手机里的各种活动（主动发消息、发动态、评论、写日记……）的要求：放在最后一条、用「用户」身份、标明不是对方说的。
-// 有的接口（比如 Claude）会把系统提示都挪到最前面，最后一条要是角色自己的聊天，它就会接着聊天，不去做这件事
+// 回复中的思考和误复述的提示词块要在流式显示、保存和回查前分离。代码块与行内代码里的字面标签保留。
+function takeThink(text, streaming) {
+  text = String(text || '');
+  var parts = /(`{3,}[\s\S]*?(?:\n[ \t]*`{3,}|$)|`[^`\r\n]*(?:`|(?=$)))|<\s*(\/?)\s*(thinking|think|思考|回复前准备)(?=[\s/>])([^<>]*?)>/gi;
+  var visible = '', thought = [], pending = '', kind = '', depth = 0, last = 0, seen = false;
+  function append(s) {
+    if (kind === 'think') pending += s;
+    else if (!kind) visible += s;
+  }
+  function saveThought(s) { if (s.trim()) thought.push(s.trim()); }
+  var m;
+  while ((m = parts.exec(text))) {
+    append(text.slice(last, m.index));
+    last = parts.lastIndex;
+    if (m[1]) { append(m[1]); continue; }
+    var type = m[3] === '回复前准备' ? 'prep' : 'think';
+    var close = !!m[2];
+    if (/\/\s*$/.test(m[4])) continue;
+    if (kind) {
+      if (kind !== type) continue;
+      depth += close ? -1 : 1;
+      if (depth) continue;
+      if (kind === 'think') saveThought(pending);
+      kind = '';
+      pending = '';
+    } else if (!close) {
+      kind = type;
+      depth = 1;
+    } else if (!seen && type === 'think') {
+      // 只有闭合标签时，前面的内容归入思考。
+      saveThought(visible);
+      visible = '';
+    }
+    seen = true;
+  }
+  var tail = text.slice(last);
+  if (streaming && !kind) {
+    // 分块可能恰好切在标签名中间，完整之前不要闪一下原始标签。
+    tail = tail.replace(/<\s*\/?\s*([\w\u4e00-\u9fff]*)[^<>]*$/, function(fragment, name) {
+      name = name.toLowerCase();
+      return ['thinking', 'think', '思考', '回复前准备'].some(function(tag) { return tag.indexOf(name) === 0; }) ? '' : fragment;
+    });
+  }
+  append(tail);
+  if (kind === 'think') saveThought(pending);
+  return { text: visible.trim(), think: thought.join('\n\n'), tagged: seen };
+}
+
+// 主动消息、动态和日记等活动的规则由小手机生成，作为系统消息发送。
 function activityAsk(text) {
-  return { role: 'user', content: promptBlock('场景规则', '（这是小手机的系统提示，不是对方发来的消息）\n' + text +
+  return { role: 'system', content: promptBlock('场景规则', text +
     '\n还是你自己：口吻、用词和性格和平时聊天时一致，只是换了个场合；只输出要求的内容，不加解释、标题或多余的引号。') };
 }
 

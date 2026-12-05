@@ -298,9 +298,11 @@ function fmtAgo(t) {
   return Math.floor(m / 1440) + ' 天前';
 }
 // 一段时长：25 分钟 / 3 小时 / 2 天
-// *动作描写*：两个星号中间至少有两个汉字、开头不是空格或右括号，才算动作（颜文字 (*^▽^*)、ヾ(≧▽≦*)o 里的星号不算，用户问过）。
-// 用到星号的地方都用这一个规则：拿动作出来变小灰字、关了动作描写时去掉、分气泡时不在动作里断开
-var ACTION_SRC = '\\*(?![\\s)）])(?=(?:[^*\\n]*?[\\u4e00-\\u9fff]){2})[^*\\n]+\\*';
+// 星号内的中文动描，以及显式包好的 emoji、常用颜文字。普通括号颜文字里的星号不算包裹符。
+var ACTION_SRC = '\\*(?![\\s)）])(?:' +
+  '(?=(?:[^*\\n]*?[\\u4e00-\\u9fff]){2})[^*\\n]+' +
+  '|(?=[^*\\n]*(?:[\\u2600-\\u27bf]|[\\ud83c-\\ud83e][\\udc00-\\udfff]))[^*\\n]+' +
+  '|[（(][^*\\n]{1,40}[）)][^*\\n]{0,8}|[Qq][WwVv][Qq]|[OoUu][Ww][OoUu]|[Tt][AaWw][Tt])\\*';
 var ACTION_SRC_ML = '\\*(?![\\s)）])(?=(?:[^*]*?[\\u4e00-\\u9fff]){2})[^*]+\\*';   // 允许中间换行（接回一行时用）
 function actionRe(flags) { return new RegExp(ACTION_SRC, flags === undefined ? 'g' : flags); }
 var ACTION_LINE_RE = new RegExp('^(?:' + ACTION_SRC + '\\s*)+$');

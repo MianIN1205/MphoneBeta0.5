@@ -16,7 +16,6 @@ function takeStatus(text) {
 // 没有 take 的由 commitAssistantReply 自己取（思考、状态栏、签名、照片、文件…）。以后加新标签：在这里加一行就行
 // =============================================
 var REPLY_TAGS = [
-  { names: ['thinking', 'think'] },
   { names: ['status'] },
   { names: ['记忆'] },
   { names: ['签名'] },
@@ -78,7 +77,7 @@ function replyTakeTags(char, text) {
   return text;
 }
 
-function commitAssistantReply(hist, raw, list, empty, firstMeta) {
+function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible) {
   // ── 第一阶段：从原始回复中提取各种标签和元数据 ──
   var status = '', headStatus = '', recap = '', patBack = false;
   var protectedFiles = [];
@@ -88,6 +87,7 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta) {
     return token + (protectedFiles.length - 1) + '\uE001';
   });
   var th = takeThink(masked);
+  if (processVisible) th.text = processVisible(th.text);
   var outFiles = [];
   var fileToken = new RegExp(token + '(\\d+)\uE001', 'g');
   // 文件正文与聊天解析隔离。思维链内部的文件也不会出现在聊天里。
@@ -535,14 +535,18 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     if (showing && typeof crMarkOtherView === 'function') crMarkOtherView(isChatView);
     if (showing && !isChatView && currentCrSubView === 'contacts' && typeof crDramaSeen === 'function') crDramaSeen(replyChar);
     historySession.canSee = historySession.canSee && llmCaps(cfg).image;
-    text = saveHistoryVoiceNotes(text, historySession, hist);
-    text = saveHistoryPhotoNotes(text, historySession, hist).replace(/<回查记录>[\s\S]*?(<\/回查记录>|$)/g, '').trim();
-    if (!isGrp) text = replyTakeTags(replyChar, text);   // 改密码、星星、待关心、记下持有…（见上面的标签表）
-    var dateChanges = importantDates ? takeImportantDateTags(text, importantDates) : null;
-    if (dateChanges) text = dateChanges.text;
+    var dateChanges = null;
+    function processVisible(text) {
+      text = saveHistoryVoiceNotes(text, historySession, hist);
+      text = saveHistoryPhotoNotes(text, historySession, hist).replace(/<回查记录>[\s\S]*?(<\/回查记录>|$)/g, '').trim();
+      if (!isGrp) text = replyTakeTags(replyChar, text);
+      dateChanges = importantDates ? takeImportantDateTags(text, importantDates) : null;
+      return dateChanges ? dateChanges.text : text;
+    }
     var mark = list ? list.lastChild : null;
     var lead = !toolAnchor && toolRun.entries.length ? toolRun : null;
-    var added = (isGrp && isChatView) ? groupCommitReply(replyChar, hist, text, list) : commitAssistantReply(hist, text, list, null, lead ? { mcpLead: lead } : null);
+    var added = (isGrp && isChatView) ? groupCommitReply(replyChar, hist, processVisible(takeThink(text).text), list)
+      : commitAssistantReply(hist, text, list, null, lead ? { mcpLead: lead } : null, processVisible);
     if (dateChanges && added.length) saveImportantDates(replyChar, importantDates, dateChanges);
     if (lead && added.length && generation.toolNotice) {
       var provisional = generation.toolNotice;
@@ -642,7 +646,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     // 群聊开了「成员各用自己的模型」：一个个人单独问一遍，拼成一段再按「名字：」拆（js/chat/group.js）
     if (isGrp && isChatView && typeof groupSoloOn === 'function' && groupSoloOn(replyChar)) return groupSoloText(replyChar, hist, ctrl.signal, webPage);
     var msgs = buildMsgs(replyCharIdx, hist, historySession);
-    if (webPage) msgs.push(webPage);
+    if (webPage) msgs.push.apply(msgs, webPage);
     var currentTurn = hist.slice(chatCurrentTurnStart(hist));
     var records = historyQuotes(hist, currentTurn);
     var question = currentTurn.filter(function(m) { return !m.recalled && !m.note && !m.imgSrc && !m.file; }).map(function(m) { return m.voice ? m.transcript || '' : m.content; }).join(' ');
@@ -660,7 +664,8 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     if (errorContext) baseMsgs.push(errorContext);
     var archiveContext = isChatView && !isGrp ? replyArchiveContext(replyChar, question) : null;
     if (archiveContext) baseMsgs.push(archiveContext);
-    var rules = [].concat(isChatView ? chatFormatRules(replyChar) : dramaFormatRules(replyChar), cotRules(!isChatView, replyChar));
+    var preparation = cotRules(!isChatView, replyChar);
+    var rules = [].concat(isChatView ? chatFormatRules(replyChar) : dramaFormatRules(replyChar), preparation);
     var replyFocus = isChatView && !isGrp && currentTurn.length ? '直接回应用户最后一轮的话。背景只在能帮助当前话题时用上。除非对方请你确认或引用，只需接话，不必把对方刚说的内容换一种说法再说一遍。' +
       (correctingOldTopic ? ' 用户正在纠正串话。承认接错后，回到眼前的话题；不确定在问什么就问一句，别猜用户还说了别的话。' : '') : '';
     var dateFocus = importantDates ? importantDateFocus(importantDates) : '';
@@ -677,7 +682,6 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     onRequestMedia: function(counts) { lastChatRequestMedia.set(hist, { time: Date.now(), counts: counts }); },
     cfg: cfg,
     tools: replyTools,
-    toolReplyContext: replyFocus,
     callTool: replyTools.length ? function(name, args) {
       if (!offeredTools.has(name)) return '这轮没有启用该工具。请继续回答用户当前的问题。';
       return mcpCallFromLLM(name, args, gKey, recordToolCall);
@@ -693,7 +697,9 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       typing.bubble.classList.remove('cr-tool-status');
       if (isGrp && isChatView) { scrollLive(); return; }   // 群聊天：收完再一条条出来，中间只显示「正在输入」；群剧情整段流出来
       // 导入的酒馆状态栏那段不在聊天里冒出来
-      var liveText = statusStreamCut(replyChar, aiText, !isChatView);
+      var live = takeThink(aiText, true);
+      // 有回复前准备时，先等分隔标签或最终正文，免得缺开头的思考在流式气泡里闪出来。
+      var liveText = statusStreamCut(replyChar, preparation.length && !live.tagged ? '' : live.text, !isChatView);
       // 操作块不直接显示原始代码，写完后会变成确认卡片
       var hidden = replyHideTags(liveText);   // 标签表里的都先藏掉
       var shown = hidden.replace(/<mphone-action>[\s\S]*?(<\/mphone-action>|$)/g, '⚙️').trim();
@@ -712,7 +718,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       return historySession.voices.length ? rules.concat({ role: 'system', content: '只对带转写编号且真的听清的原音，在正常回复末尾附 <语音记录>{"v1":"实际听到的原话"}</语音记录>。用原音旁的编号，尽量逐字转写；听不清就省略，不能根据上下文补写。' }) : rules;
     }
     return llmRequest(baseMsgs.concat(requestRules()), options).then(function(text) {
-      var lookup = canRecall && String(text || '').match(/<回查记录>([\s\S]*?)<\/回查记录>/);
+      var lookup = canRecall && takeThink(text).text.match(/<回查记录>([\s\S]*?)<\/回查记录>/);
       if (!lookup) return text;
       var hit = searchChatHistory(hist, lookup[1], currentTurn);
       var all = hit && !records.some(function(record) { return record.message === hit.message && record.tool === hit.tool; }) ? records.concat(hit) : records;

@@ -154,11 +154,6 @@ function llmPrepare(msgs, cfg, caps) {
       if (c.every(function(p) { return p.type === 'text'; })) c = partsText(c);
     }
     if (Array.isArray(c) ? !c.length : !String(c || '').trim()) return;
-    // 严格接口会把系统消息统一提到开头。深度条目改用带标记的用户消息，保留插入点。
-    if (strict && m.role === 'system' && Number.isInteger(m.promptDepth)) {
-      out.push({ role: 'user', content: '【插入提示】\n' + partsText(c) });
-      return;
-    }
     // 图片后紧跟的提问应和图片放在同一个用户消息块里，兼容只处理最后一条用户消息的转发接口。
     var last = out[out.length - 1];
     if (!strict && m.role === 'user' && typeof m.content === 'string' && !Number.isInteger(m.promptDepth) &&
@@ -169,9 +164,13 @@ function llmPrepare(msgs, cfg, caps) {
       out.push({ role: m.role, content: c });
     }
   });
-  if (!strict) return { system: '', messages: out };
+  if (!strict) {
+    // 只有系统任务时补一个空义回合，兼容要求至少有一条用户输入的接口。
+    if (out.length && out.every(function(m) { return m.role === 'system'; })) out.push({ role: 'user', content: '（继续）' });
+    return { system: '', messages: out };
+  }
 
-  // 严格模式：所有系统提示合成一条；连续同角色合并；第一条和最后一条都是用户
+  // 严格模式：包括指定深度的系统条目在内，所有系统提示合成一条；首尾使用接口要求的用户回合。
   var sys = [], rest = [];
   out.forEach(function(m) { if (m.role === 'system') sys.push(partsText(m.content)); else rest.push(m); });
   var merged = [];
@@ -384,15 +383,10 @@ function llmToolChat(msgs, opts) {
               .then(function(r) { results.push({ call: c, text: String(r == null ? '' : r) }); });
           });
         }, Promise.resolve()).then(function() {
-          function withReplyFocus(result, index) {
-            var text = result.text || '（无内容）';
-            return opts.toolReplyContext && index === results.length - 1
-              ? text + '\n\n【小手机补充 · 本轮回复目标】\n' + opts.toolReplyContext : text;
-          }
           if (provider === 'anthropic') {
-            body.messages.push({ role: 'user', content: results.map(function(r, i) { return { type: 'tool_result', tool_use_id: r.call.id, content: withReplyFocus(r, i) }; }) });
+            body.messages.push({ role: 'user', content: results.map(function(r) { return { type: 'tool_result', tool_use_id: r.call.id, content: r.text || '（无内容）' }; }) });
           } else {
-            results.forEach(function(r, i) { body.messages.push({ role: 'tool', tool_call_id: r.call.id, content: withReplyFocus(r, i) }); });
+            results.forEach(function(r) { body.messages.push({ role: 'tool', tool_call_id: r.call.id, content: r.text || '（无内容）' }); });
           }
           return send();
         });

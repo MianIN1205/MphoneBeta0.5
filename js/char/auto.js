@@ -102,13 +102,12 @@ function autoSendMessage(idx) {
     ? '对方发来的 ' + pending.length + ' 条消息你还没有回复（就是聊天记录最后那几条，拍一拍也算）。请你以「' + charAuthor(char).name + '」的身份' +
       '先自然地回应这些消息；回应完如果还想继续聊，再决定要不要开启新的话题。自然简短，符合人设与当前关系。只输出消息内容本身。'
     : mine.length
-    ? '你上次发的这几条，对方到现在还没回：\n' + mine.map(function(t) { return '「' + t + '」'; }).join('\n') + '\n' +
+    ? '「已发未回的消息」是你之前已经发出的内容，对方到现在还没回。' +
       '这些已经发出去了。请你以「' + charAuthor(char).name + '」的身份，像真人隔了一会儿再发微信那样接着往下说：' +
       '可以追一句、问问对方在忙什么、分享你这会儿在做的事、或者自然地换个话题。' +
       '不要把上面的话重说一遍或者换个说法再说，也不要重新回答对方更早说过的话。自然简短，符合人设与当前关系。只输出消息内容本身。'
     : '请你以「' + charAuthor(char).name + '」的身份主动给对方发一条消息，' +
       '可以是分享日常、想念、追问之前的话题等，自然简短，符合人设与当前关系。只输出消息内容本身。';
-  // 这段要求放在最后、用「用户」身份但标明不是对方说的：有的接口（比如 Claude）最后一条是角色自己的话时，会当成要接着写那条，像卡住了重说一遍
   // v0.5 注入当前情绪状态到主动消息的提示词
   var moodHint = '';
   if (typeof emoDescribe === 'function') {
@@ -117,7 +116,8 @@ function autoSendMessage(idx) {
   }
   var importantDates = importantDateContext(char, hist);
   var dateHints = [importantDateRule(importantDates), importantDateFocus(importantDates)].filter(Boolean).join('\n');
-  var msgs = charContextMsgs(idx).concat(chatFormatRules(char)).concat([activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + (moodHint ? moodHint + '\n' : '') + ask +
+  var sentData = mine.length ? [{ role: 'user', content: '【已发未回的消息】\n' + mine.join('\n') }] : [];
+  var msgs = charContextMsgs(idx).concat(chatFormatRules(char), sentData, [activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + (moodHint ? moodHint + '\n' : '') + ask +
     '\n' + fillMacros(dateHints, char) + '\n不要写 (1h)、(read)、（已读）这类标时间或已读的记号，隔了多久小手机自己会显示。')]);
   // TA 正在写的时候算这个聊天窗口「正在回复」：点开能看到正在输入、❄️ 变 ⏹（点了就打断），不会再叫一次回复撞在一起
   var gk = typeof genKey === 'function' ? genKey(char, true) : '', ctrl = new AbortController();

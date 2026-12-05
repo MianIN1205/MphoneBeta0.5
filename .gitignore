@@ -1,3 +1,10 @@
 index.backup-*.html
 
 /dist/
+
+/docs/
+*.[mM][dD]
+*.[mM][aA][rR][kK][dD][oO][wW][nN]
+*.[dD][oO][cC]
+*.[dD][oO][cC][xX]
+*.[pP][dD][fF]
