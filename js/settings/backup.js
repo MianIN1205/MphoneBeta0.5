@@ -385,7 +385,7 @@ document.getElementById('dataReset').addEventListener('click', function() {
         console.warn('[Mphone] 清除数据失败', error);
         showToast('✗ 清除数据失败', 'error');
       }
-    }, { okText: '确认清除', desc: '本机聊天、角色、记忆、外观和连接配置将被清除。请先保存备份。' });
+    }, { okText: '确认清除', wait: 5, desc: '本机聊天、角色、记忆、外观和连接配置将被清除。请先保存备份。' });
   }, { okText: '继续', desc: '清除后，这台小手机将回到初始状态。' });
 });
 

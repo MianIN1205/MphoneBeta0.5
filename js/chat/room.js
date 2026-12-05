@@ -336,10 +336,12 @@ function applyChatRoomStyle(char) {
   crQbPlace(!!tplBgColor(part));   // 仿siya：拓展栏挤进顶栏那一行（用户要的：顶栏太空）
 
   var activeStatusLook = statusLookFor(char, stDrama);
+  var guard = typeof cssGuard === 'function' ? cssGuard : function(s) { return s || ''; };
   var roomCss = lookCss(part, '#appChatRoom') +
-    (stDrama && !activeStatusLook.statusOn ? '' : (activeStatusLook.statusCss || '')) + '\n' +
-    (part.customCss || '');
+    (stDrama && !activeStatusLook.statusOn ? '' : guard(activeStatusLook.statusCss || '')) + '\n' +
+    guard(part.customCss || '');
   if (crCharStyleEl.textContent !== roomCss) crCharStyleEl.textContent = roomCss;
+  if (typeof cssGuardPin === 'function') cssGuardPin();
   if (stDrama && typeof refreshDramaInlineStatuses === 'function') refreshDramaInlineStatuses(char);
   if (typeof renderQuickBar === 'function') renderQuickBar();
   if (typeof refreshStatusPanel === 'function') refreshStatusPanel();

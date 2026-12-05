@@ -410,8 +410,9 @@ function refreshGlobalCss() {
   var chatShowing = globalCssScope === 'skip-chat' && globalCssChatRoom.classList.contains('active') &&
     !globalCssScreensOverChat.some(function(screen) { return screen.classList.contains('active'); });
   // 暂停整张样式表，也会排除 body、:root 等祖先上的字体、颜色和变量。
-  var css = globalCssSafeMode || chatShowing ? '' : globalCss;
+  var css = globalCssSafeMode || chatShowing ? '' : (typeof cssGuard === 'function' ? cssGuard(globalCss) : globalCss);
   if (globalCssEl.textContent !== css) globalCssEl.textContent = css;
+  if (typeof cssGuardPin === 'function') cssGuardPin();
 }
 
 function setGlobalCss(css, scope) {
@@ -445,6 +446,105 @@ document.getElementById('globalCssApplyBtn').addEventListener('click', function(
     alt: '全局覆盖',
     onAlt: function() { apply('all'); }
   });
+});
+
+function cssClearOne(c, idx, view) {
+  var name = c.charAlias || c.charName || '未命名';
+  var which = view === 'drama' ? '剧情' : '聊天';
+  openConfirm('清除「' + name + '」的' + which + '样式？', function() {
+    if (view === 'drama') {
+      if (!c.dramaLook) c.dramaLook = {};
+      c.dramaLook.customCss = '';
+    } else c.customCss = '';
+    if (typeof saveCharList === 'function') saveCharList();
+    var setting = document.getElementById('appCharSetting');
+    if (setting && setting.classList.contains('active') && typeof editingCharIndex !== 'undefined' && editingCharIndex === idx) {
+      var editingDrama = typeof csLookView !== 'undefined' && csLookView === 'drama';
+      if (editingDrama === (view === 'drama')) document.getElementById('customCssInput').value = '';
+    }
+    if (c.isGroup && typeof grpEdit !== 'undefined' && grpEdit && grpEdit.g === c) {
+      var box = document.getElementById(view === 'drama' ? 'grpDramaCss' : 'grpCss');
+      if (box) box.value = '';
+    }
+    if (typeof applyChatRoomStyle === 'function' && charList[openingChatCharIdx] === c) applyChatRoomStyle(c);
+    showToast('已清除这个窗口的样式', 'success');
+  }, { desc: '只空掉这一份专属样式。全局样式和预设还在。', okText: '清除', wait: 3 });
+}
+
+function cssClearOpen() {
+  var list = document.getElementById('cssClearList');
+  list.replaceChildren();
+  var rows = [];
+  charList.forEach(function(c, i) { if (c) rows.push({ c: c, i: i }); });
+  rows.sort(function(a, b) {
+    if (!!a.c.builtinAssistant !== !!b.c.builtinAssistant) return a.c.builtinAssistant ? -1 : 1;
+    if (!!a.c.pinned !== !!b.c.pinned) return a.c.pinned ? -1 : 1;
+    return ((b.c.chatTouchedAt || 0) - (a.c.chatTouchedAt || 0)) || (a.i - b.i);
+  });
+  rows.forEach(function(row) {
+    var c = row.c;
+    var card = document.createElement('div');
+    card.className = 'chat-char-card css-clear-card' + (c.builtinAssistant ? ' helper' : '') + (c.pinned ? ' pinned' : '');
+    var av = document.createElement('div');
+    av.className = 'chat-char-card-avatar';
+    if (typeof paintCharAvatar === 'function') paintCharAvatar(av, c);
+    var info = document.createElement('div');
+    info.className = 'chat-char-card-info';
+    var nameEl = document.createElement('div');
+    nameEl.className = 'chat-char-card-name';
+    nameEl.textContent = c.charAlias || c.charName || '未命名';
+    info.appendChild(nameEl);
+    var last = '';
+    try {
+      var hist = (typeof chatHistories !== 'undefined' && chatHistories[c.id]) || [];
+      if (hist.length && typeof msgPreviewText === 'function') last = msgPreviewText(hist[hist.length - 1], c);
+    } catch (e) {}
+    if (last) {
+      var lastEl = document.createElement('div');
+      lastEl.className = 'chat-char-card-last';
+      lastEl.textContent = last;
+      info.appendChild(lastEl);
+    }
+    var acts = document.createElement('div');
+    acts.className = 'css-clear-acts';
+    function addBtn(view, label) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pf-radio-btn';
+      b.textContent = label;
+      b.addEventListener('click', function() { cssClearOne(c, row.i, view); });
+      acts.appendChild(b);
+    }
+    addBtn('chat', '聊天');
+    if (!c.builtinAssistant) addBtn('drama', '剧情');
+    card.appendChild(av);
+    card.appendChild(info);
+    card.appendChild(acts);
+    list.appendChild(card);
+  });
+  if (!rows.length) {
+    var empty = document.createElement('div');
+    empty.className = 'auto-hint';
+    empty.textContent = '还没有角色';
+    list.appendChild(empty);
+  }
+  document.getElementById('cssClearOverlay').classList.add('open');
+}
+
+document.getElementById('globalCssClearBtn').addEventListener('click', function() {
+  if (!String(globalCss || '').trim()) { showToast('现在没有全局样式', 'plain'); return; }
+  openConfirm('清除全局样式？', function() {
+    setGlobalCss('');
+    showToast('已清除全局样式', 'success');
+  }, { desc: '外观里这份会空掉。每个窗口自己的样式还在。', okText: '清除', wait: 3 });
+});
+
+document.getElementById('cssClearPickBtn').addEventListener('click', cssClearOpen);
+document.getElementById('cssClearClose').addEventListener('click', function() {
+  document.getElementById('cssClearOverlay').classList.remove('open');
+});
+closeOnBackdrop(document.getElementById('cssClearOverlay'), function() {
+  document.getElementById('cssClearOverlay').classList.remove('open');
 });
 
 // =============================================

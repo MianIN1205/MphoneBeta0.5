@@ -125,7 +125,8 @@ function cssPreviewRoomHtml(a, c) {
     });
     room.appendChild(contextMenu);
   }
-  return { room: room, css: lookCss(part, '#appChatRoom') + '\n' + (part.customCss || ''), global: globalCssForChat() };
+  var guard = typeof cssGuard === 'function' ? cssGuard : function(s) { return s || ''; };
+  return { room: room, css: lookCss(part, '#appChatRoom') + '\n' + guard(part.customCss || ''), global: guard(globalCssForChat()) };
 }
 // 全局样式：桌面（时钟、图标、程序坞）
 function cssPreviewDeskHtml(a) {

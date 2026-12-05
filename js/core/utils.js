@@ -29,6 +29,11 @@ var confirmCallback = null;
 // 通用确认框：标题里说的是删除 / 清空 / 移除 / 扔掉这类，按钮写「确认删除」、下面一行「删除后无法恢复」；别的事（种下、发送、恢复默认……）按钮写「确定」，不显示那行
 // opts（可选）：{ desc: 下面那行小字, okText: 确认按钮的字, alt: 第三个按钮的字, onAlt: 点第三个按钮 }（世界书删文件夹时「移到未分类 / 全部删除」用）
 var confirmAltCallback = null;
+var confirmTimer = null;
+function confirmStopWait() {
+  clearInterval(confirmTimer);
+  confirmTimer = null;
+}
 function openConfirm(title, onOk, opts) {
   opts = opts || {};
   confirmOverlay.classList.toggle('storage-choice', !!opts.storageChoice);
@@ -39,7 +44,29 @@ function openConfirm(title, onOk, opts) {
   var desc = document.getElementById('confirmDesc');
   desc.textContent = opts.desc || '删除后无法恢复';
   desc.style.display = del || opts.desc ? '' : 'none';
-  document.getElementById('confirmOk').textContent = opts.okText || (del ? '确认删除' : '确定');
+  var ok = document.getElementById('confirmOk');
+  var base = opts.okText || (del ? '确认删除' : '确定');
+  var wait = parseInt(opts.wait, 10);
+  if (!(wait > 0)) wait = 0;
+  confirmStopWait();
+  ok.replaceChildren(document.createTextNode(base));
+  if (wait) {
+    ok.disabled = true;
+    var cd = document.createElement('span');
+    cd.className = 'book-del-countdown';
+    cd.textContent = '(' + wait + ')';
+    ok.appendChild(document.createTextNode(' '));
+    ok.appendChild(cd);
+    var count = wait;
+    confirmTimer = setInterval(function() {
+      count--;
+      if (count <= 0) {
+        confirmStopWait();
+        ok.disabled = false;
+        cd.textContent = '';
+      } else cd.textContent = '(' + count + ')';
+    }, 1000);
+  } else ok.disabled = false;
   var alt = document.getElementById('confirmAlt');
   alt.style.display = opts.alt ? '' : 'none';
   alt.textContent = opts.alt || '';
@@ -47,7 +74,14 @@ function openConfirm(title, onOk, opts) {
   confirmCallback = onOk;
   confirmOverlay.classList.add('open');
 }
-function closeConfirm() { confirmOverlay.classList.remove('open'); confirmCallback = null; confirmAltCallback = null; }
+function closeConfirm() {
+  confirmStopWait();
+  var ok = document.getElementById('confirmOk');
+  if (ok) ok.disabled = false;
+  confirmOverlay.classList.remove('open');
+  confirmCallback = null;
+  confirmAltCallback = null;
+}
 document.getElementById('confirmAlt').addEventListener('click', function() {
   var fn = confirmAltCallback;
   closeConfirm();
@@ -55,6 +89,7 @@ document.getElementById('confirmAlt').addEventListener('click', function() {
 });
 document.getElementById('confirmCancel').addEventListener('click', closeConfirm);
 document.getElementById('confirmOk').addEventListener('click', function() {
+  if (this.disabled) return;
   var fn = confirmCallback;
   closeConfirm();
   if (fn) fn();
