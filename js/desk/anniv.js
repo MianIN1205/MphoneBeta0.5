@@ -117,7 +117,9 @@ function calendarContextFor(char) {
     if (e.today) items.push((e.kind === 'event' ? '今天的日程：' : '今天是纪念日：') + title + (e.time ? '（' + e.time + '）' : ''));
     else if (e.note === '还有' && e.big <= 30) items.push(title + '：还有 ' + e.big + ' 天' + (e.kind === 'event' && e.time ? '（' + e.time + '）' : ''));
     else if (e.kind === 'anniv' && e.note === '已经') items.push(title + '：已经 ' + e.big + ' 天');
-    else if (e.kind === 'anniv' && e.note === '第') items.push('今天是纪念日：' + title + '（第 1 天）');
+    else if (e.kind === 'anniv' && e.note === '第') items.push(e.big === 1
+      ? '今天是纪念日：' + title + '（第 1 天）'
+      : title + '：今天是第 ' + e.big + ' 天');
   });
   return known + (known && items.length ? '\n' : '') + (items.length ? '{{user}}小手机日历里记着的纪念日和日程：\n' + items.map(function(t) { return '· ' + t; }).join('\n') : '');
 }
