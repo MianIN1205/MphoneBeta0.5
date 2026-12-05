@@ -4,7 +4,7 @@
 // 桌面网格：时钟卡片下面是 4 列方格，程序占 1×1，小组件占 2×2
 // 长按桌面进入编辑：拖动程序和小组件换位置（放到同样大小的东西上会互换），添加 / 修改 / 移除小组件
 // 程序坞固定，不参与编辑
-// · 纪念日小组件：显示设为「外显」的纪念日和日程；样式可选 两人头像（透明底）/ 图片背景 / Emoji
+// · 纪念日小组件：显示设为「外显」的纪念日和日程；头像默认跟外显那条，外观在纪念日页右上角单独设
 // · 照片小组件：显示一张自选图片（没选时用相册里最新的一张）
 // =============================================
 var WIDGET_TYPES = {
@@ -88,7 +88,7 @@ function makeAv(img) {
 }
 
 // 生成小组件的面板（编辑面板里的预览也用它）
-// 纪念日：上面是两人头像 / Emoji（图片背景时没有），下面一行标题、一行大数字
+// 纪念日：上面是两人头像（右边默认跟外显那条），下面一行标题、一行大数字
 function buildWidget(w) {
   var face = document.createElement('div');
   face.className = 'widget-face type-' + w.type + (w.type === 'anniv' ? ' style-' + (w.style || 'avatars') : '');
@@ -129,29 +129,18 @@ function buildWidget(w) {
     else face.innerHTML = '<div class="widget-empty">🖼️<br>还没有图片</div>';
     return face;
   }
-  if (w.style === 'image') {
-    face.dataset.widgetEdit = 'wgImageBtn';
-    if (w.image) face.style.backgroundImage = 'url("' + w.image + '")';
-  }
-  if (w.style === 'emoji') {
-    var em = document.createElement('div');
-    em.className = 'widget-emoji';
-    em.dataset.widgetEdit = 'wgEmoji';
-    em.textContent = w.emoji || '💝';
-    face.appendChild(em);
-  } else if (w.style !== 'image') {
-    var me = (typeof getMineAccount === 'function') ? getMineAccount() : {};
-    var c = widgetChar(w);
-    var pair = document.createElement('div');
-    pair.className = 'widget-pair';
-    pair.appendChild(makeAv(me.avatar));
-    pair.appendChild(makeAv(c && c.charAvatar));
-    var heart = document.createElement('span');
-    heart.className = 'widget-heart';
-    heart.textContent = '♥';
-    pair.appendChild(heart);
-    face.appendChild(pair);
-  }
+  var me = (typeof getMineAccount === 'function') ? getMineAccount() : {};
+  var shown = (typeof annivFaceChar === 'function') ? annivFaceChar() : null;
+  var look0 = (typeof annivLook !== 'undefined' && annivLook) || {};
+  var pair = document.createElement('div');
+  pair.className = 'widget-pair';
+  pair.appendChild(makeAv(look0.avatarLeft || (me && me.avatar) || ''));
+  pair.appendChild(makeAv(look0.avatarRight || look0.avatar || (shown && shown.charAvatar) || ''));
+  var heart = document.createElement('span');
+  heart.className = 'widget-heart';
+  heart.textContent = '♥';
+  pair.appendChild(heart);
+  face.appendChild(pair);
   var e = annivWidgetItems()[0];
   var title = document.createElement('div');
   title.className = 'widget-title';
@@ -168,7 +157,48 @@ function buildWidget(w) {
   }
   face.appendChild(title);
   face.appendChild(num);
+  annivApplyLook(face, w);
   return face;
+}
+function annivRgba(hex, alpha) {
+  var n = parseInt(String(hex || '#ffffff').replace('#', ''), 16);
+  if (!isFinite(n)) n = 0xffffff;
+  var a = alpha == null || alpha === '' ? 1 : Math.max(0, Math.min(100, Number(alpha))) / 100;
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
+function annivApplyLook(face, w) {
+  var look = (typeof annivLook !== 'undefined' && annivLook) || {};
+  var bgImage = look.bgImage || (w.style === 'image' ? (w.image || '') : '');
+  var textColor = look.textColor || '';
+  var alphaOn = look.bgAlpha != null && look.bgAlpha !== '';
+  var alpha = alphaOn ? look.bgAlpha : 100;
+  var heart = face.querySelector('.widget-heart');
+  if (heart) {
+    heart.textContent = look.mark || '♥';
+    if (look.markOff || look.heartOff) heart.style.display = 'none';
+    if (look.markY != null && look.markY !== '') heart.style.bottom = look.markY + 'px';
+  }
+  var avs = face.querySelectorAll('.widget-av');
+  if (avs[1] && look.gap != null && look.gap !== '') avs[1].style.marginLeft = look.gap + 'px';
+  if (bgImage) {
+    var veil = document.createElement('div');
+    veil.className = 'widget-bg';
+    veil.style.backgroundImage = 'url("' + String(bgImage).replace(/"/g, '') + '")';
+    veil.style.opacity = String(alpha / 100);
+    face.insertBefore(veil, face.firstChild);
+    face.classList.add('look-photo');
+    if (look.bgColor) face.style.backgroundColor = annivRgba(look.bgColor, alpha);
+    if (!textColor) textColor = '#fff';
+  } else if (look.bgColor || alphaOn) {
+    face.style.backgroundColor = annivRgba(look.bgColor || '#ffffff', alpha);
+  }
+  if (textColor) {
+    face.style.color = textColor;
+    var title = face.querySelector('.widget-title');
+    var num = face.querySelector('.widget-num');
+    if (title) title.style.color = textColor;
+    if (num) num.style.color = textColor;
+  }
 }
 
 // ---------- 网格排布 ----------
@@ -495,13 +525,13 @@ function activateWidgetField(target) {
 }
 document.getElementById('wgPreview').addEventListener('click', function(e) { activateWidgetField(e.target); });
 function fillWidgetEdit() {
-  var w = wgEditing, anniv = w.type === 'anniv';
+  var w = wgEditing;
   document.getElementById('wgEditTitle').textContent = '编辑' + WIDGET_TYPES[w.type].name + '小组件';
-  document.getElementById('wgStyleWrap').style.display = anniv ? '' : 'none';
-  document.getElementById('wgCharWrap').style.display = anniv && w.style === 'avatars' ? '' : 'none';
+  document.getElementById('wgStyleWrap').style.display = 'none';
+  document.getElementById('wgCharWrap').style.display = 'none';
   var vinyl = w.type === 'vinyl', capsule = w.type === 'capsule';
-  document.getElementById('wgImageWrap').style.display = (anniv && w.style === 'image') || w.type === 'photo' || vinyl ? '' : 'none';
-  document.getElementById('wgEmojiWrap').style.display = anniv && w.style === 'emoji' ? '' : 'none';
+  document.getElementById('wgImageWrap').style.display = (w.type === 'photo' || vinyl) ? '' : 'none';
+  document.getElementById('wgEmojiWrap').style.display = 'none';
   document.getElementById('wgImageBtn').textContent = vinyl ? (w.image ? '换封面图' : '选一张封面图') : (w.image ? '换一张图片' : '选择图片');
   document.getElementById('wgEmoji').value = w.emoji || '';
   // 胶囊：标题、上面一颗（图 + 一句话）、下面一颗（图 + 一句话）、图片位置

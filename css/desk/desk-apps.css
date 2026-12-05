@@ -33,7 +33,64 @@
   border-radius: 12px; padding: 3px 10px; font-size: 11px; cursor: pointer; font-family: inherit;
 }
 .anniv-flag.on { background: rgba(208,88,88,0.12); color: #D05858; border-color: #D05858; }
-.anniv-flag.anniv-del { margin-left: auto; color: #c0909a; }
+.anniv-flag.anniv-del, .anniv-flag.anniv-edit { margin-left: auto; color: #c0909a; }
+.anniv-nav-actions { margin-left: auto; display: flex; align-items: center; z-index: 1; }
+.anniv-icon-btn {
+  background: none; border: none; padding: 6px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.anniv-icon-btn svg {
+  width: 22px; height: 22px; stroke: #333; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; fill: none;
+}
+.anniv-icon-btn:active { opacity: 0.55; }
+.anniv-look-row { display: flex; align-items: center; gap: 6px; min-height: 32px; margin-top: 8px; }
+.anniv-look-name { width: 64px; flex: none; font-size: 13px; color: #555; white-space: nowrap; }
+.anniv-look-sub { flex: none; font-size: 12px; color: #988890; }
+.anniv-look-row .pf-radio-btn { flex: none; padding: 4px 10px; line-height: 1.35; border-radius: 8px; white-space: nowrap; }
+.anniv-color {
+  width: 28px; height: 24px; padding: 0; flex-shrink: 0; cursor: pointer;
+  border: 1px solid rgba(176, 152, 160, 0.9); border-radius: 6px; background: none;
+}
+.anniv-color::-webkit-color-swatch-wrapper { padding: 0; }
+.anniv-color::-webkit-color-swatch { border: none; border-radius: 6px; }
+.anniv-color::-moz-color-swatch { border: none; border-radius: 6px; }
+.anniv-alpha {
+  -webkit-appearance: none; appearance: none;
+  flex: 1; min-width: 46px; height: 28px; margin: 0; padding: 0;
+  background: transparent; outline: none; cursor: pointer;
+}
+.anniv-alpha::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(to right, rgba(210,210,210,0.4), rgba(100,100,100,0.65));
+  border: 1px solid rgba(150,150,150,0.22);
+  box-shadow: 0 1px 4px rgba(100,100,100,0.12);
+}
+.anniv-alpha::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px;
+  border-radius: 50%; background: #fff; border: none;
+  box-shadow: 0 1px 4px rgba(80,80,80,0.28); cursor: pointer;
+}
+.anniv-alpha::-moz-range-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(to right, rgba(210,210,210,0.4), rgba(100,100,100,0.65));
+  border: 1px solid rgba(150,150,150,0.22);
+}
+.anniv-alpha::-moz-range-thumb {
+  width: 16px; height: 16px; border-radius: 50%; background: #fff; border: none;
+  box-shadow: 0 1px 4px rgba(80,80,80,0.28); cursor: pointer;
+}
+.anniv-mark {
+  width: 46px; flex: none; box-sizing: border-box;
+  border: 1px solid rgba(210,180,180,0.45); background: rgba(255,250,252,0.9);
+  border-radius: 8px; padding: 2px 0; text-align: center;
+  font-size: 14px; color: #333; font-family: inherit; outline: none;
+}
+.anniv-look-row .st-toggle-wrap { margin-left: 2px; }
+.anniv-look-hint { margin: 2px 0 0 70px; font-size: 10px; line-height: 1.4; color: #b0a0a6; }
+#annivLookOverlay .mine-acc-modal { overflow-y: auto; gap: 8px; }
+#annivLookPreview .widget-face { width: 148px; height: 148px; --face: 148px; }
 .anniv-info { flex: 1; min-width: 0; }
 .anniv-title { font-size: 14px; font-weight: 600; color: #444; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .anniv-date { font-size: 11px; color: #b0a0a6; margin-top: 3px; }

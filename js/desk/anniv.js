@@ -1,10 +1,10 @@
-// 眠花糖机 — 纪念日与日程：自动「认识第几天」、自己添加（和谁有关）、角色能看到哪些
+// 眠花糖机 — 纪念日与日程：和 MianIN 认识的天数锁住，用来算使用时长；其余条目可以改
 
 // =============================================
 // 纪念日与日程
-// · 自动：和每个角色认识第几天（从第一条消息算起）
-// · 自己添加：纪念日（可每年重复，如生日）、日程（某天某时要做的事）
-// · 置顶：在列表里排最前；外显：显示在桌面的纪念日小组件上
+// · 锁住：只留「和 MianIN 认识第几天」（从第一条消息算起，改不了、删不掉）
+// · 自己添加、和其他角色认识的天数：可以改名字、时间、类型
+// · 置顶：在列表里排最前；外显：显示在桌面的纪念日小组件上，头像默认跟这条
 // =============================================
 var annivs = mphoneStore.load('mphone_annivs', []);              // [{ id, kind: 'anniv' | 'event', title, date, time, yearly, pin, show, charIds, remind, by }]
 // 和谁有关：withUser（user，默认有）、charIds（小手机里的角色）、npc（小手机外的人，文字）；
@@ -18,24 +18,62 @@ function saveAnnivs() {
   mphoneStore.save('mphone_anniv_flags', annivFlags);
   if (typeof renderWidgets === 'function') renderWidgets();
 }
+var annivLook = mphoneStore.load('mphone_anniv_look', null) || {};
+function saveAnnivLook() {
+  mphoneStore.save('mphone_anniv_look', annivLook);
+  if (typeof renderWidgets === 'function') renderWidgets();
+  annivPaintLookPreview();
+}
+function annivFirstTime(id) {
+  var first = 0;
+  [typeof chatHistories !== 'undefined' ? chatHistories[id] : null, typeof dramaHistories !== 'undefined' ? dramaHistories[id] : null].forEach(function(h) {
+    (h || []).forEach(function(m) { if (m.time && (!first || m.time < first)) first = m.time; });
+  });
+  return first;
+}
+function annivYmd(t) {
+  var d = new Date(t);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function annivFaceChar() {
+  var e = annivWidgetItems()[0];
+  if (!e) return null;
+  var id = e.charId || (e.charIds && e.charIds[0]) || '';
+  return charList.filter(function(c) { return c.id === id; })[0] || null;
+}
 
 // 每一条：{ id, kind, title, date, time, big, note, unit, past, today, order, pin, show, a（自己添加的原始数据）, charId }
 function annivEntries() {
   var today = dayStart(Date.now()), list = [];
-  charList.forEach(function(c) { if (c.isGroup) return;   // 群聊不算
-    var first = 0;
-    [chatHistories[c.id], dramaHistories[c.id]].forEach(function(h) {
-      (h || []).forEach(function(m) { if (m.time && (!first || m.time < first)) first = m.time; });
-    });
-    if (!first) return;
+  var mian = charList.filter(function(c) { return c.builtinAssistant; })[0];
+  if (mian) {
+    var usageStart = annivFirstTime(mian.id);
+    if (usageStart) {
+      var uid = 'usage_' + mian.id, ufl = annivFlags[uid] || {};
+      var uname = (typeof MIANIN_NAME !== 'undefined') ? MIANIN_NAME : 'MianIN';
+      list.push({ id: uid, kind: 'anniv', auto: true, locked: true, charId: mian.id, title: '和 ' + uname + ' 认识',
+        date: usageStart, note: '第', big: Math.round((today - dayStart(usageStart)) / DAY_MS) + 1, unit: '天', order: 0, pin: !!ufl.pin, show: !!ufl.show });
+    }
+  }
+  charList.forEach(function(c) { if (c.isGroup || c.builtinAssistant) return;
     var id = 'auto_' + c.id, fl = annivFlags[id] || {};
+    if (fl.hidden || fl.replaced) return;
+    var first = annivFirstTime(c.id);
+    if (!first) return;
     list.push({ id: id, kind: 'anniv', auto: true, charId: c.id, title: '和 ' + (c.charAlias || c.charName || '角色') + ' 认识',
       date: first, note: '第', big: Math.round((today - dayStart(first)) / DAY_MS) + 1, unit: '天', order: 0, pin: !!fl.pin, show: !!fl.show });
   });
   annivs.forEach(function(a) {
     var t = parseYmd(a.date), e = { id: a.id, kind: a.kind || 'anniv', a: a, title: a.title, date: t, time: a.time || '', pin: !!a.pin, show: !!a.show,
       charIds: a.charIds || [], remind: a.remind || '', npc: a.npc || '', withUser: a.withUser !== false, unit: '天' };
-    if (e.kind === 'anniv' && a.yearly) {
+    if (e.kind === 'anniv' && a.since && !a.yearly) {
+      if (t > today) {
+        var ls = Math.round((t - today) / DAY_MS);
+        Object.assign(e, { note: '还有', big: ls, order: 1 + ls });
+      } else {
+        Object.assign(e, { note: '第', big: Math.round((today - t) / DAY_MS) + 1, unit: '天', order: 0 });
+      }
+    } else if (e.kind === 'anniv' && a.yearly) {
       var d = new Date(t), y = new Date(today).getFullYear();
       var next = new Date(y, d.getMonth(), d.getDate()).getTime();
       if (next < today) next = new Date(y + 1, d.getMonth(), d.getDate()).getTime();
@@ -142,18 +180,12 @@ function renderAnnivs() {
       b.addEventListener('click', function() { annivSetFlag(e, x[0]); });
       acts.appendChild(b);
     });
-    if (e.a) {
-      var del = document.createElement('button');
-      del.className = 'anniv-flag anniv-del';
-      del.textContent = '删除';
-      del.addEventListener('click', function() {
-        openConfirm('删除「' + e.a.title + '」？', function() {
-          annivs = annivs.filter(function(x) { return x !== e.a; });
-          saveAnnivs();
-          renderAnnivs();
-        });
-      });
-      acts.appendChild(del);
+    if (!e.locked) {
+      var edit = document.createElement('button');
+      edit.className = 'anniv-flag anniv-edit';
+      edit.textContent = '修改';
+      edit.addEventListener('click', function() { openAnnivForm(e); });
+      acts.appendChild(edit);
     }
     card.appendChild(acts);
     box.appendChild(card);
@@ -200,32 +232,188 @@ function setAnnivKind(kind) {
 document.querySelectorAll('#annivKindRow .pf-radio-btn').forEach(function(b) {
   b.addEventListener('click', function() { setAnnivKind(this.dataset.kind); });
 });
-document.getElementById('annivAddBtn').addEventListener('click', function() {
-  document.getElementById('annivTitle').value = '';
-  var now = new Date();
-  document.getElementById('annivDate').value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-  document.getElementById('annivTime').value = '';
-  document.getElementById('annivYearly').checked = false;
-  setAnnivKind('anniv');
-  annivPeople = [];
-  annivWithUser = true;
-  document.getElementById('annivNpc').value = '';
+var annivEditing = null;
+function openAnnivForm(e) {
+  annivEditing = e || null;
+  var a = e && e.a;
+  document.getElementById('annivFormTitle').textContent = e ? '修改' : '添加';
+  document.getElementById('annivDelete').style.display = e ? '' : 'none';
+  document.getElementById('annivTitle').value = e ? e.title : '';
+  document.getElementById('annivDate').value = e ? annivYmd(e.date) : annivYmd(Date.now());
+  document.getElementById('annivTime').value = (a && a.time) || '';
+  document.getElementById('annivYearly').checked = !!(a && a.yearly);
+  setAnnivKind((a && a.kind) || 'anniv');
+  if (a) {
+    annivPeople = (a.charIds || []).slice();
+    annivWithUser = a.withUser !== false;
+    document.getElementById('annivNpc').value = a.npc || '';
+  } else if (e && e.auto) {
+    annivPeople = e.charId ? [e.charId] : [];
+    annivWithUser = true;
+    document.getElementById('annivNpc').value = '';
+  } else {
+    annivPeople = [];
+    annivWithUser = true;
+    document.getElementById('annivNpc').value = '';
+  }
   renderAnnivPeople();
   annivOverlay.classList.add('open');
-});
+}
+document.getElementById('annivAddBtn').addEventListener('click', function() { openAnnivForm(null); });
 document.getElementById('annivCancel').addEventListener('click', function() { annivOverlay.classList.remove('open'); });
 closeOnBackdrop(annivOverlay);
 document.getElementById('annivSave').addEventListener('click', function() {
   var titleEl = document.getElementById('annivTitle'), dateEl = document.getElementById('annivDate');
   if (!titleEl.value.trim()) { shakeEl(titleEl); return; }
   if (!dateEl.value) { shakeEl(dateEl); return; }
-  annivs.push({
-    id: 'an' + Date.now().toString(36), kind: annivKind, title: titleEl.value.trim(), date: dateEl.value,
+  var e = annivEditing;
+  var yearly = annivKind === 'anniv' && document.getElementById('annivYearly').checked;
+  var data = {
+    kind: annivKind, title: titleEl.value.trim(), date: dateEl.value,
     time: annivKind === 'event' ? document.getElementById('annivTime').value : '',
-    yearly: annivKind === 'anniv' && document.getElementById('annivYearly').checked, pin: false, show: false,
-    charIds: annivPeople.slice(), withUser: annivWithUser, npc: document.getElementById('annivNpc').value.trim()
-  });
+    yearly: yearly, charIds: annivPeople.slice(), withUser: annivWithUser,
+    npc: document.getElementById('annivNpc').value.trim(),
+    since: !!((e && e.a && e.a.since) || (e && e.auto)) && annivKind === 'anniv' && !yearly
+  };
+  if (e && e.a) {
+    Object.assign(e.a, data);
+  } else {
+    var fl = (e && annivFlags[e.id]) || {};
+    annivs.push(Object.assign({
+      id: 'an' + Date.now().toString(36),
+      pin: !!(e && (e.pin || fl.pin)), show: !!(e && (e.show || fl.show)),
+      fromAuto: e && e.auto ? e.id : ''
+    }, data));
+    if (e && e.auto) annivFlags[e.id] = Object.assign({}, annivFlags[e.id], { replaced: true });
+  }
   saveAnnivs();
   annivOverlay.classList.remove('open');
   renderAnnivs();
+});
+document.getElementById('annivDelete').addEventListener('click', function() {
+  var e = annivEditing;
+  if (!e || e.locked) return;
+  openConfirm('删除「' + e.title + '」？', function() {
+    if (e.a) {
+      annivs = annivs.filter(function(x) { return x.id !== e.a.id; });
+      if (e.a.fromAuto) annivFlags[e.a.fromAuto] = Object.assign({}, annivFlags[e.a.fromAuto], { hidden: true, replaced: true });
+    } else if (e.auto) {
+      annivFlags[e.id] = Object.assign({}, annivFlags[e.id], { hidden: true });
+    }
+    saveAnnivs();
+    annivOverlay.classList.remove('open');
+    renderAnnivs();
+  });
+});
+
+function annivPaintLookPreview() {
+  var box = document.getElementById('annivLookPreview');
+  if (!box || typeof buildWidget !== 'function') return;
+  box.innerHTML = '';
+  box.appendChild(buildWidget({ type: 'anniv', style: 'avatars' }));
+}
+function annivMarkText(raw) {
+  var chars = Array.from(String(raw || '').replace(/\s/g, ''));
+  var out = [];
+  for (var i = 0; i < chars.length && out.length < 4; i++) {
+    if (/[0-9A-Za-z\u4e00-\u9fff]/.test(chars[i])) continue;
+    out.push(chars[i]);
+  }
+  return out.join('');
+}
+function syncAnnivLookForm() {
+  var customSide = !!(annivLook.avatarLeft || annivLook.avatarRight || annivLook.avatar);
+  document.getElementById('annivLookFollow').classList.toggle('selected', !customSide);
+  document.getElementById('annivLookLeft').classList.toggle('selected', !!annivLook.avatarLeft);
+  document.getElementById('annivLookRight').classList.toggle('selected', !!(annivLook.avatarRight || annivLook.avatar));
+  document.getElementById('annivLookBgImage').textContent = annivLook.bgImage ? '换背景图' : '选背景图';
+  document.getElementById('annivLookBgColor').value = annivLook.bgColor || '#fff5f7';
+  document.getElementById('annivLookBgAlpha').value = annivLook.bgAlpha == null || annivLook.bgAlpha === '' ? 100 : annivLook.bgAlpha;
+  document.getElementById('annivLookGap').value = annivLook.gap == null || annivLook.gap === '' ? -10 : annivLook.gap;
+  document.getElementById('annivLookText').value = annivLook.textColor || '#5a4249';
+  var markBox = document.getElementById('annivLookMark');
+  if (document.activeElement !== markBox) markBox.value = annivLook.mark || '';
+  document.getElementById('annivLookMarkOn').checked = !(annivLook.markOff || annivLook.heartOff);
+  document.getElementById('annivLookMarkY').value = annivLook.markY == null || annivLook.markY === '' ? -5 : Math.max(-14, Math.min(28, Number(annivLook.markY)));
+  annivPaintLookPreview();
+}
+var annivLookOverlay = document.getElementById('annivLookOverlay');
+document.getElementById('annivLookBtn').addEventListener('click', function() {
+  syncAnnivLookForm();
+  annivLookOverlay.classList.add('open');
+});
+document.getElementById('annivLookDone').addEventListener('click', function() { annivLookOverlay.classList.remove('open'); });
+closeOnBackdrop(annivLookOverlay);
+function annivPickSide(key) {
+  openImgPicker(function(src) {
+    annivLook[key] = src;
+    if (key === 'avatarRight') annivLook.avatar = '';
+    saveAnnivLook();
+    syncAnnivLookForm();
+  }, annivLook[key] ? { onReset: function() { annivLook[key] = ''; if (key === 'avatarRight') annivLook.avatar = ''; saveAnnivLook(); syncAnnivLookForm(); } } : null);
+}
+document.getElementById('annivLookFollow').addEventListener('click', function() {
+  annivLook.avatar = '';
+  annivLook.avatarLeft = '';
+  annivLook.avatarRight = '';
+  saveAnnivLook();
+  syncAnnivLookForm();
+});
+document.getElementById('annivLookLeft').addEventListener('click', function() { annivPickSide('avatarLeft'); });
+document.getElementById('annivLookRight').addEventListener('click', function() { annivPickSide('avatarRight'); });
+document.getElementById('annivLookBgImage').addEventListener('click', function() {
+  openImgPicker(function(src) {
+    annivLook.bgImage = src;
+    saveAnnivLook();
+    syncAnnivLookForm();
+  }, annivLook.bgImage ? { onReset: function() { annivLook.bgImage = ''; saveAnnivLook(); syncAnnivLookForm(); } } : null);
+});
+document.getElementById('annivLookBgColor').addEventListener('input', function() {
+  annivLook.bgColor = this.value;
+  saveAnnivLook();
+});
+document.getElementById('annivLookBgAlpha').addEventListener('input', function() {
+  annivLook.bgAlpha = Number(this.value);
+  saveAnnivLook();
+});
+document.getElementById('annivLookGap').addEventListener('input', function() {
+  annivLook.gap = Number(this.value);
+  saveAnnivLook();
+});
+document.getElementById('annivLookText').addEventListener('input', function() {
+  annivLook.textColor = this.value;
+  saveAnnivLook();
+});
+document.getElementById('annivLookMark').addEventListener('input', function() {
+  var next = annivMarkText(this.value);
+  var hadBad = Array.from(String(this.value || '')).some(function(ch) { return /[0-9A-Za-z\u4e00-\u9fff]/.test(ch); });
+  if (next !== this.value) this.value = next;
+  if (hadBad) shakeEl(this);
+  annivLook.mark = next;
+  saveAnnivLook();
+});
+document.getElementById('annivLookMarkOn').addEventListener('change', function() {
+  annivLook.markOff = !this.checked;
+  annivLook.heartOff = false;
+  saveAnnivLook();
+});
+document.getElementById('annivLookMarkY').addEventListener('input', function() {
+  annivLook.markY = Number(this.value);
+  saveAnnivLook();
+});
+document.getElementById('annivLookReset').addEventListener('click', function() {
+  annivLook.avatar = '';
+  annivLook.avatarLeft = '';
+  annivLook.avatarRight = '';
+  annivLook.gap = '';
+  annivLook.bgColor = '';
+  annivLook.bgImage = '';
+  annivLook.bgAlpha = '';
+  annivLook.textColor = '';
+  annivLook.mark = '';
+  annivLook.markOff = false;
+  annivLook.markY = '';
+  annivLook.heartOff = false;
+  saveAnnivLook();
+  syncAnnivLookForm();
 });
