@@ -58,6 +58,8 @@ function openImgViewer(src, info) {
   ivShowPhoto();
   ivStickerName.textContent = info.stickerName || '';
   ivStickerName.hidden = !info.stickerName;
+  ivState.sticker = info.sticker || null;
+  document.getElementById('imgViewerLocate').hidden = !ivState.sticker;
   imgViewer.classList.toggle('is-sticker', !!info.stickerName);
   // 收藏页里打开的图片不再显示「收藏」
   imgViewer.classList.toggle('is-preview', !!info.preview);
@@ -74,6 +76,12 @@ function closeImgViewer() {
 }
 
 document.getElementById('imgViewerClose').addEventListener('click', closeImgViewer);
+document.getElementById('imgViewerLocate').addEventListener('click', function(e) {
+  e.stopPropagation();
+  var sticker = ivState.sticker;
+  closeImgViewer();
+  if (typeof locateStickerInDrawer === 'function') locateStickerInDrawer(sticker);
+});
 document.getElementById('imgViewerReplace').addEventListener('click', function(e) {
   e.stopPropagation();
   if (ivState.onReplace) ivState.onReplace();
@@ -125,6 +133,7 @@ document.addEventListener('click', function(e) {
     if (img.closest('.sticker-bubble')) {
       var sticker = row && row._msg && row._msg.sticker;
       info.stickerName = (sticker && sticker.name) || '表情包';
+      info.sticker = sticker || { name: info.stickerName, url: img.src };
     }
     var char = charList[openingChatCharIdx] || {};
     var isUser = row && row.classList.contains('user');

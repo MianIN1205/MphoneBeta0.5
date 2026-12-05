@@ -53,6 +53,10 @@
   transition: transform 0.14s ease;
 }
 .stk-item:active .stk-thumb { transform: scale(0.92); }
+.stk-item.stk-located .stk-thumb {
+  box-shadow: 0 0 0 2px #e48aa0;
+  background: #ffe3ea;
+}
 
 /* 图床不让读取、TA 只能看到名字的：右上角小灰点 */
 .stk-item.no-see .stk-thumb { position: relative; }

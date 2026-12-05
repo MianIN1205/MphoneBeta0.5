@@ -88,7 +88,11 @@
   font-size: 14px; color: #333; font-family: inherit; outline: none;
 }
 .anniv-look-row .st-toggle-wrap { margin-left: 2px; }
+.anniv-look-mark-pair { display: flex; align-items: center; gap: 4px; flex: none; }
+.anniv-look-mark-row .anniv-look-name { width: auto; }
+.anniv-look-mark-row .st-toggle-wrap { margin-left: 0; flex: none; }
 .anniv-look-hint { margin: 2px 0 0 70px; font-size: 10px; line-height: 1.4; color: #b0a0a6; }
+.anniv-look-mark-row + .anniv-look-hint { margin-left: 30px; }
 #annivLookOverlay .mine-acc-modal { overflow-y: auto; gap: 8px; }
 #annivLookOverlay .widget-preview-wrap {
   position: relative; overflow: hidden; background: #f4f2f3;

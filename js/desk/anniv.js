@@ -337,8 +337,21 @@ function annivSyncLookWall() {
   wall.style.height = phoneH + 'px';
   var cx = fr && fr.width > 2 ? (fr.left + fr.width / 2 - pr.left) / zoom : phoneW / 2;
   var cy = fr && fr.height > 2 ? (fr.top + fr.height / 2 - pr.top) / zoom : phoneH / 2;
-  wall.style.left = ((wr.width / zoom) / 2 - cx) + 'px';
-  wall.style.top = ((wr.height / zoom) / 2 - cy) + 'px';
+  var wrapW = wr.width / zoom, wrapH = wr.height / zoom;
+  wall.style.left = (wrapW / 2 - cx) + 'px';
+  wall.style.top = (wrapH / 2 - cy) + 'px';
+  // 小组件靠手机边缘时，1:1 的壁纸盖不满预览，边上会空出底色。绕着小组件中心放大，只放大到刚好盖住，再留一点给圆角和模糊。
+  var pad = 14 + blur;
+  var scale = 1;
+  function coverEdge(center, span, view) {
+    var half = view / 2 + pad;
+    if (center > 1) scale = Math.max(scale, half / center);
+    if (span - center > 1) scale = Math.max(scale, half / (span - center));
+  }
+  coverEdge(cx, phoneW, wrapW);
+  coverEdge(cy, phoneH, wrapH);
+  wall.style.transformOrigin = cx + 'px ' + cy + 'px';
+  wall.style.transform = scale > 1.001 ? 'scale(' + scale.toFixed(3) + ')' : '';
 }
 function annivPaintLookPreview() {
   var box = document.getElementById('annivLookPreview');
@@ -370,7 +383,7 @@ function syncAnnivLookForm() {
   var markBox = document.getElementById('annivLookMark');
   if (document.activeElement !== markBox) markBox.value = annivLook.mark || '';
   document.getElementById('annivLookMarkOn').checked = !(annivLook.markOff || annivLook.heartOff);
-  document.getElementById('annivLookMarkY').value = annivLook.markY == null || annivLook.markY === '' ? -5 : Math.max(-14, Math.min(28, Number(annivLook.markY)));
+  document.getElementById('annivLookMarkY').value = annivLook.markY == null || annivLook.markY === '' ? 12 : Math.max(-14, Math.min(38, Number(annivLook.markY)));
   annivPaintLookPreview();
 }
 var annivLookOverlay = document.getElementById('annivLookOverlay');
