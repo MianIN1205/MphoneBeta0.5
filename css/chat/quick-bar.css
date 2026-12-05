@@ -4,8 +4,12 @@
 .cr-qb {
   display: none; flex-shrink: 0; position: relative; z-index: 5;
   gap: 6px; padding: 7px 12px 5px; overflow: visible;
+  justify-content: flex-start; align-items: center;
+  background: none; box-shadow: none;
 }
 #appChatRoom.cr-qb-on .cr-qb { display: flex; }
+/* 胶囊只包住字，不拉成一整条。背景从胶囊之间露出来。仿 siya 收进顶栏时仍按顶栏宽度分。 */
+#appChatRoom:not(.cr-qb-in-nav) .cr-qb-chip { flex: 0 1 auto; width: auto; max-width: 46%; overflow: hidden; }
 .cr-qb-chip {
   flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px;
   border: 1px solid rgba(210,170,175,0.4); border-radius: 12px;

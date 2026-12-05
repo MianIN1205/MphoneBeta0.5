@@ -27,9 +27,14 @@
 var MIANIN_NAME = 'MianIN';
 // MianIN 的头像也是固定的：盖着被子睡觉的小熊（用户给的图，icons/mianin.jpg）
 var MIANIN_AVATAR = 'icons/mianin.jpg';
-(function setAssistantAvatar() {
+var MIANIN_BIRTH = '2025-04-29';
+(function setAssistantFixed() {
   var c = charList.filter(function(c) { return c.builtinAssistant; })[0];
-  if (c && c.charAvatar !== MIANIN_AVATAR) { c.charAvatar = MIANIN_AVATAR; saveCharList(); }
+  if (!c) return;
+  var changed = false;
+  if (c.charAvatar !== MIANIN_AVATAR) { c.charAvatar = MIANIN_AVATAR; changed = true; }
+  if (c.charBirth !== MIANIN_BIRTH) { c.charBirth = MIANIN_BIRTH; changed = true; }
+  if (changed) saveCharList();
 })();
 var MIANIN_PERSONA =
   'MianIN（入梦），昵称小梦、小in。\n' +
@@ -50,13 +55,15 @@ var asOn = document.getElementById('asOn');
 function fillAssistantForm(char) {
   // MianIN 的信息锁死（用户要的）：本名、人设、头像不能改；「备注」（昵称）和「对你的称呼」可以改；角色删不掉
   var fixed = !!(char && char.builtinAssistant);
-  ['charName', 'charPersona'].forEach(function(id) { document.getElementById(id).readOnly = fixed; });
+  ['charName', 'charPersona', 'charBirth'].forEach(function(id) { document.getElementById(id).readOnly = fixed; });
   document.getElementById('charAlias').readOnly = false;
   document.getElementById('charAvatarBox').classList.toggle('locked', fixed);
   if (fixed) {
     document.getElementById('charName').value = MIANIN_NAME;
     document.getElementById('charAlias').value = char.charAlias || MIANIN_NAME;
     document.getElementById('charPersona').value = typeof fillMacros === 'function' ? fillMacros(MIANIN_PERSONA, char) : MIANIN_PERSONA;
+    document.getElementById('charBirth').value = MIANIN_BIRTH;
+    if (typeof updateCharBirthPlaceholder === 'function') updateCharBirthPlaceholder();
   }
   document.getElementById('charPersonaFixed').style.display = fixed ? '' : 'none';
   var wrap = document.getElementById('assistantPermWrap');
@@ -116,8 +123,9 @@ var ASSISTANT_GUIDE =
 var ASSISTANT_CSS_HINT =
   '消息长按菜单：只改菜单外观时，用 #msgCtxMenu（它挂在手机外框下，与 #appChatRoom 同级），#msgCtxMenu button 是文字按钮，#msgCtxMenu .msg-ctx-group 是操作行。可调底色、磨砂、边框、圆角和文字色。不要改定位、隐藏规则或按钮顺序。专属 CSS 仍按目标角色及聊天／剧情窗口保存。\n' +
   '常用选择器：.phone（整个手机）、.desktop-apps（主页图标区）、.settings-nav（各界面顶栏）、.settings-card（设置卡片）、.section-label（分区标题）、' +
-  '.chat-char-card（消息列表 / 通讯录卡片）、.chat-tab-item（Chat 底栏标签）、.chat-msg-bubble（聊天气泡）、.chat-msg-row.user .chat-msg-bubble（我的气泡）、' +
-  '.chat-msg-row.ai .chat-msg-bubble（角色气泡）、.cr-time-sep（聊天里的时间）、.cr-bottom-bar 或 .chat-room-bottom（聊天输入栏）、.feed-post（动态卡片）。' +
+  '.chat-char-card（消息列表 / 通讯录卡片）、.chat-tab-item（Chat 底栏标签）、.cr-text-bubble（文字气泡，角色 .chat-msg-row.ai、用户 .chat-msg-row.user）、' +
+  '.voice-msg（语音）、.img-bubble（图片）、.sticker-bubble（表情包）、.file-bubble（文件）、.cr-quote（引用）、.cr-time-sep（聊天里的时间）、.chat-room-bottom（聊天输入栏）、.feed-post（动态卡片）。' +
+  '不要把底色写到 .chat-msg-bubble 上，那是所有消息共用的外壳。' +
   '安卓系统顶栏颜色用变量 --system-bar-color（写在 :root 或某个界面上，如 #appChatRoom）。写样式时尽量加 .phone 前缀，颜色和圆角要和现有的粉色系风格协调，必要时用 !important。';
 
 // 聊天室（聊天窗口和剧情窗口是同一套结构）：改头像、排版之前要知道的
@@ -129,12 +137,12 @@ var ASSISTANT_ROOM_HINT =
   '│  └ 消息列表：聊天窗口是 #chatMsgList，剧情窗口是 #dramaMsgList（display:flex; flex-direction:column）\n' +
   '│     ├ .chat-msg-row.ai（角色的一条）/ .chat-msg-row.user（用户的一条）：display:flex; align-items:flex-end; gap:8px；.user 是 flex-direction:row-reverse（头像在右）。剧情窗口每条还有信息区 .cr-msg-head（气泡格式时藏着），里面是 .cr-head-who（b.cr-head-name 名字、span.cr-head-time 几点几分、span.cr-head-date 完整日期，默认藏着）、.cr-head-meta（.cr-head-floor 楼层 #N、.cr-head-words 字数）、.cr-head-acts（编辑 / 收藏 / ⋯ 三个 button）；正文里引号中的对话是 span.cr-dq\n' +
   '│     │  ├ .chat-msg-avatar（头像，32×32 圆形，头像图片是它的 background-image）\n' +
-  '│     │  └ .chat-msg-bubble（气泡：max-width:68%; padding:9px 13px; border-radius:18px; white-space:pre-wrap）\n' +
+  '│     │  └ .chat-msg-bubble.cr-text-bubble（文字气泡。语音 .voice-msg、图片 .img-bubble、表情包 .sticker-bubble、HTML .cr-html-bubble、文件 .file-bubble、转账 .private-card-transfer、礼物 .private-card-gift、投票 .gp-vote、抽奖 .gp-lottery、红包 .gp-hb 都不带这个类）\n' +
   '│     ├ .chat-msg-row.cr-narr-row > .chat-msg-bubble.cr-narr（剧情开场的旁白，居中）\n' +
   '│     ├ .cr-time-sep（居中的时间）、.cr-msg-stamp（气泡下面的小时间）、.cr-quote（引用）、.cr-action-note（聊天窗口里 *动作* 的小灰字）\n' +
   '│     └ .cr-recall-notice（撤回、报错这类居中小字）\n' +
   '└ .chat-room-bottom（输入栏；剧情窗口时多一个 .drama-mode）\n' +
-  '注意：小手机会按角色设置里的「主题」给气泡上色，规则是 #appChatRoom .chat-msg-row.ai .chat-msg-bubble:not(.error)（优先级很高），' +
+  '注意：小手机会按角色设置里的「主题」只给文字气泡上色，规则是 #appChatRoom .chat-msg-row.ai .chat-msg-bubble.cr-text-bubble（优先级很高），' +
   '你写的气泡背景、颜色、阴影要加 !important 才盖得住。' +
   '剧情窗口 format "box"（文本框）和 "custom"（自定义）时，每条 .chat-msg-row 是 display:grid 的一整块：上面是头像 + 信息区 .cr-msg-head，下面是 .chat-msg-bubble（正文，背景透明，像文档）；头像位置是用户在美化页选的（居中 / 左右 / 左对齐，look.boxLayout），文本框还有几套自带风格（look.boxStyle：soft 柔和 / glass 毛玻璃 / paper 书页 / night 夜色 / chapter 章节），楼层字数、编辑按钮可以关（look.boxMeta / boxActs）；' +
   '同一个人连着发的几条合成一个框（后面几条往上贴、不显示头像和名字，选择器是 .chat-msg-row.ai + .chat-msg-row.ai）。文本框的底色、边框画在 .chat-msg-row 上；自定义不上颜色和边框，全靠你写（框的样子写在 #dramaMsgList .chat-msg-row:not(.cr-narr-row) 上）。' +
@@ -146,16 +154,19 @@ var ASSISTANT_ROOM_HINT =
   '写完要照顾到：角色和用户两种块、连着发合成一个框的后几条（.chat-msg-row.ai + .chat-msg-row.ai，信息区是藏着的）、旁白 .cr-narr、深色背景时字要看得清。' +
   '改头像：隐藏用 .chat-msg-avatar{display:none}；换大小改 width / height（同时改 min-width 防挤压）；想让头像在气泡上面，用 .chat-msg-row{flex-direction:column; align-items:flex-start} 和 .chat-msg-row.user{align-items:flex-end}。' +
   '改排版：气泡宽度改 .chat-msg-bubble 的 max-width；整条居中、左右留白改 .chat-msg-row 的 padding / margin。' +
-  '拓展栏用 #crQuickBar、.cr-qb-chip；加号抽屉用 #crPlusPanel、.cr-plus-box 和 .cr-plus-label。普通图片、表情包、语音、转账、礼物和居中提示分别用 .img-bubble、.sticker-bubble、.voice-bubble-inner、.private-card-transfer、.private-card-gift、.cr-recall-notice 和 .cr-mcp-notice。美化卡片用固定样例，放大后可展开加号菜单。' +
+  '拓展栏用 #crQuickBar 里的 .cr-qb-chip，不要给 #crQuickBar 铺一整条底。加号抽屉用 #crPlusPanel、.cr-plus-box 和 .cr-plus-label。普通图片、表情包、语音、转账、礼物和居中提示分别用 .img-bubble、.sticker-bubble、.voice-msg、.private-card-transfer、.private-card-gift、.cr-recall-notice 和 .cr-mcp-notice。语音条里面的播放和时长是 .voice-bubble-inner，转写卡片是 .voice-transcript-card。美化卡片用固定样例，放大后可展开加号菜单。' +
   '提交前在心里按上面的结构过一遍，确认每个选择器都选得到，写完整、不要只写半截。';
 
 // 给小梦的分区清单：能改什么、边界在哪、和用户怎么配合。只在「改美化」开着时附上。
 var ASSISTANT_ZONE_HINT =
   '【聊天室分区】用户点名哪一区，就只改那一区。旁边的颜色、布局、开关、模板保持原样。下面每区写了它是什么、用哪个选择器、不要顺手碰到哪一区。\n' +
   '1. 顶栏 .settings-nav：返回、名字 .chat-room-title-text、签名、齿轮。仿 siya 时名字不在顶栏，在输入栏上方，别在顶栏里找字。\n' +
-  '2. 拓展栏 #crQuickBar、.cr-qb-chip：模型、思维链或预设、世界书。只改胶囊的样子。栏显不显示由角色设置的开关管，不要用 CSS 把它藏掉或强制打开。\n' +
+  '2. 拓展栏 #crQuickBar、.cr-qb-chip：模型、思维链或预设、世界书。只改胶囊 .cr-qb-chip 的样子。#crQuickBar 这一行没有底，不要再铺一整条背景。栏显不显示由角色设置的开关管，不要用 CSS 把它藏掉或强制打开。\n' +
   '3. 消息区 #chatRoomContent：背景色和背景图在这里。聊天列表是 #chatMsgList，剧情列表是 #dramaMsgList。改聊天不要写进剧情列表，改剧情要带 "view":"drama"。\n' +
-  '4. 气泡 .chat-msg-row.ai .chat-msg-bubble（角色）和 .chat-msg-row.user .chat-msg-bubble（用户）。主题色的优先级很高，背景、字色、阴影要加 !important。换形状优先用 bubbleTpl（聊天 plain / tail / jelly / line / glass / sticker / night / siya，剧情气泡 plain / siyad），换颜色优先用 bubblePreset、bubbleOpacity、bubbleEffect。用户没说重做整套时，不要用 CSS 把气泡模板推翻。\n' +
+  '4. 文字气泡是 .cr-text-bubble（角色 .chat-msg-row.ai .cr-text-bubble，用户 .chat-msg-row.user .cr-text-bubble）。主题色只涂文字气泡。背景、字色、阴影要加 !important。换形状优先用 bubbleTpl（聊天 plain / tail / jelly / line / glass / sticker / night / siya，剧情气泡 plain / siyad），换颜色优先用 bubblePreset、bubbleOpacity、bubbleEffect。用户没说重做整套时，不要用 CSS 把气泡模板推翻。不要把文字气泡的底色写到 .chat-msg-bubble 上，那会罩住别的种类。\n' +
+  '   这些各自有类，改哪样只写哪个：语音 .voice-msg（里面的播放条 .voice-bubble-inner，转写 .voice-transcript-card）、文件 .file-bubble、转账 .private-card-transfer、礼物 .private-card-gift、引用 .cr-quote。图片 .img-bubble、文字图片 .textimg-bubble、表情包 .sticker-bubble、骰子和猜拳 .sticker-bubble.cr-game-bubble、HTML .cr-html-bubble 默认没有气泡底；用户要加美化气泡时，只写这一个类，并加 !important。\n' +
+  '   私聊和群聊用同一套类。群成员说的话也是 .chat-msg-row.ai .cr-text-bubble，整群共用群设置里的主题色，不按成员分色；用户的话是 .chat-msg-row.user .cr-text-bubble。群里换人时，头像上方的名字是 .cr-speaker，旁边的头衔是 .cr-honor，小字背景管名字，头衔自己有一块底。投票、抽奖、红包各自一类，外壳和卡片都有：投票 .gp-vote、抽奖 .gp-lottery、红包 .gp-hb。外壳另外带 .gp-bubble，默认没有文字气泡底。改某一种就只写那一个类，例如 .gp-card.gp-vote，不要写到 .chat-msg-bubble，也不要三种一起改，除非用户说一起改。转账和礼物是私聊的。\n' +
+  '   拓展栏、顶栏、底栏、输入框 .cr-input、底栏按钮 .cr-icon-btn .cr-send-btn .cr-emoji-btn、加号菜单，私聊和群聊是同一套。拓展栏只改 .cr-qb-chip，#crQuickBar 这一行不要铺底。群不用仿 siya。剧情窗口的文本框和自定义格式先别按文字气泡这套去改，用户还没让检查剧情。\n' +
   '5. 头像 .chat-msg-avatar。藏、改大小用 showAvatar，或按【聊天室的结构】里的写法。不要为了改头像去动气泡。\n' +
   '6. 铺在聊天背景上的小字背景。私聊在角色设置 → 美化，群聊在群设置 → 美化，都叫「小字背景」，能改颜色和透明度。用户要改这一层时，优先在 set_css 里写 inkColor（#rrggbb）和 inkOpacity（0～100），不要写一整段 CSS。仿 siya（#appChatRoom.cr-qb-in-nav）没有这层底。默认是白、42%。只有用户还要改圆角或内边距时才写 CSS，并加 !important。\n' +
   '   这三块是同一层底，选择器要写全，并加 !important，否则盖不住：\n' +
@@ -166,7 +177,7 @@ var ASSISTANT_ZONE_HINT =
   '   全站一起改：target 用 "global"，mode 用 "append"，选择器从 #appChatRoom:not(.cr-qb-in-nav) #chatMsgList 写起。\n' +
   '   只改某一个角色或某一个群：target 写那个名字，选择器同样从 #appChatRoom 写起，并加 !important。不要为了这一层去改全局，除非用户说所有聊天都要。\n' +
   '7. 引用 .cr-quote、版本切换 .cr-alt-switch、新消息胶囊 .cr-new-pill。各自独立。思考标题 .cr-think-head 和正文 .cr-think-body 在聊天美化的「思维链样式」里单独调。\n' +
-  '8. 输入栏 .chat-room-bottom（剧情时多一个 .drama-mode）、加号抽屉 #crPlusPanel、.cr-plus-box、.cr-plus-label、表情抽屉。普通图片 .img-bubble、表情包 .sticker-bubble、语音 .voice-bubble-inner、转账 .private-card-transfer、礼物 .private-card-gift 都不是气泡，不要用气泡的颜色盖过去。\n' +
+  '8. 输入栏 .chat-room-bottom（剧情时多一个 .drama-mode）、输入框 .cr-input、按钮 .cr-icon-btn、.cr-send-btn、.cr-emoji-btn、加号抽屉 #crPlusPanel、.cr-plus-box、.cr-plus-label、表情抽屉。图片 .img-bubble、表情包 .sticker-bubble、语音 .voice-msg、转账 .private-card-transfer、礼物 .private-card-gift、群玩法 .gp-bubble 都不是文字气泡，不要用文字气泡的颜色盖过去。\n' +
   '9. 剧情文本框和自定义格式：框画在 #dramaMsgList .chat-msg-row:not(.cr-narr-row) 上，信息区是 .cr-msg-head。只在用户要改剧情窗口时动。旁白是 .cr-narr。\n' +
   '10. 状态栏用 set_status，卡片 CSS 只管卡片自己。不要把状态栏写进聊天 CSS，也不要给群用 set_status。\n' +
   '11. 世界书是另一项权限（管理世界书）。改界面时不要顺手加、改、删条目。\n' +
@@ -781,10 +792,16 @@ function paintActionCard(card, m) {
   card.appendChild(foot);
 }
 
-var MIANIN_INTRO =
+var MIANIN_INTRO_OLD =
   '你好，我是 MianIN，也可以叫我小梦。我是眠花糖机的内置助手。\n\n' +
   '你可以问我功能在哪、怎么用，或者把报错文字发给我一起看。我也能帮你写人设、整理世界书、设计聊天界面。开启相应权限后，我可以读取近期接口报错，也可以提交世界书或美化修改，由你确认后生效。\n\n' +
   '我看不到你和其他角色的聊天，也不能替你操作小手机、恢复备份或自行打开网页。你可以用「＋ → 文件」把想让我看的资料发给我。排查报错时，发提示文字就好，API Key 不用发。';
+var MIANIN_INTRO =
+  '你好，我是小梦。下面四个按钮点开，会告诉你这句话该怎么说。不点也行，直接打字。\n\n' +
+  '改界面最常用。一句里写清：谁的（角色名、群名，或「所有聊天」）、哪个窗口（聊天还是剧情）、改哪一块、改成什么样。\n' +
+  '例如：「测试的聊天窗口，文字气泡改成浅蓝，语音和图片别动。」\n\n' +
+  '我先给你一张预览卡片。点「应用」才换上，点「忽略」就当没说。\n' +
+  '报错就把失败那一行点开，把提示发我，密钥不用发。我看不到你和别的角色的聊天。';
 
 function seedMianinIntro(char) {
   if (!isAssistantOn(char)) return;
@@ -792,8 +809,13 @@ function seedMianinIntro(char) {
   var first = history[0], next = history[1];
   // v181 将开场时间回填成旧首条消息前一毫秒；只移除能确认是补入旧聊天的开场。
   if (first && next && next.time > 1 && first.time === next.time - 1 &&
-      first.role === 'assistant' && first.content === MIANIN_INTRO) {
+      first.role === 'assistant' && (first.content === MIANIN_INTRO || first.content === MIANIN_INTRO_OLD)) {
     history.shift();
+    saveHistories();
+    first = history[0];
+  }
+  if (first && first.role === 'assistant' && first.content === MIANIN_INTRO_OLD) {
+    first.content = MIANIN_INTRO;
     saveHistories();
   }
   if (mphoneStore.load('mphone_mianin_intro_v1', false)) return;
@@ -808,22 +830,30 @@ function seedMianinIntro(char) {
 var mianinWorkTools = {
   '指南': {
     notes: [
-      '功能怎么开、在哪找，可以直接在这里问小梦。',
-      '小梦右上角齿轮 → 内置助手，可以开关世界书、美化和报错读取。修改会以操作卡提交，由你确认。'
+      '问功能在哪、怎么开。把要找的那个词写出来。',
+      '例如：「状态栏在哪关」「群里怎么发红包」「查手机密码在哪设」。',
+      '我告诉你点哪一页。我不会替你去点。'
     ]
   },
   '问题': {
     notes: [
-      '接口报错时，发「查看详情」里的提示，以及出错时做的操作。API Key 可以遮掉。',
-      '想找搬家导入的聊天档案？打开对应角色的设置 → 扩展 → 其他小手机的记录。'
+      '回复失败时，点那一行提示，把「查看详情」里的字发我，再说一下当时在做什么。',
+      '密钥打码再发。我只能看最近的报错，看不到别的聊天。'
     ]
   },
   '文件': {
-    notes: ['可以分析资料、修改已发送的文件，或制作可保存的文件。需要给小梦看原件时，用聊天的「＋ → 文件」。'],
+    notes: [
+      '先在聊天里点「＋ → 文件」把原件发来，再说要我做什么。',
+      '点下面的标签再写要求。分析是读完说要点，修改是按你的话改这份，制作是我写一份你能保存的新文件。'
+    ],
     tags: ['分析文件', '修改文件', '制作文件']
   },
   '美化': {
-    notes: ['先选要改的区域，再写角色、窗口和具体改法。续改会沿用小梦上一稿，也可以请她查看已应用的样式。'],
+    notes: [
+      '点一个标签，或直接说。一句里写清：谁的、聊天还是剧情、改哪一块、改成什么样。',
+      '例如：「测试的聊天窗口，文字气泡改成浅蓝，语音和图片别动。」',
+      '点「应用」才换上。接着改就说「上一稿圆角再小一点」。要按现在用着的样子改，点「查看已应用样式」。'
+    ],
     tags: ['聊天气泡', '剧情布局', '状态栏', '输入栏', '查看已应用样式']
   }
 };

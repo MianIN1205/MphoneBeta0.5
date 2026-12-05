@@ -76,7 +76,7 @@ function appendMsg(role, content, isTyping, targetListEl, targetEmptyEl) {
   if (isTyping) row.classList.add('cr-typing-row');
   row.appendChild(createMsgAvatar(role));
   var bubble = document.createElement('div');
-  bubble.className = 'chat-msg-bubble';
+  bubble.className = 'chat-msg-bubble cr-text-bubble';
   if (isTyping) bubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
   else setBubbleText(bubble, content, role !== 'user', list.id === 'chatMsgList');
   row.appendChild(bubble);
@@ -92,6 +92,7 @@ var MSG_HTML_RE = /<(div|span|p|br|b|i|u|s|strong|em|table|tr|td|img|style|detai
 function msgHtmlLike(s) { return MSG_HTML_RE.test(String(s || '')); }
 function setBubbleHtml(bubble, html) {
   bubble.textContent = '';
+  bubble.classList.remove('cr-text-bubble');
   bubble.classList.add('cr-html-bubble');
   var box = document.createElement('div');
   box.className = 'cr-html-box';
@@ -112,6 +113,7 @@ function setBubbleText(bubble, content, isAi, isChat) {
   }
   if (msgHtmlLike(content)) { bubble.classList.remove('cr-action-only'); setBubbleHtml(bubble, content); return; }
   bubble.classList.remove('cr-html-bubble');
+  bubble.classList.add('cr-text-bubble');
   var i = isAi ? content.indexOf('〔译〕') : -1;
   var main = i < 0 ? content : content.slice(0, i).trim();
   var big = isAi && isChat && typeof charBigBubble === 'function' && charBigBubble(charList[openingChatCharIdx]);   // 仿siya：动作留在气泡里
@@ -120,6 +122,7 @@ function setBubbleText(bubble, content, isAi, isChat) {
   // 只有动作、没有说话：这条就只是一行动作小字
   var onlyAction = i < 0 && !parts.text && (parts.before.length + parts.after.length) > 0;
   bubble.classList.toggle('cr-action-only', onlyAction);
+  bubble.classList.toggle('cr-text-bubble', !onlyAction);
   if (onlyAction) parts = { before: [], text: parts.before.concat(parts.after).join(' '), after: [] };
   if ((!isChat || big) && !onlyAction && DRAMA_DQ_RE.test(parts.text)) fillDramaText(bubble, parts.text);
   else bubble.textContent = parts.text;

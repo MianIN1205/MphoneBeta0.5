@@ -140,7 +140,7 @@ function renderBubbleTpls() {
     c.className = 'bubble-tpl' + (t.id === bubbleTplCur ? ' selected' : '');
     c.id = 'btpl-' + t.id;
     c.dataset.v = t.id;
-    c.innerHTML = '<div class="btpl-box"><div class="chat-msg-row ai"><div class="chat-msg-bubble">嗨</div></div><div class="chat-msg-row user"><div class="chat-msg-bubble">在呢</div></div></div><b></b>';
+    c.innerHTML = '<div class="btpl-box"><div class="chat-msg-row ai"><div class="chat-msg-bubble cr-text-bubble">嗨</div></div><div class="chat-msg-row user"><div class="chat-msg-bubble cr-text-bubble">在呢</div></div></div><b></b>';
     c.querySelector('b').textContent = t.name;
     c.addEventListener('click', function() {
       bubbleTplCur = t.id;
@@ -922,7 +922,7 @@ function readCharForm() {
     charAlias:        document.getElementById('charAlias').value.trim(),
     charHandle:       charHandleLimit(document.getElementById('charHandle').value.trim()),
     charBio:          document.getElementById('charBio').value.trim(),
-    charBirth:        document.getElementById('charBirth').value || '',
+    charBirth:        old.builtinAssistant && typeof MIANIN_BIRTH !== 'undefined' ? MIANIN_BIRTH : (document.getElementById('charBirth').value || ''),
     userNickname:     document.getElementById('userNickname').value.trim(),
     charPersona:      document.getElementById('charPersona').value,
     charAvatar:       old.builtinAssistant && typeof MIANIN_AVATAR !== 'undefined' ? MIANIN_AVATAR : (document.getElementById('charAvatarBox')._img || ''),

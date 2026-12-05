@@ -662,7 +662,7 @@ function grpPaintLook() {
     c.className = 'bubble-tpl' + (t.id === tpl ? ' selected' : '');
     c.id = 'gtpl-' + t.id;
     c.dataset.v = t.id;
-    c.innerHTML = '<div class="btpl-box"><div class="chat-msg-row ai"><div class="chat-msg-bubble">嗨</div></div><div class="chat-msg-row user"><div class="chat-msg-bubble">在呢</div></div></div><b></b>';
+    c.innerHTML = '<div class="btpl-box"><div class="chat-msg-row ai"><div class="chat-msg-bubble cr-text-bubble">嗨</div></div><div class="chat-msg-row user"><div class="chat-msg-bubble cr-text-bubble">在呢</div></div></div><b></b>';
     c.querySelector('b').textContent = t.name;
     c.addEventListener('click', function() {
       e.bubble.tpl = t.id;

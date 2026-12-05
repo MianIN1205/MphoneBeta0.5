@@ -35,7 +35,7 @@
 #appChatRoom.is-group .cr-plus-item[data-func="查手机"], #appChatRoom.is-group .cr-plus-item[data-func="一起看"] { display: none; }
 #appChatRoom.is-group.cr-drama .cr-plus-item.group-only { display: none; }
 
-/* 投票 / 抽奖 / 红包卡片：不用气泡的底色 */
+/* 投票 / 抽奖 / 红包：外壳都不垫文字气泡。种类在外壳和卡片上各标一次：.gp-vote / .gp-lottery / .gp-hb */
 #appChatRoom #chatMsgList .chat-msg-bubble.gp-bubble { background: none !important; padding: 0 !important; box-shadow: none !important; border: none !important; max-width: 72%; }
 #appChatRoom #chatMsgList .chat-msg-bubble.gp-bubble::before, #appChatRoom #chatMsgList .chat-msg-bubble.gp-bubble::after { display: none !important; }
 .gp-card { width: 220px; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 2px 10px rgba(180, 120, 140, 0.14); font-size: 13px; color: #5a4650; text-align: left; white-space: normal; }

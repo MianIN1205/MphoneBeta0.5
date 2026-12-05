@@ -367,6 +367,9 @@ function zoneLabel(tz) {
   return o ? o.textContent : tz;
 }
 // 生日：「3 月 12 日（今年 24 岁）」；离生日还有几天（0 = 今天，-1 = 不在 7 天内）
+function charBirthOf(char) {
+  return char && char.builtinAssistant && typeof MIANIN_BIRTH === 'string' ? MIANIN_BIRTH : ((char && char.charBirth) || '');
+}
 function birthText(s) {
   var m = String(s || '').match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (!m) return '';
@@ -424,7 +427,7 @@ function realWorldContext(char, hist) {
   if (typeof lifeContextLines === 'function') lifeContextLines(char).forEach(function(l) { lines.push(l); });   // TA 的今天、记着要关心的事（js/char/life.js）
   // 生日临近（7 天内）：今天是谁的生日、还有几天
   var rememberedBirthday = importantDateContext(char, hist).birthday;
-  var bc = birthDaysLeft(char.charBirth), bu = rememberedBirthday ? birthDaysLeft('2000-' + rememberedBirthday) : -1;
+  var bc = birthDaysLeft(charBirthOf(char)), bu = rememberedBirthday ? birthDaysLeft('2000-' + rememberedBirthday) : -1;
   if (bc === 0) lines.push('今天是你的生日。');
   else if (bc > 0) lines.push('再过 ' + bc + ' 天是你的生日。');
   if (bu === 0) lines.push('今天是{{user}}的生日！');
@@ -550,7 +553,7 @@ function buildCharExtra(char) {
   if (name) extra += '你的名字是：' + name + '。\n';
   if (!fixed && char.charHandle) extra += '你使用的网名：' + char.charHandle + '。\n';
   if (persona)           extra += '你的人设：\n' + persona + '\n';
-  if (char.charBirth)    extra += '你的生日：' + birthText(char.charBirth) + '\n';
+  if (charBirthOf(char)) extra += '你的生日：' + birthText(charBirthOf(char)) + '\n';
   if ((char.selfFacts || []).length) extra += '你在聊天里补充过的自己（也是你的设定，要一直保持一致）：\n' + char.selfFacts.map(function(f) { return '- ' + f; }).join('\n') + '\n';
   var acc = resolveCharAccount(char);
   if (acc.nickname)      extra += '用户的名字是：' + acc.nickname + '。\n';

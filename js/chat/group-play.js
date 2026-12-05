@@ -62,9 +62,10 @@ function appendPlayMsg(role, m, list, empty) {
 function gpPaint(m) {
   var b = m._bubble, p = m.play;
   if (!b) return;
+  b.className = 'chat-msg-bubble gp-bubble' + (p && (p.kind === 'vote' || p.kind === 'lottery' || p.kind === 'hb') ? ' gp-' + p.kind : '');
   b.innerHTML = '';
   var card = document.createElement('div');
-  card.className = 'gp-card gp-' + p.kind;
+  card.className = 'gp-card' + (p && p.kind ? ' gp-' + p.kind : '');
   b.appendChild(card);
   if (p.kind === 'vote') gpPaintVote(m, card);
   else if (p.kind === 'lottery') gpPaintLottery(m, card);
