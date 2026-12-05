@@ -272,6 +272,7 @@ function renderWidgets() {
           if (w.type === 'anniv') openAnnivScreen();
           else if (w.type === 'photo') { var src = w.image || widgetLatestPhoto(); if (src) openImgViewer(src, { source: '桌面小组件' }); }
           else if (w.type === 'vinyl' && w.image) openVinylCover(w);
+          else if (w.type === 'capsule') { openWidgetEdit(w); activateWidgetField(event.target); }
         });
       })(it.widget);
       deskGrid.appendChild(el);

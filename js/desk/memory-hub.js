@@ -375,7 +375,7 @@ function hubCharDialog(c) {
     '<div class="pf-radio-row" data-k="modes"><button class="pf-radio-btn" data-val="">默认的</button><button class="pf-radio-btn" data-val="own">单独的</button><button class="pf-radio-btn" data-val="off">不同步</button></div>' +
     '<div class="auto-hint" data-k="hint" style="margin:6px 2px 8px;"></div>' +
     '<div data-k="own"><div class="field-label">记忆库网址</div><input class="field-input" data-k="url" type="url" placeholder="https://……workers.dev" autocomplete="off" spellcheck="false">' +
-    '<div class="field-label">密码</div><input class="field-input" data-k="pass" type="password" placeholder="在那个记忆库网页里设的密码" autocomplete="off"></div>' +
+    '<div class="field-label">密码</div><input class="field-input" data-k="pass" type="text" data-secret="1" placeholder="在那个记忆库网页里设的密码" autocomplete="off" spellcheck="false" autocapitalize="off"></div>' +
     '<div data-k="nameBox"><div class="field-label">在记忆库里叫</div><input class="field-input" data-k="name" maxlength="40" autocomplete="off">' +
     '<div class="auto-hint" style="margin:4px 2px 0;">记忆库靠名字认出是谁。别的小手机里 TA 叫别的名字时填这里，两边写一样就对上了。单独的记忆库不用填，里面的都算 TA 的。</div></div>' +
     '<div class="auto-hint" data-k="msg" style="margin:8px 2px 0;color:#c25a7e;min-height:16px;"></div>' +

@@ -159,7 +159,7 @@ function renderFeedInbox() {
     paintAvatar(avatar, image, owner?.charAvatarColor);
     if (!image) avatar.textContent = Array.from(item.author.name || '·')[0];
     var title = document.createElement('strong'), detail = document.createElement('span'), time = document.createElement('small');
-    title.textContent = item.author.name + (item.author.type === 'npc' ? '（NPC）' : '') + ' ' + item.action;
+    title.textContent = item.author.name + ' ' + item.action;
     detail.textContent = item.comment?.text || item.post.text || '图片动态';
     time.textContent = item.time ? feedTimeText(item.time) : '';
     row.append(avatar, title, detail, time);

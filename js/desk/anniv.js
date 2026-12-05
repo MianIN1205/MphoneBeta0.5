@@ -306,11 +306,47 @@ document.getElementById('annivDelete').addEventListener('click', function() {
   });
 });
 
+function annivSyncLookWall() {
+  var wrap = document.querySelector('#annivLookOverlay .widget-preview-wrap');
+  var phone = document.querySelector('.phone');
+  var overlay = document.getElementById('annivLookOverlay');
+  if (!wrap || !phone || !overlay || !overlay.classList.contains('open')) return;
+  if (wrap.getBoundingClientRect().width < 2) { requestAnimationFrame(annivSyncLookWall); return; }
+  var wall = wrap.querySelector('.anniv-look-wall');
+  if (!wall) {
+    wall = document.createElement('div');
+    wall.className = 'anniv-look-wall';
+    wrap.insertBefore(wall, wrap.firstChild);
+  }
+  var cs = getComputedStyle(phone);
+  var img = cs.backgroundImage;
+  wall.style.backgroundImage = img && img !== 'none' ? img : 'none';
+  wall.style.backgroundSize = cs.backgroundSize || 'cover';
+  wall.style.backgroundPosition = cs.backgroundPosition || 'center';
+  var blur = (typeof mphoneStore !== 'undefined') ? Number(mphoneStore.load('mphone_wp_blur', 0)) || 0 : 0;
+  wall.style.filter = blur ? 'blur(' + blur + 'px)' : '';
+  var zoom = parseFloat(cs.zoom);
+  if (!zoom || !isFinite(zoom)) zoom = 1;
+  var pr = phone.getBoundingClientRect();
+  var wr = wrap.getBoundingClientRect();
+  var face = document.querySelector('.desk-widget[data-widget-type="anniv"] .widget-face')
+    || document.querySelector('.desk-widget[data-widget-type="anniv"]');
+  var fr = face && face.getBoundingClientRect();
+  var phoneW = pr.width / zoom, phoneH = pr.height / zoom;
+  wall.style.width = phoneW + 'px';
+  wall.style.height = phoneH + 'px';
+  var cx = fr && fr.width > 2 ? (fr.left + fr.width / 2 - pr.left) / zoom : phoneW / 2;
+  var cy = fr && fr.height > 2 ? (fr.top + fr.height / 2 - pr.top) / zoom : phoneH / 2;
+  wall.style.left = ((wr.width / zoom) / 2 - cx) + 'px';
+  wall.style.top = ((wr.height / zoom) / 2 - cy) + 'px';
+}
 function annivPaintLookPreview() {
   var box = document.getElementById('annivLookPreview');
-  if (!box || typeof buildWidget !== 'function') return;
-  box.innerHTML = '';
-  box.appendChild(buildWidget({ type: 'anniv', style: 'avatars' }));
+  if (box && typeof buildWidget === 'function') {
+    box.innerHTML = '';
+    box.appendChild(buildWidget({ type: 'anniv', style: 'avatars' }));
+  }
+  annivSyncLookWall();
 }
 function annivMarkText(raw) {
   var chars = Array.from(String(raw || '').replace(/\s/g, ''));
@@ -339,8 +375,8 @@ function syncAnnivLookForm() {
 }
 var annivLookOverlay = document.getElementById('annivLookOverlay');
 document.getElementById('annivLookBtn').addEventListener('click', function() {
-  syncAnnivLookForm();
   annivLookOverlay.classList.add('open');
+  syncAnnivLookForm();
 });
 document.getElementById('annivLookDone').addEventListener('click', function() { annivLookOverlay.classList.remove('open'); });
 closeOnBackdrop(annivLookOverlay);

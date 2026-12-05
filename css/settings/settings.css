@@ -98,6 +98,10 @@
 
 .field-input::placeholder { color: #ccc; }
 
+/* 密钥不用 type=password：页面里还有角色名字，Chrome 会在退出角色设置时当成登录表单，弹出保存密码 */
+input[data-secret] { -webkit-text-security: disc; }
+input[data-secret].revealed { -webkit-text-security: none; }
+
 /* 密码行 */
 .field-password-row {
   display: flex; align-items: center;

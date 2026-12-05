@@ -522,7 +522,7 @@ function renderMcpTakeout() {
   var box = document.getElementById('mcpTakeoutList');
   if (!box || !MCP_TAKEOUT) return;   // 上面第一次画服务器列表时这里还没定义，最后会再画一次
   var previous = new Map(Array.from(box.children, function(card) {
-    var input = card.querySelector('input[type=password]');
+    var input = card.querySelector('input[data-secret]');
     return [card.dataset.provider, { open: card.open, token: input.value }];
   }));
   box.innerHTML = '';
@@ -536,7 +536,7 @@ function renderMcpTakeout() {
     card.innerHTML = '<summary><span class="auto-row-label"></span><span class="mcp-server-status mcp-provider-state"></span></summary>' +
       '<div class="setting-fold-body"><div class="mcp-provider-setting"><div class="auto-hint mcp-takeout-desc"></div><label class="st-toggle-wrap"><input type="checkbox"><span class="st-toggle-slider"></span></label></div>' +
       '<div class="mcp-server-status mcp-provider-message" role="status"></div>' +
-      '<input class="field-input" type="password" aria-label="品牌令牌" autocomplete="off" placeholder="粘贴官方网页里拿到的令牌">' +
+      '<input class="field-input" type="text" data-secret="1" aria-label="品牌令牌" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="粘贴官方网页里拿到的令牌">' +
       '<div class="mcp-connection-actions"><button type="button" class="action-btn btn-apply mcp-to-get">获取令牌</button><button type="button" class="action-btn btn-apply mcp-to-conn">保存并连接</button></div></div>';
     card.querySelector('.auto-row-label').textContent = p.icon + ' ' + p.name;
     card.querySelector('.mcp-takeout-desc').textContent = p.desc;
@@ -559,7 +559,7 @@ function renderMcpTakeout() {
     var message = card.querySelector('.mcp-provider-message');
     message.textContent = state === 'error' ? st.text : '';
     message.hidden = state !== 'error';
-    var tok = card.querySelector('input[type=password]');
+    var tok = card.querySelector('input[data-secret]');
     tok.value = draft ? draft.token : sv ? sv.token : '';
     card.querySelector('.mcp-to-conn').disabled = state === 'busy';
     card.querySelector('.mcp-to-get').addEventListener('click', function() { window.open(p.tokenUrl, '_blank'); });

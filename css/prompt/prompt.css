@@ -7,13 +7,17 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 10px 16px 0;
+  padding: 10px 16px 14px;
   overflow: hidden;
 }
 
+#appPrompt {
+  box-sizing: border-box;
+  padding-bottom: 18px;
+}
 #appPrompt > .settings-version {
   flex: none;
-  padding-bottom: 10px;
+  padding-bottom: 6px;
 }
 
 .prompt-tab-row {

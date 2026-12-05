@@ -169,6 +169,7 @@
 .vinyl-arm { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.28)); }
 
 /* 胶囊（2×2，像用户给的「液态胶囊」）：没有外框，上下两颗白色半透明胶囊，一颗图在左、一颗图在右，最上面可选一行标题 */
+.desk-widget[data-widget-type="capsule"] { cursor: pointer; }
 .widget-face.type-capsule {
   padding: 6px 0; gap: 10px; justify-content: center; overflow: visible;
   background: none !important; border: none; box-shadow: none;   /* 不要外面的框（用户要的），两颗胶囊直接放在桌面上 */

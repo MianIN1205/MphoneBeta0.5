@@ -90,6 +90,13 @@
 .anniv-look-row .st-toggle-wrap { margin-left: 2px; }
 .anniv-look-hint { margin: 2px 0 0 70px; font-size: 10px; line-height: 1.4; color: #b0a0a6; }
 #annivLookOverlay .mine-acc-modal { overflow-y: auto; gap: 8px; }
+#annivLookOverlay .widget-preview-wrap {
+  position: relative; overflow: hidden; background: #f4f2f3;
+}
+.anniv-look-wall {
+  position: absolute; z-index: 0; pointer-events: none; background-repeat: no-repeat;
+}
+#annivLookPreview { position: relative; z-index: 1; }
 #annivLookPreview .widget-face { width: 148px; height: 148px; --face: 148px; }
 .anniv-info { flex: 1; min-width: 0; }
 .anniv-title { font-size: 14px; font-weight: 600; color: #444; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
