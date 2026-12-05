@@ -11,7 +11,7 @@ var STATUS_HISTORY_DRAMA = 5;   // 剧情窗口只看最近 5 条（用户要的
 // 一条状态栏画成什么样：第一次画好就存在这条消息上（m.statusHtml / m.statusLined），以后打开面板直接用，不再每次跑正则（用户要的，像 ovo 那样存渲染好的；
 // 以前每次打开都重新匹配，复杂的正则会卡）。之后改了美化，旧的几条保持当时的样子，新的照新写法画
 function statusBodyOf(char, look, m) {
-  if (typeof m.statusHtml === 'string') return { body: m.statusHtml, lined: !!m.statusLined, cached: true };
+  if (typeof m.statusHtml === 'string' && !(m.statusLined && /<\/?\s*状态栏\s*>|\[\/?\s*状态栏\s*\]|<\/?\s*status\s*>|\[\/?\s*status\s*\]/i.test(m.statusHtml))) return { body: m.statusHtml, lined: !!m.statusLined, cached: true };
   var spec = statusSpec(look), rx = spec ? statusRegexRender(spec, m.status) : null, body, lined = false;
   if (rx) body = statusSafeHtml(fillMacros(rx, char));
   else if (statusIsHtml(m.status)) body = statusSafeHtml(fillMacros(m.status, char));
@@ -112,9 +112,16 @@ function statusStreamCut(char, text, drama) {
 
 // 以前 AI 直接写的整段 HTML（开头就是标签）；字段内容里夹着的标签不算，填模板时会被转义
 function statusIsHtml(s) { return /^\s*<[a-z!]/i.test(s); }
-// 「心情：… | 位置：…」这种纯文字的状态：每个字段一行
+// 「心情：… | 位置：…」这种纯文字的状态：每个字段一行。外层的状态栏标签不画出来
+function statusPlainText(s) {
+  return String(s || '')
+    .replace(/<\/?\s*状态栏\s*>/g, '')
+    .replace(/\[\/?\s*状态栏\s*\]/g, '')
+    .replace(/<\/?\s*status\s*>/gi, '')
+    .replace(/\[\/?\s*status\s*\]/gi, '');
+}
 function statusTextHtml(s) {
-  return s.split('|').map(function(x) { return x.trim(); }).filter(Boolean).map(function(x) {
+  return statusPlainText(s).split('|').map(function(x) { return x.trim(); }).filter(Boolean).map(function(x) {
     var d = document.createElement('div');
     d.textContent = x;
     return d.outerHTML;
@@ -158,6 +165,12 @@ function statusPanelAvailable(char) {
 
 function statusCardMarkup(look, body) {
   return statusFontFollow('<style>:host{display:block}' + (look.statusCss || '') + '</style>' + body);
+}
+// 自己画的模板自己带样子，面板不再垫一层白底；小手机自带的模板和纯文字线条本仍用原来的卡片
+function statusCardClass(look, lined, system) {
+  var tpl = !system && !lined && look && typeof statusTplOf === 'function' ? String(statusTplOf(look) || '') : '';
+  var own = !!(look && look.statusCss) || (!!tpl && tpl !== DEFAULT_STATUS_TPL);
+  return 'cr-status-card' + (lined ? ' cr-status-lined' : '') + (!lined && !system && own ? ' cr-status-free' : '');
 }
 
 function syncDramaInlineStatus(row, char, prefs, look) {
@@ -217,13 +230,14 @@ function statusPreviewEl(a) {
 }
 // 照一套状态栏写法画一张卡片（和面板里一样放进 Shadow DOM）：有最近一条状态栏就用它；没有时（needLast = false）把模板里的 $1、$2 换成「…」画个样子
 function statusCardEl(char, look, sample, system) {
-  var hist = sample ? [] : (char && chatHistories[char.id]) || [];
-  var last = sample ? { status: '时间：15:30|地点：窗边|心情：轻松' } : null;
+  var hist = (char && chatHistories[char.id]) || [];
+  var last = null;
   for (var i = hist.length - 1; i >= 0; i--) if (hist[i] && hist[i].status && !hist[i].recalled) { last = hist[i]; break; }
   var spec = statusSpec(look);
   if (!last && (!spec || !spec.tpl)) return null;
   if (!last) last = { status: '' };
   var rx = !system && last.status && spec ? statusRegexRender(spec, last.status) : null, body, lined = false;
+  // 设置预览：最近一条对得上就填进这套模板；对不上就画模板本身（$1 写成「示例」）。不要退回旧的线条纸，那张纸看起来还是默认状态栏
   if (!rx && spec && spec.tpl && (sample || !last.status)) {
     rx = String(spec.tpl).replace(/\$\d+|\{\{\s*match\s*\}\}/gi, sample ? '示例' : '…');
   }
@@ -237,7 +251,7 @@ function statusCardEl(char, look, sample, system) {
   var wrap = document.createElement('div');
   wrap.className = 'cr-action-status-preview';
   var card = document.createElement('div');
-  card.className = 'cr-status-card' + (lined ? ' cr-status-lined' : '');
+  card.className = statusCardClass(look, lined, system);
   card.attachShadow({ mode: 'open' }).innerHTML = statusCardMarkup(look, body);
   wrap.appendChild(card);
   return wrap;
@@ -285,7 +299,7 @@ function renderStatusPanel() {
     var sb = statusBodyOf(char, look, m), body = sb.body, lined = sb.lined;
     if (!sb.cached) newCache = true;
     var card = document.createElement('div');
-    card.className = 'cr-status-card' + (lined ? ' cr-status-lined' : '');
+    card.className = statusCardClass(look, lined, false);
     var root = card.attachShadow({ mode: 'open' });
     var cardHtml = statusCardMarkup(look, body);
     root.innerHTML = cardHtml;

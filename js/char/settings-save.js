@@ -3,6 +3,7 @@
 // 返回时丢弃设置草稿
 backCharSetting.addEventListener('click', function() {
   clearTimeout(csLookTimer);
+  if (typeof statusHoldEnd === 'function') statusHoldEnd();
   rememberCsView();
   appCharSetting.classList.remove('active');
   var opened = appChatRoom.classList.contains('active') ? charList[openingChatCharIdx] : null;
@@ -77,6 +78,7 @@ charSaveBtn.addEventListener('click', function() {
     syncCharCircle(data);
     saveCharList();
     renderChatCharList();
+    if (typeof statusHoldEnd === 'function') statusHoldEnd();
     appCharSetting.classList.remove('active');
     // 新卡片发光效果
     var newCard = document.querySelector('#contactList .chat-char-card[data-index="' + (charList.length - 1) + '"]');
@@ -98,6 +100,7 @@ charSaveBtn.addEventListener('click', function() {
     }
     renderChatCharList();
     // 编辑模式：保存后同样关闭界面
+    if (typeof statusHoldEnd === 'function') statusHoldEnd();
     rememberCsView();
     appCharSetting.classList.remove('active');
   }
@@ -162,6 +165,7 @@ charDelOkBtn.addEventListener('click', function() {
   saveCharList();
   applyChatRoomStyle(null);
   renderChatCharList();
+  if (typeof statusHoldEnd === 'function') statusHoldEnd();
   appCharSetting.classList.remove('active');
   appChatRoom.classList.remove('active');
   editingCharIndex = -1;
