@@ -405,7 +405,7 @@ document.getElementById('appearanceExport').addEventListener('click', function()
   offerBackupFile({
     blob: new Blob([JSON.stringify({ app: 'mphone', type: 'appearance', version: 1, data: data })],
       { type: 'application/json' }),
-    name: '眠花糖机外观.json'
+    name: museFileName('外观')
   }, false);
 });
 

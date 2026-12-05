@@ -195,8 +195,8 @@ document.getElementById('charCardOutBtn').addEventListener('click', function() {
   if (editingCharIndex < 0) { showExportResult(false, '请先保存角色。'); return; }
   var c = charList[editingCharIndex], card = charToCard(c), json = JSON.stringify(card), name = (c.charAlias || c.charName || '角色').replace(/[\\/:*?"<>|]/g, '_');
   charAvatarPng(c.charAvatar).then(function(buf) {
-    if (buf) return shareOrDownload(new Blob([pngWithCard(buf, json)], { type: 'image/png' }), name + '.png');
-    return shareOrDownload(new Blob([JSON.stringify(card, null, 1)], { type: 'application/json' }), name + '.json');
+    if (buf) return shareOrDownload(new Blob([pngWithCard(buf, json)], { type: 'image/png' }), 'muse-' + name + '.png');
+    return shareOrDownload(new Blob([JSON.stringify(card, null, 1)], { type: 'application/json' }), museFileName(name));
   }).catch(function(err) {
     console.warn('[Mphone] 导出角色卡失败', err);
     showExportResult(false, '无法准备角色卡文件，请重试。');

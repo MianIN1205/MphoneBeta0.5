@@ -64,8 +64,9 @@ function addCssFileButton(box, label, run) {
 }
 addCssFileButton(customCssPresetBox, '导出', function() {
   if (!customCssInput.value.trim()) { showExportResult(false, '当前窗口还没有 CSS。'); return; }
+  var hit = cssPresets.filter(function(x) { return x.css === customCssInput.value; })[0];
   var role = document.getElementById('charAlias').value.trim() || document.getElementById('charName').value.trim() || '角色';
   var view = csLookView === 'drama' ? '剧情' : '聊天';
-  var name = (role + '-' + view).replace(/[\\/:*?"<>|]/g, '_') + '.css';
-  downloadExport(new Blob([customCssInput.value], { type: 'text/css;charset=utf-8' }), name);
+  var title = (hit && hit.name) || (role + '-' + view);
+  mphoneExportFile('css-presets', { items: [{ name: title, css: customCssInput.value }] }, title);
 });

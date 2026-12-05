@@ -763,8 +763,8 @@ document.getElementById('grpLookExport').addEventListener('click', function() {
     showAvatar: document.getElementById('grpShowAv').checked, headAvatar: document.getElementById('grpHeadAv').checked
   }), customCss: document.getElementById('grpCss').value };
   if (e.drama) out.drama = e.drama;
-  var json = JSON.stringify(out), base = '眠花糖机美化' + (out.name ? '_' + out.name : '');
-  downloadExport(new Blob([json], { type: 'application/json' }), base + '.json');
+  var json = JSON.stringify(out);
+  downloadExport(new Blob([json], { type: 'application/json' }), museFileName('美化' + (out.name ? '-' + out.name : '')));
 });
 document.getElementById('grpLookImport').addEventListener('click', function() {
   var f = document.getElementById('grpLookFile');

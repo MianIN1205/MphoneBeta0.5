@@ -122,8 +122,8 @@ function backupFileName(ext, charName) {
   var date = [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join('-');
   var name = charName
     ? String(charName).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() + '角色备份'
-    : 'mphone完整备份';
-  return name + '_' + date + '.' + ext;
+    : '完整备份';
+  return 'muse-' + name + '_' + date + '.' + ext;
 }
 
 function backupRecord(value) {

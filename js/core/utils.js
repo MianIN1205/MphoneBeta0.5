@@ -445,10 +445,15 @@ function showToast(msg, type, options) {
 })();
 
 // 分类导出 / 导入（用户要的：能自定义的东西都能按分类单独导出、导入，方便备份和分享）：文件是 { app: 'mphone', type, version, … }
+function museFileName(name) {
+  var base = String(name || '导出').replace(/[\\/:*?"<>|]/g, '_').replace(/\.json$/i, '').trim() || '导出';
+  if (!/^muse-/i.test(base)) base = 'muse-' + base;
+  return base + '.json';
+}
 function mphoneExportFile(type, data, name) {
   try {
     var obj = Object.assign({ app: 'mphone', type: type, version: 1, exportedAt: Date.now() }, data);
-    downloadExport(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }), String(name).replace(/[\\/:*?"<>|]/g, '_') + '.json');
+    downloadExport(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }), museFileName(name));
   } catch (err) {
     console.warn('[Mphone] 无法生成导出文件', err);
     showExportResult(false, '无法生成导出文件，请重试。');
