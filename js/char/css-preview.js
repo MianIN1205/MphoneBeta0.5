@@ -32,8 +32,27 @@ function cssPreviewMsgs(drama) {
     return Object.assign(message, { time: start + index * 12000, _floor: index + 1 });
   });
 }
+var cssPreviewSheetCache = new WeakMap();
 function cssPreviewSheets() {
-  return Array.prototype.map.call(document.querySelectorAll('link[rel="stylesheet"]'), function(l) { return '<link rel="stylesheet" href="' + l.href + '">'; }).join('');
+  return Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(function(link) {
+    if (link.disabled) return '';
+    var cached = cssPreviewSheetCache.get(link);
+    if (cached && cached.href === link.href) return cached.html;
+    var href = link.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    var fallback = '<link rel="stylesheet" href="' + href + '">';
+    try {
+      if (!link.sheet) return fallback;
+      if (link.media && link.media !== 'all') {
+        var media = link.media.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+        return '<link rel="stylesheet" href="' + href + '" media="' + media + '">';
+      }
+      var css = Array.from(link.sheet.cssRules, function(rule) { return rule.cssText; }).join('\n');
+      // 含路径的表保留链接，让字体、图片和导入仍以原文件为基准。
+      var html = /url\s*\(|@import/i.test(css) ? fallback : '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>';
+      cssPreviewSheetCache.set(link, { href: link.href, html: html });
+      return html;
+    } catch (_) { return fallback; }
+  }).join('');
 }
 // 聊天室：复制一份真的结构，把消息列表换成那个角色的几条
 function cssPreviewRoomHtml(a, c) {
@@ -180,7 +199,7 @@ function cssMiniPreview(a) {
   var doc = shell + (p.room ? p.room.outerHTML : p.html) + live + tail;
   var box = cssPreviewFrame(doc, H);
   var open = actionLookPreviewButton(function() {
-    return cssPreviewFrame(doc, expandedHeight);
+    return cssPreviewFrame(doc, expandedHeight, true);
   }, !!p.room);
   open.className = 'cr-css-preview-open';
   var label = document.createElement('span');
@@ -199,25 +218,65 @@ function cssPreviewLiveScript() {
     'if(plus&&panel){var show=!panel.classList.contains("open");panel.classList.toggle("open",show);if(bar)bar.classList.toggle("panel-open",show);if(plusBtn)plusBtn.classList.toggle("active",show);if(show&&voice)voice.classList.remove("open");}' +
     '});})();<\/script>';
 }
-function cssPreviewFrame(doc, height) {
+var cssPreviewPending = new WeakMap(), cssPreviewWindows = new WeakMap();
+var cssPreviewVisibility = typeof IntersectionObserver === 'function' ? new IntersectionObserver(function(entries, observer) {
+  entries.forEach(function(entry) {
+    if (entry.isIntersecting) { observer.unobserve(entry.target); startCssPreview(entry.target); }
+    else if (!entry.target.isConnected) observer.unobserve(entry.target);
+  });
+}, { rootMargin: '200px' }) : null;
+var cssPreviewSize = typeof ResizeObserver === 'function' ? new ResizeObserver(function(entries, observer) {
+  entries.forEach(function(entry) {
+    if (entry.target.isConnected) fitCssPreview(entry.target);
+    else observer.unobserve(entry.target);
+  });
+}) : null;
+function revealCssPreview(box) {
+  box.classList.add('loaded');
+  box.removeAttribute('aria-busy');
+  fitCssPreview(box);
+}
+window.addEventListener('message', function(event) {
+  if (event.data !== 'muse-css-preview-ready') return;
+  var box = cssPreviewWindows.get(event.source);
+  if (box) revealCssPreview(box);
+});
+function startCssPreview(box) {
+  var doc = cssPreviewPending.get(box);
+  if (!box.isConnected || !doc) return;
+  cssPreviewPending.delete(box);
+  var frame = box.querySelector('iframe');
+  cssPreviewWindows.set(frame.contentWindow, box);
+  frame.addEventListener('load', function() { revealCssPreview(box); }, { once: true });
+  var ready = '<script>document.addEventListener("DOMContentLoaded",function(){parent.postMessage("muse-css-preview-ready","*")},{once:true});</script>';
+  var end = doc.lastIndexOf('</body>');
+  frame.srcdoc = end < 0 ? doc + ready : doc.slice(0, end) + ready + doc.slice(end);
+  fitCssPreview(box);
+}
+function cssPreviewFrame(doc, height, eager) {
   var box = document.createElement('div');
   box.className = 'cr-css-preview';
   box.style.setProperty('--look-preview-height', height + 'px');
   box.style.aspectRatio = '390 / ' + height;
+  box.setAttribute('aria-busy', 'true');
   var frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.setAttribute('tabindex', '-1');
   frame.title = '美化效果';
-  frame.srcdoc = doc;
-  frame.addEventListener('load', function() { fitCssPreview(box); }, { once: true });
-  box.appendChild(frame);
-  requestAnimationFrame(function() { fitCssPreview(box); });
+  var waiting = document.createElement('span');
+  waiting.className = 'cr-css-preview-wait';
+  waiting.textContent = '正在加载美化预览…';
+  box.append(frame, waiting);
+  cssPreviewPending.set(box, doc);
+  if (cssPreviewSize) cssPreviewSize.observe(box);
+  if (eager || !cssPreviewVisibility) requestAnimationFrame(function() { startCssPreview(box); });
+  else cssPreviewVisibility.observe(box);
   return box;
 }
 
 function fitCssPreview(box) {
   if (!box || !box.clientWidth) return;
-  box.firstElementChild.style.transform = 'scale(' + (parseFloat(getComputedStyle(box).width) / 390) + ')';
+  box.querySelector('iframe').style.transform = 'scale(' + (parseFloat(getComputedStyle(box).width) / 390) + ')';
   box.classList.add('ready');
 }
 

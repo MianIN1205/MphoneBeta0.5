@@ -73,7 +73,10 @@
 /* MianIN 改样式的卡片里：缩小版效果图（js/char/css-preview.js）和「看代码」 */
 .cr-css-preview { position: relative; width: 230px; max-width: 100%; overflow: hidden; border-radius: 12px; margin: 4px 0 6px; }
 .cr-css-preview iframe { position: absolute; left: 0; top: 0; width: 390px; height: var(--look-preview-height); border: 0; transform-origin: 0 0; pointer-events: none; visibility: hidden; }
-.cr-css-preview.ready iframe { visibility: visible; }
+.cr-css-preview { background: rgba(218, 169, 191, 0.12); }
+.cr-css-preview-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #8a6a76; font-size: 12px; }
+.cr-css-preview.loaded.ready iframe { visibility: visible; }
+.cr-css-preview.loaded.ready .cr-css-preview-wait { display: none; }
 .cr-css-preview-open { position: absolute; inset: 0; padding: 7px; border: 0; border-radius: inherit; background: transparent; cursor: zoom-in; display: flex; align-items: flex-end; justify-content: flex-end; }
 .cr-css-preview-open span { padding: 4px 8px; border-radius: 10px; background: #fff8f2f5; color: #704d60; font: inherit; font-size: 11px; font-weight: 600; box-shadow: 0 1px 5px #38213029; }
 .cr-css-preview-open:focus-visible { outline: 2px solid #a45c7a; outline-offset: -2px; }

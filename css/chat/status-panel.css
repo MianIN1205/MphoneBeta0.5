@@ -59,8 +59,9 @@
   background: transparent; border: none; padding: 0; border-radius: 0;
   box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
 }
-/* 只有文字的状态：线条本卡片（左边一道红边线，文字落在横线上） */
-.cr-status-panel .cr-status-card.cr-status-lined {
+/* 纯文本状态卡的纸底在聊天和设置预览复用。 */
+.cr-status-panel .cr-status-card.cr-status-lined,
+.cr-action-status-preview .cr-status-card.cr-status-lined {
   background-color: rgba(255,253,247,0.94);
   background-image:
     linear-gradient(to right, transparent 26px, rgba(232,150,160,0.55) 26px, rgba(232,150,160,0.55) 27px, transparent 27px),
