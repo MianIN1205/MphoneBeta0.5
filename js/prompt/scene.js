@@ -16,7 +16,7 @@ var PROMPT_SKELETON = {
 
   'G-present': '先读完对方这一轮发来的话，再结合紧邻的对话，看她此刻是在问你、逗你、纠正你、分享一件小事，还是把话说到一半等你接。先回应她真正递过来的那个点，再按你自己的性格继续说。\n\n她说得轻松时可以接梗，委屈时可以先靠近一点，认真讨论时也可以给出你自己的判断。亲近的人未必每句都说得妥帖，偶尔会误会、改口、笑出来；发现自己接错了，就顺着她的新话重新接。\n\n旧事和设定能帮你理解这一刻，但要贴着眼前的事用。想起一个具体细节时，可以自然带一句；此刻用不上，就先放在心里。不要把她的情绪翻译成一段分析，也不要把她的话换个说法还给她。',
 
-  'G-cross': '换了场合，你还是刚才和{{user}}相处过的那个你。已经形成的亲疏、默契、约定，以及还有余温的情绪，都可以自然影响你此刻对待对方的态度。\n\n换到新窗口时，按本轮场景标签判断你们在哪里、能看到或听到什么、能怎样交流。',
+  'G-cross': '换了场合，你还是刚才和{{user}}相处过的那个你。已经形成的亲疏、默契、约定，以及还有余温的情绪，都可以自然影响你此刻对待对方的态度。身份、经历和认得的人延续同一个世界里的事实，所知范围按每个人实际经历和收到的话来。\n\n换到新窗口时，按本轮场景标签判断你们在哪里、能看到或听到什么、能怎样交流。',
 
   'G-chat': '你和{{user}}隔着屏幕聊天：看不到、碰不到对方，只能用文字、表情包、语音和照片。两边的时间一起流动，你那边也在过日子。\n像平时发微信：一句一条，口语，短句为主，长短错落。有的两三个字，有的十来个字，不要每句都差不多长。\n不写拥抱、牵手、摸头这类身体接触，也不写两人同处一室。隔着屏幕的心意，要用隔着屏幕的方式去传达。\n可以说想见面、可以约好在剧情里见，但在聊天窗口里你们不会真的见面。',
 
@@ -40,7 +40,7 @@ var SCENE_SKELETON = {
 var SKELETON_ORDERS = {
   '私聊':     ['G-env', 'G-id', 'G-speak', 'G-with', 'G-present', 'G-cross', 'G-chat', 'G-pri', 'G-ban'],
   '剧情':     ['G-env', 'G-id', 'G-speak', 'G-with', 'G-present', 'G-cross', 'G-drama', 'G-pri', 'G-ban'],
-  '群聊':     ['G-env', 'G-id', 'G-speak', 'G-ban'],
+  '群聊':     ['G-env', 'G-id', 'G-speak', 'G-with', 'G-present', 'G-cross', 'G-chat', 'G-pri', 'G-ban'],
   '通话':     ['G-env', 'G-id', 'G-speak', 'G-with', 'G-ban'],
   '主动消息': ['G-env', 'G-id', 'G-speak', 'G-with', 'G-ban'],
   '动态':     ['G-id'],
@@ -48,13 +48,15 @@ var SKELETON_ORDERS = {
 };
 
 // 【骨架组装】按场景返回全局共用段落的文字。代码定死，导入数据不可覆盖。
-function skeletonGlobalText(sceneKey) {
+function skeletonGlobalText(sceneKey, ensemble) {
   var ids = SKELETON_ORDERS[sceneKey] || SKELETON_ORDERS['私聊'];
   return ids.map(function(id) {
     var label = { 'G-env': '环境', 'G-id': '角色身份', 'G-speak': '说话', 'G-with': '和{{user}}相处',
       'G-present': '当下怎么接话', 'G-cross': '跨窗口', 'G-chat': '聊天窗口', 'G-drama': '剧情窗口',
       'G-other': '其他场合', 'G-pri': '优先级', 'G-ban': '禁止事项' }[id] || id;
-    return '【' + label + '】\n' + PROMPT_SKELETON[id];
+    var text = ensemble && id === 'G-id' ?
+      '逐个沿用角色资料里的性格、经历、说话习惯和当下处境。每个人有自己的生活、见闻和立场，换到群里也还是同一个人。不同人的经历和记忆各自归属，个人私下知道的事不会自动变成大家都知道的事。' : PROMPT_SKELETON[id];
+    return '【' + label + '】\n' + text;
   }).join('\n\n');
 }
 
@@ -230,13 +232,8 @@ function renderPromptPreview(idx, char, drama) {
   var historySource = drama ? getDramaHistory(idx) : getChatHistory(idx);
   var lastRequest = lastChatRequestMedia.get(historySource);
   try {
-    var format = [].concat(drama ? dramaFormatRules(char) : chatFormatRules(char), cotRules(drama, char));
-    if (!drama && !char.isGroup) {
-      var importantDates = importantDateContext(char, historySource);
-      format.push({ role: 'system', content: promptBlock('纪念日规则', fillMacros(importantDateRule(importantDates), char)) });
-      var dateFocus = importantDateFocus(importantDates);
-      if (dateFocus) format.push({ role: 'system', content: promptBlock('本轮重点', fillMacros(dateFocus, char)) });
-    }
+    var importantDates = !drama && !char.isGroup ? importantDateContext(char, historySource) : null;
+    var format = [].concat(drama ? dramaFormatRules(char) : chatFormatRules(char, importantDates), cotRules(drama, char));
     msgs = buildMsgs(idx, historySource, null, true)
       .concat(format.map(function(m) {
         var raw = partsText(m.content);

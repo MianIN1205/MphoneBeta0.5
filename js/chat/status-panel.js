@@ -170,7 +170,7 @@ function statusCardMarkup(look, body) {
 function statusCardClass(look, lined, system) {
   var tpl = !system && !lined && look && typeof statusTplOf === 'function' ? String(statusTplOf(look) || '') : '';
   var own = !!(look && look.statusCss) || (!!tpl && tpl !== DEFAULT_STATUS_TPL);
-  return 'cr-status-card' + (lined ? ' cr-status-lined' : '') + (!lined && !system && own ? ' cr-status-free' : '');
+  return 'cr-status-card' + (system ? ' cr-status-system' : '') + (lined ? ' cr-status-lined' : '') + (!lined && !system && own ? ' cr-status-free' : '');
 }
 
 function syncDramaInlineStatus(row, char, prefs, look) {
@@ -269,7 +269,7 @@ function renderStatusPanel() {
     var liveItem = document.createElement('div');
     liveItem.className = 'cr-sp-item';
     var liveCard = document.createElement('div');
-    liveCard.className = 'cr-status-card';
+    liveCard.className = statusCardClass(look, false, true);
     liveCard.attachShadow({ mode: 'open' }).innerHTML = statusCardMarkup(look, systemStatusHtml(char));
     liveItem.appendChild(liveCard);
     var liveTrack = document.createElement('div');
@@ -299,7 +299,7 @@ function renderStatusPanel() {
     var sb = statusBodyOf(char, look, m), body = sb.body, lined = sb.lined;
     if (!sb.cached) newCache = true;
     var card = document.createElement('div');
-    card.className = statusCardClass(look, lined, false);
+    card.className = statusCardClass(look, lined, !drama && m.status === '[系统状态栏]');
     var root = card.attachShadow({ mode: 'open' });
     var cardHtml = statusCardMarkup(look, body);
     root.innerHTML = cardHtml;

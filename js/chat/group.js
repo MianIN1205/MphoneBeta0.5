@@ -56,10 +56,6 @@ msgPreviewText = function(m, group) {
 };
 
 // ---------- 发给 AI 的内容 ----------
-function groupNowText() {
-  var d = new Date(), wk = '日一二三四五六'.charAt(d.getDay());
-  return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + wk + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-}
 // {{char}} 换成群里所有角色的名字
 function groupFill(g, text) {
   var members = groupMembers(g);
@@ -73,7 +69,7 @@ function groupFill(g, text) {
 function buildGroupMsgs(g, history, preview) {
   var isDrama = !!(history && typeof dramaHistories !== 'undefined' && dramaHistories[g.id] === history);
   var members = groupMembers(g), acc = resolveCharAccount(g);
-  var sys = typeof skeletonGlobalText === 'function' ? skeletonGlobalText('群聊') : getSystemPrompt();
+  var sys = typeof skeletonGlobalText === 'function' ? skeletonGlobalText(isDrama ? '剧情' : '群聊', true) : getSystemPrompt();
   var roster = members.map(function(c) {
     var persona = c.builtinAssistant && typeof MIANIN_PERSONA !== 'undefined' ? MIANIN_PERSONA : c.charPersona;
     var tags = (groupAdmins(g).indexOf(c.id) >= 0 ? '（群管理员）' : '') + (groupMuteUntil(g, c.id) ? '（正在被禁言，' + new Date(groupMuteUntil(g, c.id)).getHours() + ':' + pad(new Date(groupMuteUntil(g, c.id)).getMinutes()) + ' 以前不能发言）' : '');
@@ -89,14 +85,16 @@ function buildGroupMsgs(g, history, preview) {
   var userInfo = (acc.nickname ? '名字：' + acc.nickname + '\n' : '') + (acc.persona ? '人设：\n' + acc.persona + '\n' : '');
   var names = members.map(function(c) { return groupNick(g, c); });
   var msgs = [{ role: 'system', content: promptBlock('全局共用', groupFill(g, (MPHONE_FICTION_NOTE + (sys ? '\n\n' + sys : '')).trim())) }];
-  msgs.push({ role: 'system', content: promptBlock('场景规则', groupFill(g,
-    (isDrama
+  var groupScene = (isDrama
       ? '【群剧情】现在不是微信聊天，是群「' + (g.charName || '群聊') + '」里的人在同一个场景里的一幕。群里有{{user}}和 ' + names.join('、') + '。' +
         '这一次你要同时扮演这 ' + names.length + ' 个角色，写成连在一起的一幕：叙述、动作和对话都在同一段里，对话用引号，写清是谁说的。不要写成「名字：」一行一句。'
       : '【群聊】现在是在一个微信群「' + (g.charName || '群聊') + '」里，群里有{{user}}和 ' + names.join('、') + '。' +
         '这一次你要同时扮演群里的这 ' + names.length + ' 个角色。' +
         '每个角色按自己的人设、口吻和说话习惯来，大家彼此认识，可以互相接话、调侃、@ 对方，也都在和{{user}}聊天。') +
-    '（{{user}}是真人，由真人自己说话，绝对不要替{{user}}说话，也不要写{{user}}的反应）。')) + '\n\n' + promptBlock('角色资料', groupFill(g, '【群成员的资料】\n' + roster + (userInfo ? '\n\n【{{user}}的资料】\n' + userInfo : ''))) });
+    '（{{user}}是真人，由真人自己说话，绝对不要替{{user}}说话，也不要写{{user}}的反应）。';
+  var nowLine = isDrama ? '' : chatSceneContext(chatSceneFacts(g, history));
+  msgs.push({ role: 'system', content: promptBlock('角色资料', groupFill(g, '【群成员的资料】\n' + roster + (userInfo ? '\n\n【{{user}}的资料】\n' + userInfo : ''))) });
+  msgs.push({ role: 'system', content: promptBlock('场景规则', groupFill(g, [groupScene, nowLine].filter(Boolean).join('\n\n'))) });
   // 世界书：按「是谁的」分开放（用户问过不适合某个角色怎么办）：所有成员都关联的是大家的背景；
   // 只有部分人关联的标明只和 TA 们有关，别的角色不知道、不用。同一条只放一次
   var seen = {}, wbList = [], ruleSeen = {}, wbRuleList = [], depthEntries = [], wbAfter = [];
@@ -147,8 +145,6 @@ function buildGroupMsgs(g, history, preview) {
       }).join('\n\n'))) });
     }
   }
-  var nowLine = groupNowContext(g, history);
-  if (nowLine) msgs.push({ role: 'system', content: promptBlock('日常与环境', groupFill(g, nowLine)) });
   var gi = typeof findCharIdx === 'function' ? findCharIdx(g.id) : -1;
   if (gi >= 0 && typeof crossSceneContext === 'function') {
     var cross = crossSceneContext(gi, isDrama);
@@ -190,24 +186,6 @@ function buildGroupMsgs(g, history, preview) {
   var fileSys = typeof filesContextFor === 'function' ? filesContextFor(hist) : null;
   if (preview) wbAfter.forEach(function(m) { m.previewZone = 'after'; });
   return orderPromptBeforeHistory(msgs).concat(fileSys ? promptTaggedRules('用户发送的文件', [fileSys]) : [], placePromptDepth(out, depthEntries, preview), wbAfter);
-}
-function groupNowContext(g, hist) {
-  var c = groupChatCfg(g);
-  var lines = [];
-  if (c.timeOn) {
-    var now = Date.now(), mine = typeof zoneTimeText === 'function' ? zoneTimeText(now) : groupNowText();
-    var theirs = c.timeZone && typeof zoneTimeText === 'function' ? zoneTimeText(now, c.timeZone) : mine;
-    lines.push(theirs !== mine && typeof zoneLabel === 'function' ? '群里的时间（' + zoneLabel(c.timeZone) + '）现在是 ' + theirs + '；{{user}}那边是 ' + mine + '。' : '现在是 ' + mine + '。');
-    var lastT = 0;
-    (hist || []).forEach(function(m) { if (m && m.time && !m.action && (m.content || m.pat || m.play || m.game)) lastT = m.time; });
-    if (lastT && now - lastT >= 10 * 60000) lines.push('距离群里上一条消息已经过去了 ' + durText(now - lastT) + '。');
-  }
-  if (c.batteryOn !== false && typeof phoneBattery !== 'undefined' && phoneBattery.real) {
-    var pct = Math.round(phoneBattery.level * 100);
-    lines.push('{{user}}的手机电量 ' + pct + '%' + (phoneBattery.charging ? '，正在充电' : pct <= 20 ? '，快没电了' : '') + '。');
-  }
-  if (!lines.length) return '';
-  return '【现在】' + lines.join('') + '心里有数就好，不用主动报时间，也不要催{{user}}去睡觉。';
 }
 function groupReplyN(g) { var n = GROUP_REPLY_N[groupCfgOf(g).replyN] || GROUP_REPLY_N.mid; return n[0] + '～' + n[1]; }
 function groupActionOn(g) { return !!(g.chatCfg && g.chatCfg.actionOn); }

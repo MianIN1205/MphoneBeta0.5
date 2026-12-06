@@ -115,10 +115,9 @@ function autoSendMessage(idx) {
     if (md) moodHint = '你现在的心情：' + md + '。主动消息的语气和内容自然地带着这个心情。';
   }
   var importantDates = importantDateContext(char, hist);
-  var dateHints = [importantDateRule(importantDates), importantDateFocus(importantDates)].filter(Boolean).join('\n');
   var sentData = mine.length ? [{ role: 'user', content: '【已发未回的消息】\n' + mine.join('\n') }] : [];
-  var msgs = charContextMsgs(idx).concat(chatFormatRules(char), sentData, [activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + (moodHint ? moodHint + '\n' : '') + ask +
-    '\n' + fillMacros(dateHints, char) + '\n不要写 (1h)、(read)、（已读）这类标时间或已读的记号，隔了多久小手机自己会显示。')]);
+  var msgs = charContextMsgs(idx).concat(chatFormatRules(char, importantDates), sentData, [activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + (moodHint ? moodHint + '\n' : '') + ask +
+    '\n不要写 (1h)、(read)、（已读）这类标时间或已读的记号，隔了多久小手机自己会显示。')]);
   // TA 正在写的时候算这个聊天窗口「正在回复」：点开能看到正在输入、❄️ 变 ⏹（点了就打断），不会再叫一次回复撞在一起
   var gk = typeof genKey === 'function' ? genKey(char, true) : '', ctrl = new AbortController();
   var gen = { ctrl: ctrl, char: char, auto: true, typing: null, previews: function() { return []; } };

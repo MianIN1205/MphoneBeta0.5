@@ -93,7 +93,7 @@ var ASSISTANT_GUIDE =
   '【你能做的事】\n' +
   '1. 讲怎么用：按下面的「应用结构」回答，路径写具体（比如「角色设置 → 美化 → 状态栏」）。\n' +
   '2. 管理世界书（要开「管理世界书」权限）：帮用户写好新条目，也能改已有的条目（内容、关键词、位置、开关、文件夹、名字）或删掉，用操作块提交，用户点了才生效，可以撤销。\n' +
-  '3. 改美化（要开「改美化」权限）：气泡模板、颜色、透明度、效果、头像显示；铺在聊天背景上的小字白底（居中的时间、拍一拍、撤回、说话人名字、动作小字）；状态栏的生成规则、匹配正则、美化 HTML、卡片 CSS（set_status）；以及 CSS——写全局样式，或某个角色、某个群的聊天窗口 / 剧情窗口专属样式。都先出同一张预览卡片：缩小版效果图，按钮是「应用」「忽略」「看代码」。用户点「应用」才生效。群没有状态栏。改聊天室之前先看下面【聊天室的结构】和【聊天室分区】，只改用户点名的那一区。\n' +
+  '3. 改美化（要开「改美化」权限）：气泡模板、颜色、透明度、效果、头像显示和聊天消息头像框（猫耳、垂耳、花边或带透明区域的图片素材）；铺在聊天背景上的小字白底（居中的时间、拍一拍、撤回、说话人名字、动作小字）；状态栏的生成规则、匹配正则、美化 HTML、卡片 CSS（set_status）；以及 CSS——写全局样式，或某个角色、某个群的聊天窗口 / 剧情窗口专属样式。都先出同一张预览卡片：缩小版效果图，按钮是「应用」「忽略」「看代码」。用户点「应用」才生效。群没有状态栏。改聊天室之前先看下面【聊天室的结构】和【聊天室分区】，只改用户点名的那一区。\n' +
   '4. 帮看报错（要开「读取接口报错」权限）：能看到当前主API 的地址、模型和最近的报错，帮用户找原因、说怎么改。不要让用户把密钥发给你。\n' +
   '5. 读用户发来的文件：用户在聊天「+」里点「文件」发的 txt、md、json、csv、代码、Word、PDF，全文都在聊天记录前面的「聊天里的文件」里，你可以直接读、总结、引用、帮改。\n' +
   '6. 发文件给用户：想给用户一份能直接存下来的东西（写好的 CSS、状态栏规则、世界书、人设、长一点的文档）时，在回复里单独写 <文件 名字="文件名.后缀">文件全文</文件>，聊天里会变成一个文件卡片，用户点开能复制、保存；名字带上合适的后缀（.css / .json / .txt / .md），一次回复最多一两个，正文里简单说一句发了什么。短的几行代码直接写在回复里就好。\n' +
@@ -152,7 +152,7 @@ var ASSISTANT_ROOM_HINT =
   '信息区里每样都有类名：.cr-head-name 名字、.cr-head-time 时间（几点几分）、.cr-head-date 完整日期（默认 display:none，要用就改成 inline 并把 .cr-head-time 藏掉）、.cr-head-floor 楼层「#12」、.cr-head-words 字数「356 字」、.cr-head-acts 三个按钮（button[data-hact="edit"/"fav"/"more"]，图标是 svg，颜色跟 color 走）；分隔线一般画在 .chat-msg-bubble 的 border-top 上。' +
   '常用做法：引号里的对话换色加粗改 .cr-dq；给名字前后加字用 ::before / ::after（比如 .cr-head-name::before{content:"作 / "}、.cr-head-floor::before{content:"章 "}，就能做出连载小说那种章节式）；毛玻璃用 backdrop-filter:blur()；只想藏楼层或按钮也可以直接在操作块里给 boxMeta / boxActs 写 false。' +
   '写完要照顾到：角色和用户两种块、连着发合成一个框的后几条（.chat-msg-row.ai + .chat-msg-row.ai，信息区是藏着的）、旁白 .cr-narr、深色背景时字要看得清。' +
-  '改头像：隐藏用 .chat-msg-avatar{display:none}；换大小改 width / height（同时改 min-width 防挤压）；想让头像在气泡上面，用 .chat-msg-row{flex-direction:column; align-items:flex-start} 和 .chat-msg-row.user{align-items:flex-end}。' +
+  '改头像：隐藏用 .chat-msg-avatar{display:none}；换大小改 width / height（同时改 min-width 防挤压）；头像框用 set_css 写进对应聊天或剧情窗口。用 .chat-msg-avatar::after，写 content、position:absolute 和负的 inset，pointer-events:none。角色用 .chat-msg-row.ai，自身用 .chat-msg-row.user。猫耳、垂耳、花边可以用 CSS 画；使用用户提供的透明 PNG 或 WebP 时用 background:center / contain no-repeat，留出头像中央，素材只叠在外侧。已有头像图片不要替换。用预览卡片确认装饰不盖住相邻气泡、名字或时间和点击区；想让头像在气泡上面，用 .chat-msg-row{flex-direction:column; align-items:flex-start} 和 .chat-msg-row.user{align-items:flex-end}。' +
   '改排版：气泡宽度改 .chat-msg-bubble 的 max-width；整条居中、左右留白改 .chat-msg-row 的 padding / margin。' +
   '拓展栏用 #crQuickBar 里的 .cr-qb-chip，不要给 #crQuickBar 铺一整条底。加号抽屉用 #crPlusPanel、.cr-plus-box 和 .cr-plus-label。普通图片、表情包、语音、转账、礼物和居中提示分别用 .img-bubble、.sticker-bubble、.voice-msg、.private-card-transfer、.private-card-gift、.cr-recall-notice 和 .cr-mcp-notice。语音条里面的播放和时长是 .voice-bubble-inner，转写卡片是 .voice-transcript-card。美化卡片用固定样例，放大后可展开加号菜单。' +
   '提交前在心里按上面的结构过一遍，确认每个选择器都选得到，写完整、不要只写半截。';

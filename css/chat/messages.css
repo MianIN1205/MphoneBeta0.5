@@ -45,8 +45,10 @@
 
 .chat-msg-avatar {
   width: 32px; height: 32px; border-radius: 50%;
-  flex-shrink: 0;
+  flex-shrink: 0; overflow: visible;
 }
+/* 自定义头像框可以伸到头像外，点按仍由头像本身处理。 */
+.chat-msg-avatar::after { pointer-events: none; }
 
 .chat-msg-bubble {
   max-width: 68%; padding: 9px 13px;

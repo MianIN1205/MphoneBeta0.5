@@ -232,7 +232,7 @@
   background-position: center !important;
   border: none !important;
 }
-.avatar-img::before, .avatar-img::after { display: none !important; }
+.avatar-img::before, .avatar-img:not(.chat-msg-avatar)::after { display: none !important; }
 
 /* 角色设置 — 关联世界书勾选列表 */
 .wb-link-item {

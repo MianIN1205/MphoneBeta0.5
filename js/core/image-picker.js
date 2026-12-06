@@ -32,9 +32,11 @@ function compressImage(dataUrl, maxSize, cb) {
 
 // opts.onReset：有的话多一个「恢复默认」按钮（比如桌面时钟旁的头像框）
 var _imgPickerReset = null;
+var _imgPickerOnClose = null;
 function openImgPicker(callback, opts) {
   _imgPickerCallback = callback;
   _imgPickerReset = (opts && opts.onReset) || null;
+  _imgPickerOnClose = (opts && opts.onClose) || null;
   document.getElementById('imgPickerReset').style.display = _imgPickerReset ? '' : 'none';
   imgPickerUrlInput.value = '';
   imgPickerOverlay.classList.add('open');
@@ -46,8 +48,10 @@ document.getElementById('imgPickerReset').addEventListener('click', function() {
 });
 
 function closeImgPicker() {
+  var onClose = _imgPickerOnClose;
   imgPickerOverlay.classList.remove('open');
-  _imgPickerCallback = null;
+  _imgPickerCallback = _imgPickerReset = _imgPickerOnClose = null;
+  if (onClose) onClose();
 }
 
 imgPickerCancel.addEventListener('click', closeImgPicker);

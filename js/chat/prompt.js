@@ -36,7 +36,7 @@ function chatActionInstruction(config, group) {
 
 // 聊天回复的格式要求：语言 / 翻译 / 回复条数 / 状态栏（发消息和主动消息使用，动态不用）
 // 【回复格式 · 私聊】气泡、动作、状态栏、附件及小手机要解析的标签。
-function chatFormatRules(char) {
+function chatFormatRules(char, importantDates) {
   if (char && char.isGroup && typeof groupFormatRules === 'function') return groupFormatRules(char);   // 群聊（js/chat/group.js）
   var c = Object.assign({}, DEFAULT_CHAT_CFG, char.chatCfg || {});
   var look = Object.assign({}, DEFAULT_LOOK, char.look || {});
@@ -71,6 +71,11 @@ function chatFormatRules(char) {
     ' 句，文字和语音合计。发出前先删掉重复、复述和无关分析。一个气泡可以连着说几句，想换一条时用 |||。动作和功能标签不计入句数。整段可复制的长内容使用长文本或文件。');
   // 帮忙记提醒 / 闹钟 / 日程（见 js/chat/calendar.js）
   if (typeof CAL_RULE === 'string') rules.push(CAL_RULE);
+  if (importantDates) {
+    rules.push(importantDateRule(importantDates));
+    var dateFocus = importantDateFocus(importantDates);
+    if (dateFocus) rules.push(dateFocus);
+  }
   if (c.recallOn) {
     interactions.push('你也可以像微信一样撤回自己刚发的消息：偶尔说漏嘴、发错或者害羞的时候，把那一条单独写成 <撤回>这条消息的内容</撤回>，' +
                '它会先发出去，过两秒变成「撤回了一条消息」，对方不一定看得到。仅在情节确实需要时偶尔用，最多撤回一条，并至少留一条正常回复。');
@@ -198,7 +203,7 @@ function promptTaggedRules(tag, messages) {
 function orderPromptBeforeHistory(messages) {
   var sections = [
     ['全局共用', 'MianIN专属'],
-    ['角色资料', '日常与环境', '情绪状态', '亲密度', '情绪回忆', '沟通感知', '对话氛围', '记忆总结', '剧情前情', '记忆', '旧事回查', '每日相处记录', '跨窗口前情',
+    ['角色资料', '情绪状态', '亲密度', '情绪回忆', '沟通感知', '对话氛围', '记忆总结', '剧情前情', '记忆', '旧事回查', '每日相处记录', '跨窗口前情',
       '社交圈与动态', '查手机上下文', '世界书', '系统世界书'],
     ['场景规则', '通话规则', '群公告', '剧情预设'],
     ['本轮重点'],
@@ -395,30 +400,46 @@ function favContextLine(char) {
     '。你知道 TA 珍惜这些，合适的时候可以自然地提起，不用刻意。';
 }
 
-// 【角色与上下文 · 日常】当前时间、TA 的今天、待关心与其他可用的日常信息。
-function realWorldContext(char, hist) {
+// 聊天窗口共用同一个时钟与间隔口径，剧情使用它自己的时间线。
+function chatSceneFacts(char, hist) {
   var c = Object.assign({}, DEFAULT_CHAT_CFG, char.chatCfg || {});
   var lines = [], now = Date.now();
   if (c.timeOn) {
     var mine = zoneTimeText(now), theirs = c.timeZone ? zoneTimeText(now, c.timeZone) : mine;
-    lines.push(theirs !== mine ? '你所在的地方（' + zoneLabel(c.timeZone) + '）现在是 ' + theirs + '；{{user}}那边是 ' + mine + '。' : '现在是 ' + mine + '。');
-    // 隔了多久没说话：你上一条消息之后，对方隔了多久才回；或者对方还没回，已经过去多久
-    var ai = -1;
-    for (var i = hist.length - 1; i >= 0; i--) {
-      if (hist[i].role === 'assistant' && hist[i].time && !hist[i].action) { ai = i; break; }
+    var place = char.isGroup ? '群里的时间' : '你所在的地方';
+    lines.push(theirs !== mine ? place + '（' + zoneLabel(c.timeZone) + '）现在是 ' + theirs + '；{{user}}那边是 ' + mine + '。' : '现在是 ' + mine + '。');
+    var last = null, lastReply = null, firstUser = null;
+    (hist || []).forEach(function(m) {
+      if (!m || !Number.isFinite(m.time) || m.time <= 0 || m.time > now || m.action || m.note || m.recalled) return;
+      if (!m.content && !m.imgSrc && !(m.images && m.images.length) && !m.voice && !m.sticker && !m.file && !m.pat && !m.play && !m.game && !m.whisperChat) return;
+      last = m;
+      if (m.role === 'assistant') {
+        lastReply = m;
+        firstUser = null;
+      } else if (m.role === 'user' && lastReply && !firstUser) firstUser = m;
+    });
+    if (firstUser && firstUser.time - lastReply.time >= 30 * 60000) {
+      var minutes = Math.floor((firstUser.time - lastReply.time) / 60000);
+      var hours = Math.floor(minutes / 60), remainder = minutes % 60;
+      var elapsed = (hours ? hours + ' 小时' : '') + (remainder || !hours ? (hours ? ' ' : '') + remainder + ' 分钟' : '');
+      var speaker = char.isGroup ? '群成员' : '你';
+      lines.push(speaker + '上一条消息发在 ' + zoneTimeText(lastReply.time, c.timeZone) + '，过了 ' + elapsed + '，{{user}}才继续接话。');
     }
-    if (ai >= 0) {
-      var firstUser = null;
-      for (var j = ai + 1; j < hist.length; j++) { if (hist[j].role === 'user' && hist[j].time) { firstUser = hist[j]; break; } }
-      var gap = (firstUser ? firstUser.time : now) - hist[ai].time;
-      if (firstUser && gap >= 30 * 60000) lines.push('你上一条消息发出后，{{user}}隔了 ' + durText(gap) + ' 才回你。');
-      else if (!firstUser && gap >= 10 * 60000) lines.push('距离你上一条消息已经过去了 ' + durText(gap) + '。');
-    }
+    if (last && now - last.time >= 10 * 60000) lines.push('距离' + (char.isGroup ? '群里' : '这段聊天里') + '上一条消息已经过去了 ' + durText(now - last.time) + '。');
   }
   if (c.batteryOn !== false && typeof phoneBattery !== 'undefined' && phoneBattery.real) {
     var pct = Math.round(phoneBattery.level * 100);
     lines.push('{{user}}的手机电量 ' + pct + '%' + (phoneBattery.charging ? '，正在充电' : pct <= 20 ? '，快没电了' : '') + '。');
   }
+  return lines;
+}
+
+function chatSceneContext(lines) {
+  return lines.length ? '【此刻】\n' + lines.join('\n') + '\n这些情况只在和当前话题有关时自然带到，不用主动报时间，也不要催{{user}}去睡觉。' : '';
+}
+
+function realWorldContext(char, hist) {
+  var lines = chatSceneFacts(char, hist);
   if (typeof gardenContextLine === 'function') { var gl = gardenContextLine(char); if (gl) lines.push(gl); }
   if (typeof starAnonContextLine === 'function') { var sa = starAnonContextLine(char); if (sa) lines.push(sa); }   // 只有写的人自己知道
   if (typeof groupContextLine === 'function') { var gcl = groupContextLine(char); if (gcl) lines.push(gcl); }   // 在群里聊过的（成员能单独关掉）
@@ -438,9 +459,7 @@ function realWorldContext(char, hist) {
     var cal = calendarContextFor(char);
     if (cal) lines.push(cal);
   }
-  // v0.5 情绪/亲密度已移至 buildMsgs 独立段落
-  if (!lines.length) return '';
-  return '【现在】' + lines.join('\n') + '\n这些是你此刻自然知道的情况，需要时自然地带进对话（比如好久没聊有点想念），不用每次都提；时间只是你心里有数，除非正聊到，不要主动提几点了，也不要催{{user}}去睡觉。';
+  return chatSceneContext(lines);
 }
 
 // 眠花糖机固定的创作说明：每个角色都带，用户改不了。讲清楚这里是虚构的角色扮演，减少莫名其妙的拒绝和道歉
@@ -737,11 +756,10 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   var cross = crossSceneContext(idx, isDrama);
   if (cross) msgs.push({ role: 'system', content: promptBlock('跨窗口前情', cross) });
   msgs.push({ role: 'system', content: promptBlock('文件回复格式', '需要发给对方可完整复制的长文本时，用 <长文本>原文</长文本>，不要在其中使用聊天分隔符。需要发送文件时，用 <文件 名字="文件名.txt">全文</文件>。HTML 小网页可用 .html 文件，写成自包含的 HTML、CSS 和 JavaScript。') });
-  if (callScene) msgs.push({ role: 'system', content: promptBlock('通话规则', callScene) });
-  else if (typeof scenePrompt === 'function') msgs.push({ role: 'system', content: promptBlock('场景规则', scenePrompt(isDrama)) });
-  // 聊天窗口：现在几点、隔了多久、电量、纪念日和日程
+  var sceneText = callScene || (typeof scenePrompt === 'function' ? scenePrompt(isDrama) : '');
   var realSys = isChatHist ? realWorldContext(char, fullHistory) : '';
-  if (realSys) msgs.push({ role: 'system', content: promptBlock('日常与环境', realSys) });
+  var sceneContent = [sceneText, realSys].filter(Boolean).join('\n\n');
+  if (sceneContent) msgs.push({ role: 'system', content: promptBlock(callScene ? '通话规则' : '场景规则', sceneContent) });
   // v0.5 情绪状态 + 亲密度 + 情绪关联记忆回调（独立段落，从 realWorldContext 拆出）
   if (isChatHist && typeof emoPromptLines === 'function') {
     var emoLine = emoPromptLines(char);

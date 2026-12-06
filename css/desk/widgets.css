@@ -147,6 +147,20 @@
 }
 .widget-preview-wrap [data-widget-edit] { cursor: pointer; }
 
+#widgetEditOverlay, #imgPickerOverlay.widget-image-picker {
+  top: var(--widget-visible-top, 0px); bottom: var(--widget-visible-bottom, 0px);
+}
+#widgetEditOverlay.choosing-image { visibility: hidden; }
+#widgetEditOverlay .mine-acc-modal, #imgPickerOverlay.widget-image-picker .img-picker-modal {
+  max-height: calc(100% - 20px); width: min(296px, calc(100% - 24px));
+}
+#widgetEditOverlay .mine-acc-title, #widgetEditOverlay .mine-acc-actions { flex-shrink: 0; }
+.wg-edit-body { min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overscroll-behavior: contain; }
+.wg-edit-body > * { flex-shrink: 0; }
+#imgPickerOverlay.widget-image-picker .img-picker-modal { overflow-y: auto; overscroll-behavior: contain; }
+#widgetEditOverlay input, #imgPickerOverlay.widget-image-picker .img-picker-url-input { font-size: 16px; }
+#imgPickerOverlay.widget-image-picker .img-picker-url-input { min-width: 0; }
+
 /* 黑胶唱片（照用户给的参考图）：没有方框，圆形白色唱盘 + 黑胶 + 中间封面 + 右上角白色唱臂，不转 */
 .widget-face.type-vinyl { padding: 0; background: none !important; box-shadow: none; border: none; overflow: visible; }
 .vinyl-plate {

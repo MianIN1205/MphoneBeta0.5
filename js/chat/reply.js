@@ -665,13 +665,10 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     var archiveContext = isChatView && !isGrp ? replyArchiveContext(replyChar, question) : null;
     if (archiveContext) baseMsgs.push(archiveContext);
     var preparation = cotRules(!isChatView, replyChar);
-    var rules = [].concat(isChatView ? chatFormatRules(replyChar) : dramaFormatRules(replyChar), preparation);
+    var rules = [].concat(isChatView ? chatFormatRules(replyChar, importantDates) : dramaFormatRules(replyChar), preparation);
     var replyFocus = isChatView && !isGrp && currentTurn.length ? '直接回应用户最后一轮的话。背景只在能帮助当前话题时用上。除非对方请你确认或引用，只需接话，不必把对方刚说的内容换一种说法再说一遍。' +
       (correctingOldTopic ? ' 用户正在纠正串话。承认接错后，回到眼前的话题；不确定在问什么就问一句，别猜用户还说了别的话。' : '') : '';
-    var dateFocus = importantDates ? importantDateFocus(importantDates) : '';
-    if (importantDates) rules.push({ role: 'system', content: promptBlock('纪念日规则', fillMacros(importantDateRule(importantDates), replyChar)) });
-    var focus = [replyFocus, dateFocus].filter(Boolean).join('\n');
-    if (focus) rules.push({ role: 'system', content: promptBlock('本轮重点', fillMacros(focus, replyChar)) });
+    if (replyFocus) rules.push({ role: 'system', content: promptBlock('本轮重点', fillMacros(replyFocus, replyChar)) });
     var replyTools = records.some(function(record) { return record.tool; }) && !/重新|最新|现在.*查/.test(question) ? [] : mcpToolsForTurn(mcpTools, question);
     var offeredTools = new Set(replyTools.map(function(tool) { return tool.name; }));
     var options = {

@@ -505,6 +505,36 @@ closeOnBackdrop(widgetAddOverlay);
 
 // ---------- 编辑小组件：样式、和谁、图片、Emoji（改了立刻生效） ----------
 var widgetEditOverlay = document.getElementById('widgetEditOverlay');
+var widgetEditBody = document.getElementById('wgEditBody');
+function fitWidgetOverlay(overlay) {
+  if (!overlay.classList.contains('open')) return;
+  var parent = overlay.parentElement;
+  var bounds = parent.getBoundingClientRect();
+  var scale = bounds.height / parent.offsetHeight || 1;
+  var viewport = window.visualViewport;
+  var visibleTop = viewport ? viewport.offsetTop : 0;
+  var visibleBottom = viewport ? visibleTop + viewport.height : window.innerHeight;
+  var top = Math.max(bounds.top, visibleTop, document.getElementById('statusBar').getBoundingClientRect().bottom);
+  var bottom = Math.min(bounds.bottom, visibleBottom);
+  if (bottom <= top) return;
+  overlay.style.setProperty('--widget-visible-top', (top - bounds.top) / scale + 'px');
+  overlay.style.setProperty('--widget-visible-bottom', (bounds.bottom - bottom) / scale + 'px');
+}
+function revealWidgetField(field) {
+  if (!widgetEditBody.contains(field)) return;
+  var body = widgetEditBody.getBoundingClientRect(), input = field.getBoundingClientRect();
+  var scale = body.height / widgetEditBody.offsetHeight || 1;
+  if (input.bottom > body.bottom - 6) widgetEditBody.scrollTop += (input.bottom - body.bottom + 6) / scale;
+  else if (input.top < body.top + 6) widgetEditBody.scrollTop += (input.top - body.top - 6) / scale;
+}
+function fitWidgetDialogs() {
+  fitWidgetOverlay(widgetEditOverlay);
+  if (widgetEditOverlay.classList.contains('choosing-image')) fitWidgetOverlay(imgPickerOverlay);
+  else if (widgetEditOverlay.classList.contains('open')) revealWidgetField(document.activeElement);
+}
+window.visualViewport?.addEventListener('resize', fitWidgetDialogs);
+window.visualViewport?.addEventListener('scroll', fitWidgetDialogs);
+window.addEventListener('resize', fitWidgetDialogs);
 var wgEditing = null;
 function openVinylCover(w) {
   openImgViewer(w.image, { source: '黑胶唱片', onReplace: function() {
@@ -522,7 +552,11 @@ function activateWidgetField(target) {
   if (!part) return;
   var field = document.getElementById(part.dataset.widgetEdit);
   if (field.tagName === 'BUTTON') field.click();
-  else field.focus();
+  else {
+    field.focus({ preventScroll: true });
+    fitWidgetDialogs();
+    requestAnimationFrame(fitWidgetDialogs);
+  }
 }
 document.getElementById('wgPreview').addEventListener('click', function(e) { activateWidgetField(e.target); });
 function fillWidgetEdit() {
@@ -570,6 +604,8 @@ function openWidgetEdit(w) {
   wgEditing = w;
   fillWidgetEdit();
   widgetEditOverlay.classList.add('open');
+  widgetEditBody.scrollTop = 0;
+  fitWidgetDialogs();
 }
 document.querySelectorAll('#wgStyleRow .pf-radio-btn').forEach(function(b) {
   b.addEventListener('click', function() { wgEditing.style = this.dataset.style; widgetChanged(); });
@@ -588,7 +624,17 @@ document.getElementById('wgEmoji').addEventListener('input', function() {
 [['wgCapImg1', 'image'], ['wgCapImg2', 'image2']].forEach(function(x) {
   document.getElementById(x[0]).addEventListener('click', function() {
     var w = wgEditing;
-    openImgPicker(function(src) { w[x[1]] = src; widgetChanged(); }, w[x[1]] ? { onReset: function() { w[x[1]] = ''; widgetChanged(); } } : null);
+    widgetEditOverlay.classList.add('choosing-image');
+    imgPickerOverlay.classList.add('widget-image-picker');
+    openImgPicker(function(src) { w[x[1]] = src; widgetChanged(); }, {
+      onReset: w[x[1]] ? function() { w[x[1]] = ''; widgetChanged(); } : null,
+      onClose: function() {
+        imgPickerOverlay.classList.remove('widget-image-picker');
+        widgetEditOverlay.classList.remove('choosing-image');
+        fitWidgetDialogs();
+      }
+    });
+    fitWidgetDialogs();
   });
 });
 document.getElementById('wgCapTitle').addEventListener('input', function() {
