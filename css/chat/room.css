@@ -406,4 +406,5 @@
 }
 .mianin-work-panel p { margin: 0; }
 .mianin-work-panel p + p, .mianin-work-options { margin-top: 6px; }
+.mianin-work-options { max-height: 144px; overflow-y: auto; }
 .mianin-work-tag { display: block; margin-top: 6px; }

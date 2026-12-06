@@ -277,6 +277,8 @@
 .bubble-tpl.selected b { color: #c25a7e; font-weight: 600; }
 
 /* CSS 编辑框的单项导入、导出与预设操作同排 */
-.css-window-presets .pd-bar { gap: 4px; }
+.css-window-presets .pd-bar { gap: 4px; flex-wrap: wrap; }
+.css-window-presets .pd-head { min-width: 110px; }
+.pd-item.pd-empty { width: 100%; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; }
 .css-window-presets .pd-btn { padding-inline: 7px; white-space: nowrap; }
 .css-window-presets .pd-head { gap: 4px; padding-inline: 7px; }

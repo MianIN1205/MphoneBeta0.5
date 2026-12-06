@@ -136,7 +136,7 @@ function statusSelectedPreset() {
   return statusPresetChoices().find(function(p) { return String(p.id) === statusPresetSelect.value; });
 }
 function paintStatusPresets(id) {
-  statusPresetSelect.replaceChildren(new Option('选择预设', ''));
+  statusPresetSelect.replaceChildren(new Option('选择一个预设', ''), new Option('空白预设', 'blank'));
   statusPresetChoices().forEach(function(p) {
     statusPresetSelect.add(new Option(p.name + (p.builtin ? '（自带）' : ''), p.id));
   });
@@ -165,7 +165,13 @@ function applyStatusPresetToForm(p) {
 statusPresetSelect.addEventListener('change', function() {
   var p = statusSelectedPreset();
   if (p) applyStatusPresetToForm(p);
-  paintStatusPresets(p && p.id);
+  else {
+    setStatusPreviewMode('edit');
+    statusFieldWrite({});
+    syncStatusRegexForm(false, 'edit');
+    document.getElementById('statusCodeFold').open = true;
+  }
+  paintStatusPresets(p ? p.id : 'blank');
 });
 function storeStatusPreset(p) {
   saveStatusPresets();
@@ -179,10 +185,12 @@ function saveStatusPresetCopy() {
       showToast('已有同名预设，请换个名字', 'plain'); return;
     }
     var p = Object.assign({ id: setStatusPresetId(), name: name }, statusFormPreset());
+    p.systemStyle = statusPresets.some(function(s) { return s.systemStyle && s.css === p.css && JSON.stringify(statusPresetSpec(s)) === JSON.stringify(statusPresetSpec(p)); });
     statusPresets.push(p);
     storeStatusPreset(p);
   });
 }
+document.getElementById('statusPresetSaveAs').addEventListener('click', saveStatusPresetCopy);
 document.getElementById('statusPresetSave').addEventListener('click', function() {
   var p = statusSelectedPreset();
   if (!p || p.builtin) { saveStatusPresetCopy(); return; }
@@ -384,6 +392,18 @@ document.getElementById('statusPreviewMode').addEventListener('click', function(
 ['statusTpl', 'statusFind', 'statusRules', 'statusCss'].forEach(function(id) {
   document.getElementById(id).addEventListener('input', function() { syncStatusRegexForm(); });
 });
+function importStatusAsPreset(item, name) {
+  var preset = { id: setStatusPresetId(), name: importedPresetName(name, statusPresetChoices()), systemStyle: item.systemStyle === true };
+  ['fields', 'tpl', 'css', 'find', 'rules'].forEach(function(key) { preset[key] = typeof item[key] === 'string' ? item[key] : ''; });
+  statusPresets.push(preset);
+  return preset;
+}
+function showImportedStatusPreset(preset) {
+  saveStatusPresets();
+  applyStatusPresetToForm(preset);
+  paintStatusPresets(preset.id);
+  document.getElementById('statusCodeFold').open = true;
+}
 function statusRegexScripts(obj, out) {
   out = out || [];
   if (Array.isArray(obj)) obj.forEach(function(x) { statusRegexScripts(x, out); });
@@ -417,9 +437,9 @@ document.getElementById('statusImportFile').addEventListener('change', function(
           statusPaintMode();
         }
         tpl.value = html;
-        document.getElementById('statusCodeFold').open = true;
-        tpl.dispatchEvent(new Event('input', { bubbles: true }));
-        showToast('已载入美化 HTML，保存后生效', 'success');
+        var htmlPreset = importStatusAsPreset(statusFormPreset(), file.name.replace(/\.[^.]+$/, ''));
+        showImportedStatusPreset(htmlPreset);
+        showToast('已导入「' + htmlPreset.name + '」并载入编辑', 'success');
         return;
       }
     }
@@ -428,22 +448,12 @@ document.getElementById('statusImportFile').addEventListener('change', function(
       var imported = 0, picked = null;
       data.items.forEach(function(item) {
         if (!item || typeof item.name !== 'string' || !item.name.trim()) return;
-        var name = item.name.trim().slice(0, 16);
-        var previous = statusPresets.find(function(p) { return p.name === name; });
-        var preset = previous || { id: setStatusPresetId(), name: name };
-        ['fields', 'tpl', 'css', 'find', 'rules'].forEach(function(key) {
-          preset[key] = typeof item[key] === 'string' ? item[key] : '';
-        });
-        if (!previous) statusPresets.push(preset);
-        picked = preset;
+        var preset = importStatusAsPreset(item, item.name);
+        if (!picked) picked = preset;
         imported++;
       });
-      saveStatusPresets();
-      if (picked) {
-        paintStatusPresets(picked.id);
-        applyStatusPresetToForm(picked);
-      }
-      showToast('✓ 导入了 ' + imported + ' 个预设', 'success');
+      if (picked) showImportedStatusPreset(picked);
+      showToast('✓ 导入了 ' + imported + ' 个预设' + (picked ? '，已载入正在编辑的样式' : ''), 'success');
       return;
     }
     var list = statusRegexScripts(data);
@@ -451,6 +461,7 @@ document.getElementById('statusImportFile').addEventListener('change', function(
     var pick = list.filter(function(r) { return /<[a-z]/i.test(r.replaceString); }).sort(function(a, b) { return b.replaceString.length - a.replaceString.length; })[0] || list[0];
     if (!pick) { showToast('✗ 这个文件里没找到酒馆正则', 'error'); return; }
     if (!statusRegexOf(pick.findRegex)) { showToast('✗ 正则写法认不出来', 'error'); return; }
+    setStatusPreviewMode('edit');
     document.getElementById('statusOn').checked = true;
 
     document.getElementById('statusTpl').value = pick.replaceString.trim();
@@ -459,9 +470,9 @@ document.getElementById('statusImportFile').addEventListener('change', function(
     paintStatusPresets('');
     // 之前贴的规则留着（重新导入改好的正则时不用再贴）；小手机自己换算出来的那种清掉，换成酒馆的要贴的
     if (/^每次回复的最后另起一行，按下面的格式写你此刻的状态/.test(document.getElementById('statusRules').value)) document.getElementById('statusRules').value = '';
-    syncStatusRegexForm(true, 'edit');
-    document.getElementById('statusCodeFold').open = true;
-    showToast('✓ 已导入「' + (pick.scriptName || '状态栏') + '」' + (list.length > 1 ? '（文件里有 ' + list.length + ' 条，用了最像状态栏的一条）' : '') + '，把配套的规则贴进「生成规则」，点保存生效', 'success');
+    var regexPreset = importStatusAsPreset(statusFormPreset(), pick.scriptName || file.name.replace(/\.[^.]+$/, ''));
+    showImportedStatusPreset(regexPreset);
+    showToast('已导入「' + regexPreset.name + '」并载入编辑，可补上配套生成规则', 'success');
   }).catch(function() { showToast('✗ 读不了这个文件，请选状态栏预设、酒馆正则 JSON 或含 HTML 的文档', 'error'); });
 });
 

@@ -74,6 +74,37 @@ function cssGuardSplit(css, delimiter) {
   return parts;
 }
 
+var WINDOW_LOOK_LAYERS = '@layer muse-window-important, muse-window-style;';
+var windowLookLayerEl = document.createElement('style');
+windowLookLayerEl.textContent = WINDOW_LOOK_LAYERS;
+document.head.prepend(windowLookLayerEl);
+
+function windowLookCss(css) {
+  var original = cssGuard(css);
+  if (!original) return '';
+  try {
+    var sheet = new CSSStyleSheet();
+    sheet.replaceSync(original);
+    function elevate(rules, important) {
+      return Array.from(rules).map(function(rule) {
+        if (rule.selectorText && rule.style) {
+          var declarations = Array.from(rule.style).filter(function(name) {
+            return !!rule.style.getPropertyPriority(name) === important;
+          }).map(function(name) { return name + ':' + rule.style.getPropertyValue(name) + ' !important;'; }).join('');
+          var children = rule.cssRules ? elevate(rule.cssRules, important) : '';
+          return declarations || children ? rule.selectorText + '{' + declarations + children + '}' : '';
+        }
+        if (rule.cssRules && /^@(?:media|supports|container|layer|scope|starting-style)\b/i.test(rule.cssText)) {
+          return rule.cssText.slice(0, rule.cssText.indexOf('{')) + '{' + elevate(rule.cssRules, important) + '}';
+        }
+        return '';
+      }).join('\n');
+    }
+    return original + '\n@layer muse-window-important{' + elevate(sheet.cssRules, true) +
+      '}\n@layer muse-window-style{' + elevate(sheet.cssRules, false) + '}';
+  } catch (_) { return original; }
+}
+
 function cssGuardKeep(sel) {
   if (/^(\*|html|body|:root|\.phone|\.dock|\.settings-nav)$/.test(sel)) return true;
   if (/(^|[\s>+~])#(dockAppearance|dockSettings|appAppearance|globalCssClearBtn|cssClearPickBtn|cssClearOverlay|cssClearClose)(?:\.[\w-]+)*$/.test(sel)) return true;

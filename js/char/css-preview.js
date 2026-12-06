@@ -44,11 +44,13 @@ function cssPreviewRoomHtml(a, c) {
   list._lookPreview = true;
   var empty = document.createElement('div');
   var keep = openingChatCharIdx;
-  openingChatCharIdx = idx;   // 头像、名字、{{char}} 用那个角色的
+  if (c._lookSample) { idx = charList.length; charList.push(c); }
+  openingChatCharIdx = idx;   // 头像、名字、{{char}} 用预览对象
   try { cssPreviewMsgs(drama).forEach(function(m) { renderHistMsg(m, list, empty); }); }
-  finally { openingChatCharIdx = keep; }
+  finally { openingChatCharIdx = keep; if (c._lookSample) charList.pop(); }
   var room = appChatRoom.cloneNode(true);
   room.classList.add('active');
+  room.classList.toggle('cr-drama', drama);
   room.classList.add('cr-qb-on');
   room.removeAttribute('style');
   room.querySelectorAll('.cr-status-panel, .cr-sp-mask, .cr-plus-panel:not(#crPlusPanel), .cr-select-bar, .stk-suggest, .cr-quote-bar, .mine-acc-overlay').forEach(function(el) { el.remove(); });
@@ -126,7 +128,9 @@ function cssPreviewRoomHtml(a, c) {
     room.appendChild(contextMenu);
   }
   var guard = typeof cssGuard === 'function' ? cssGuard : function(s) { return s || ''; };
-  return { room: room, css: lookCss(part, '#appChatRoom') + '\n' + guard(part.customCss || ''), global: guard(globalCssForChat()) };
+  var key = drama ? 'room-drama' : 'room-chat';
+  var scopedCss = compileLookAreaCss(key, lookAreaCss[key]);
+  return { room: room, css: lookCss(part, '#appChatRoom') + '\n' + windowLookCss(part.customCss || ''), global: c._lookSample ? '' : guard(globalCssForChat()) + '\n' + scopedCss };
 }
 // 全局样式：桌面（时钟、图标、程序坞）
 function cssPreviewDeskHtml(a) {
@@ -135,18 +139,41 @@ function cssPreviewDeskHtml(a) {
   ['.status-bar', '.wp-blur-layer', '.desktop', '.dock'].forEach(function(s) { var el = phone.querySelector(':scope > ' + s); if (el) wrap.appendChild(el.cloneNode(true)); });
   return { html: wrap.innerHTML, css: '', global: assistantCssPatch(globalCss, a), phoneStyle: phone.getAttribute('style') || '', phoneClass: phone.className };
 }
+function cssPreviewChatPagesHtml(a) {
+  var panel = a.target === 'chat-pages' ? 'messages' : a.target.slice(5);
+  var app = document.getElementById('appChat').cloneNode(true);
+  app.classList.add('active');
+  app.querySelectorAll('.chat-panel').forEach(function(el) { el.classList.toggle('active', el.dataset.panel === panel); });
+  app.querySelectorAll('.chat-tab-item').forEach(function(el) { el.classList.toggle('active', el.dataset.tab === panel); });
+  var existing = a.target === 'chat-pages' ? '' : compileLookAreaCss('chat-pages', lookAreaCss['chat-pages']);
+  var next = compileLookAreaCss(a.target, assistantCssPatch(lookAreaCss[a.target] || '', a));
+  return { html: app.outerHTML, css: '', global: cssGuard(globalCss) + '\n' + existing + '\n' + next };
+}
+function cssPreviewSharedRoomHtml(a) {
+  var drama = a.target === 'room-drama';
+  var p = cssPreviewRoomHtml({ view: drama ? 'drama' : 'chat' }, assistantSampleChar());
+  if (drama) p.room.classList.remove('no-drama');
+  p.room.querySelector('.chat-room-main-title').textContent = drama ? '剧情窗口预览' : '聊天窗口预览';
+  p.global = cssGuard(globalCssForChat()) + '\n' + compileLookAreaCss(a.target, assistantCssPatch(lookAreaCss[a.target] || '', a));
+  return p;
+}
 function cssMiniPreview(a) {
-  var c = (!a.target || a.target === 'global') ? null : findCharByName(a.target);
-  if (a.target && a.target !== 'global' && !c) return null;
+  var sample = assistantIsSample(a);
+  var c = sample ? assistantSampleChar() : (!a.target || a.target === 'global') ? null : findCharByName(a.target);
+  var area = isLookArea(a.target);
+  if (a.target && a.target !== 'global' && !c && !area) return null;
   var p;
-  try { p = c ? cssPreviewRoomHtml(a, c) : cssPreviewDeskHtml(a); } catch (e) { console.warn('[Mphone] 预览没画出来:', e); return null; }
+  try {
+    p = area ? (a.target.startsWith('room-') ? cssPreviewSharedRoomHtml(a) : cssPreviewChatPagesHtml(a)) : c ? cssPreviewRoomHtml(sample ? Object.assign({}, a, { view: a.target === 'sample-drama' ? 'drama' : 'chat' }) : a, c) : cssPreviewDeskHtml(a);
+  } catch (e) { console.warn('[Mphone] 预览没画出来:', e); return null; }
+  if (!p) return null;
   var W = 390, H = 560, expandedHeight = 650;
-  var shell = '<!doctype html><html><head><meta charset="utf-8"><base href="' + location.href.replace(/"/g, '') + '">' + cssPreviewSheets() +
+  var shell = '<!doctype html><html><head><meta charset="utf-8"><style>' + WINDOW_LOOK_LAYERS + '</style><base href="' + location.href.replace(/"/g, '') + '">' + cssPreviewSheets() +
     '<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}' +
     '.phone{transform:none!important;width:' + W + 'px!important;height:100vh!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important}' +
-    '#appChatRoom{position:absolute!important;inset:0!important;transform:none!important;opacity:1!important;border-radius:0!important;transition:none!important}' +
+    '#appChat,#appChatRoom{position:absolute!important;inset:0!important;transform:none!important;opacity:1!important;border-radius:0!important;transition:none!important}' +
     '*{animation:none!important;transition:none!important}</style>' +
-    '<style>' + (p.global || '') + '</style><style>' + p.css + '</style></head><body>' +
+    '<style>' + (p.global || '').replace(/<\/style/gi, '<\\/style') + '</style><style>' + (p.css).replace(/<\/style/gi, '<\\/style') + '</style></head><body>' +
     '<div class="' + (p.phoneClass ? p.phoneClass.replace(/"/g, '') : 'phone fullscreen') + '"' + (p.phoneStyle ? ' style="' + p.phoneStyle.replace(/"/g, '&quot;') + '"' : '') + '>';
   var tail = '</div></body></html>';
   var live = p.room ? cssPreviewLiveScript() : '';

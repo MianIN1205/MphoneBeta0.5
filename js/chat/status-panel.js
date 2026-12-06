@@ -224,9 +224,10 @@ function statusFontFollow(html) {
 }
 // MianIN 的美化确认卡片用固定字段，和聊天室预览一样不读取对话。
 function statusPreviewEl(a) {
-  var char = typeof findCharByName === 'function' ? findCharByName(a.target) : null;
+  var char = assistantStatusTarget(a);
   if (!char) return null;
-  return statusCardEl(char, Object.assign({}, DEFAULT_LOOK, char.look || {}, typeof statusLookPatch === 'function' ? statusLookPatch(a) : {}), true);
+  var design = assistantStatusDesign(char, a);
+  return statusCardEl(char, design.look, true, design.system);
 }
 // 照一套状态栏写法画一张卡片（和面板里一样放进 Shadow DOM）：有最近一条状态栏就用它；没有时（needLast = false）把模板里的 $1、$2 换成「…」画个样子
 function statusCardEl(char, look, sample, system) {

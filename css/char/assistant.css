@@ -15,7 +15,7 @@
   background: rgba(0,0,0,0.04); border-radius: 8px;
   font-family: inherit; font-size: 11.5px; white-space: pre-wrap; word-break: break-all;
 }
-.cr-action-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.cr-action-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .cr-action-status { flex: 1; font-size: 11px; color: #a08890; }
 .cr-action-card[data-state="done"] .cr-action-status { color: #5a9a6e; }
 .cr-action-btn {

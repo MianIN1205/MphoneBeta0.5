@@ -49,7 +49,8 @@
   margin: 0; max-width: none; align-self: stretch; white-space: normal;
 }
 .cr-status-card.cr-status-system {
-  background: rgba(255,248,250,0.92); border-color: #e8c8d0;
+  background: var(--system-status-background, rgba(255,248,250,0.92));
+  border-color: var(--system-status-border, #e8c8d0);
 }
 /* 自己画的状态栏不再垫一层白底、描边和阴影，模板自己决定样子 */
 .cr-status-panel .cr-status-card.cr-status-free,

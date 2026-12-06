@@ -339,7 +339,7 @@ function applyChatRoomStyle(char) {
   var guard = typeof cssGuard === 'function' ? cssGuard : function(s) { return s || ''; };
   var roomCss = lookCss(part, '#appChatRoom') +
     (stDrama && !activeStatusLook.statusOn ? '' : guard(activeStatusLook.statusCss || '')) + '\n' +
-    guard(part.customCss || '');
+    windowLookCss(part.customCss || '');
   if (crCharStyleEl.textContent !== roomCss) crCharStyleEl.textContent = roomCss;
   if (typeof cssGuardPin === 'function') cssGuardPin();
   if (stDrama && typeof refreshDramaInlineStatuses === 'function') refreshDramaInlineStatuses(char);

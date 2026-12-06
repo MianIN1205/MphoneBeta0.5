@@ -518,6 +518,12 @@ function mountPresetDrawer(before, o) {
     if (cur) cur = all.filter(function(p) { return p.name === cur.name; })[0] || null;
     box.querySelector('.pd-cur').textContent = cur ? cur.name : (all.length ? '点开选一个' : '还没有存过');
     listEl.innerHTML = '';
+    if (o.empty) {
+      var blank = document.createElement('button');
+      blank.type = 'button'; blank.className = 'pd-item pd-empty'; blank.textContent = '空白预设';
+      blank.addEventListener('click', function() { cur = null; o.empty(); box.classList.remove('open'); paint(); });
+      listEl.appendChild(blank);
+    }
     all.forEach(function(p) {
       var it = document.createElement('div');
       it.className = 'pd-item' + (cur && p.name === cur.name ? ' selected' : '');
@@ -538,7 +544,7 @@ function mountPresetDrawer(before, o) {
         mphoneExportFile(o.share.type, { items: items }, o.share.file || '预设');
       });
       tools.querySelector('[data-x="in"]').addEventListener('click', function() {
-        mphoneImportFile(o.share.type, function(f) { var n = o.share.add(f.items || []); paint(); showToast('✓ 导入了 ' + n + ' 个预设（同名的换成了新的）', 'success'); });
+        mphoneImportFile(o.share.type, function(f) { var n = o.share.add(f.items || []); if (n && o.share.editImported) o.share.editImported(); paint(); showToast('✓ 导入了 ' + n + ' 个预设', 'success'); });
       });
       listEl.appendChild(tools);
     }
@@ -559,6 +565,16 @@ function mountPresetDrawer(before, o) {
   box.refresh = function() { if (o.match) cur = o.match(); paint(); };   // 表单换了内容（打开另一个角色、别处删了预设）时
   box.refresh();
   return box;
+}
+
+function importedPresetName(name, presets) {
+  var base = String(name || '导入样式').trim().slice(0, 16) || '导入样式';
+  var candidate = base, index = 2;
+  while (presets.some(function(p) { return p.name === candidate; })) {
+    var suffix = ' ' + index++;
+    candidate = base.slice(0, 16 - suffix.length) + suffix;
+  }
+  return candidate;
 }
 
 function parseImportedJson(text) {

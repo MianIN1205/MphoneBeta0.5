@@ -317,6 +317,7 @@ function findAccount(uid) {
 
 // 该角色在本聊天使用的账号：单独设置过且仍存在就用它，否则用主账号
 function resolveCharAccount(char) {
+  if (char && char._lookSample) return { nickname: '你', avatar: '' };
   return findAccount(char && char.userAccountUid) || getMainAccount();
 }
 

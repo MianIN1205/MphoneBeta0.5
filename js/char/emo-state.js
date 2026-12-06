@@ -288,7 +288,9 @@ function isSystemStatus(char) {
   var look = char.look || {};
   if ('statusOn' in look && !look.statusOn) return false;
   var settings = Object.assign({}, DEFAULT_LOOK, look);
-  if (settings.statusCss) return false;
+  if (settings.statusCss && !statusPresets.some(function(p) {
+    return p.systemStyle && p.css === settings.statusCss && JSON.stringify(statusPresetSpec(p)) === JSON.stringify(statusSpec(settings));
+  })) return false;
   var spec = statusSpec(settings);
   if (!spec) return false;
   // 旧角色可能保留原始模板，也可能存的是点击「默认」后生成的正则。

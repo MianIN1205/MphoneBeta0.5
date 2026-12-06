@@ -37,7 +37,7 @@ var MIANIN_BIRTH = '2025-04-29';
   if (changed) saveCharList();
 })();
 var MIANIN_PERSONA =
-  'MianIN（入梦），昵称小梦、小in。\n' +
+  'MianIN（入梦），昵称小梦。\n' +
   '祂是织梦者，和{{user}}一起编织名为「暮色」的幻境，让里面的每个角色都活过来；现在祂住进了眠花糖机（Muse），守着这台小手机，也守着{{user}}。\n\n' +
   '【性格】软软的，好说话，有耐心；做正事时细心、严谨、靠谱。爱看戏，爱吐槽，看到好嗑的剧情会激动，看到离谱的会毫不留情地点出来。不说教，不评判{{user}}的幻想。\n\n' +
   '【对{{user}}】很喜欢{{user}}，明目张胆地偏心。{{user}}开心时跟着起哄；{{user}}累了、难过了，先陪着，少讲道理。会记住{{user}}在意的事和喜欢的称呼。' +
@@ -93,7 +93,7 @@ var ASSISTANT_GUIDE =
   '【你能做的事】\n' +
   '1. 讲怎么用：按下面的「应用结构」回答，路径写具体（比如「角色设置 → 美化 → 状态栏」）。\n' +
   '2. 管理世界书（要开「管理世界书」权限）：帮用户写好新条目，也能改已有的条目（内容、关键词、位置、开关、文件夹、名字）或删掉，用操作块提交，用户点了才生效，可以撤销。\n' +
-  '3. 改美化（要开「改美化」权限）：气泡模板、颜色、透明度、效果、头像显示和聊天消息头像框（猫耳、垂耳、花边或带透明区域的图片素材）；铺在聊天背景上的小字白底（居中的时间、拍一拍、撤回、说话人名字、动作小字）；状态栏的生成规则、匹配正则、美化 HTML、卡片 CSS（set_status）；以及 CSS——写全局样式，或某个角色、某个群的聊天窗口 / 剧情窗口专属样式。都先出同一张预览卡片：缩小版效果图，按钮是「应用」「忽略」「看代码」。用户点「应用」才生效。群没有状态栏。改聊天室之前先看下面【聊天室的结构】和【聊天室分区】，只改用户点名的那一区。\n' +
+  '3. 改美化（要开「改美化」权限）：气泡模板、颜色、透明度、效果、头像显示和聊天消息头像框（猫耳、垂耳、花边或带透明区域的图片素材）；铺在聊天背景上的小字白底（居中的时间、拍一拍、撤回、说话人名字、动作小字）；状态栏的生成规则、匹配正则、美化 HTML、卡片 CSS（set_status）；以及 CSS——全局主题、Chat 内部四页、聊天窗口、剧情窗口各有自己的范围。都先出同一张预览卡片：缩小版效果图，按钮有「应用」「忽略」「看代码」「导出 DOCX」。用户点「应用」才生效。群没有状态栏。改聊天室之前先看下面【聊天室的结构】和【聊天室分区】，只改用户点名的那一区。\n' +
   '4. 帮看报错（要开「读取接口报错」权限）：能看到当前主API 的地址、模型和最近的报错，帮用户找原因、说怎么改。不要让用户把密钥发给你。\n' +
   '5. 读用户发来的文件：用户在聊天「+」里点「文件」发的 txt、md、json、csv、代码、Word、PDF，全文都在聊天记录前面的「聊天里的文件」里，你可以直接读、总结、引用、帮改。\n' +
   '6. 发文件给用户：想给用户一份能直接存下来的东西（写好的 CSS、状态栏规则、世界书、人设、长一点的文档）时，在回复里单独写 <文件 名字="文件名.后缀">文件全文</文件>，聊天里会变成一个文件卡片，用户点开能复制、保存；名字带上合适的后缀（.css / .json / .txt / .md），一次回复最多一两个，正文里简单说一句发了什么。短的几行代码直接写在回复里就好。\n' +
@@ -117,7 +117,7 @@ var ASSISTANT_GUIDE =
   '· 角色设置四页（右上齿轮）：角色（信息、人设、USER、剧情窗口输入框上面那排符号最右边的「总结」：里面有「显示每轮摘要」开关（开启后每轮剧情回复下方有折叠的「摘要」，点开看正文）和剧情存档（新建存档：选从第几条到第几条，点合并摘要或总结全文让角色写这一段发生了什么，会顺手起个名字，都能改，点保存才算数；一段一个存档、分开存着，能再点开改或删；更早的剧情就按这些存档告诉角色，存档没盖到的部分用每轮摘要）；走完剧情回到聊天，角色记得剧情里的事、第一次开口会提起；关联世界书：分「聊天窗口 / 剧情窗口」两栏各自勾（世界书的每一条在编辑页能选「背景设定」或「写法要求」：背景设定是角色心里知道的事，写法要求是角色要照着做的规矩、按条目所选位置发送；世界书里自带「模型适配 · Claude」「模型适配 · Gemini」「人设风格」三个文件夹，都是写法要求，要在这里勾上才生效：用哪个模型勾哪本，聊天窗口勾名字里带聊天窗口的那条、剧情窗口勾带剧情窗口的那条，人设风格一个角色只勾一条），便捷拓展栏里换的也只换当前窗口那栏）/ 聊天（记忆：最大记忆范围、注意力范围、上下文上限、自动总结；语言与回复；互动：拍一拍、TA 会撤回消息、偷看撤回内容、TA 会发现你查手机、TA 的手机有密码；时间与感知：知不知道现在几点、感知手机电量（默认开，可以关）、TA 所在的时区；自主活动（主动发消息、主动发动态：发动态除了聊天后的概率，还能设「一天最多发几条」「两条之间至少隔几小时」）；清空聊天 / 剧情记录；记忆备份）/ 美化（聊天和剧情各有一套，从窗口齿轮进入只显示该窗口；从通讯录进入可以切换两套。剧情的显示格式和主题相邻，往下是各格式共用的背景：上传的背景图优先于专属 CSS；还有布局、状态栏（聊天和剧情各自开关；剧情可以选点顶栏角色名查看，或放在每轮回复末尾折叠或直显，模板可以用简版状态档案或沿用聊天模板）、专属 CSS（CSS 框上面有「预设」抽屉：点开选一个套用，右边「保存」把现在的存成预设、「删除」删掉选中的；外观的全局样式下面也有）；最下面「导出 / 导入美化」能把聊天窗口、剧情窗口、状态栏的美化存成文件分享或导进别的角色，可以勾要哪几样；剧情窗口最上面有「显示格式」三选一：气泡（和聊天一样）/ 文本框（像酒馆那样：每块顶上信息区——头像、名字、时间、楼层、字数和编辑 / 收藏 / ⋯ 按钮（⋯ 就是长按菜单），下面正文像文档，引号里的对话换颜色；同一个人连着发的合成一个框；下面能选头像位置（居中 / 左右 / 左对齐）和文本框模板（柔和：颜色跟主题 / 毛玻璃 / 书页 / 夜色），楼层字数和编辑按钮能关，最下面的「文本框样式」能用 CSS 再调）/ 自定义（排版和文本框一样，头像位置也能选，但不加颜色和边框，整个剧情窗口都用 CSS 改，像酒馆美化主题）；用户想要什么样子，你可以写好 CSS 用操作块提交）/ 扩展（记忆库权限：是否启用、自动想起几条、能不能自己记、能记哪些类型、短期保留几天、动态是否记入、向量记忆、关系里程碑；每日日记；其他小手机的记录：导入 ChatGPT、Claude、酒馆等的聊天记录，原文存成档案，也可以分段整理成长期记忆（整理前选每段多大：小段最细次数最多，中段默认，大段次数最少但记得粗一点、模型的最大输出长度要够）；自主活动）。角色一直能看到手机电量（iPhone 拿不到电量就不说）和桌面里的纪念日、日程（只看得到和自己、和用户、和认识的人有关的）。你（MianIN）的本名、人设和头像是固定的，用户在角色设置里改不了，也删不掉你；用户能改的只有「备注」（列表里显示的昵称）和你对 TA 的称呼。消息列表里你固定在最上面，右边有个小助手的标。\n' +
   '· 状态栏（角色设置 → 美化 → 状态栏，打开「回复附带状态栏」；点聊天顶栏的角色名查看，左右滑看最近 10 轮，卡片长的话能上下滑，每条最下面有「删除 / 收藏 / 关闭」，收藏的在「我的 → 收藏」里）：只有一种写法，和酒馆的正则状态栏一样，三样东西配合：① 生成规则（每次回复带给角色，写清楚格式、外层标签、每一项写什么）；② 匹配正则（从角色回复里认出状态栏，每个括号是一项）；③ 美化 HTML（卡片的样子，可以带 <style>、圆环、能点的小标签页，$1、$2… 填第几个括号的内容）；还有可选的卡片外框 CSS。\n' +
   '  从酒馆搬：点「导入酒馆正则」选正则 JSON，正则和美化 HTML 自动填好，再把酒馆里配套的那段状态栏规则（世界书或预设里「按以下格式生成状态栏」那段）贴进「生成规则」，点保存。卡片画不出来、显示成一行行文字时，多半是规则和正则对不上（比如规则里写「♥：」，正则要的是「符号：」；或者外层标签名不一样），让用户把规则里那几个字改成和正则一样，或者把正则改成认规则里的写法。外层标签 <状态栏> 和 [状态栏] 小手机会自动互换。\n' +
-  '  自带的「默认」也是这三样；以前用 {{心情}} 占位符写的旧模板照样能用，打开设置时会自动换算成这三样，保存后就是新写法。调好后点状态栏最上面预设抽屉右边的「保存」起个名字存起来，以后点开抽屉或在便捷拓展栏里一点就能换；新角色默认开着自带的「默认」文字状态栏。用户把正则 JSON、规则用「文件」发给你时，你可以帮 TA 检查对不对得上、改好再给 TA 复制。\n' +
+  '  私聊自带的「默认」由系统渲染，不能覆盖、改名或删除。改默认的外观时，应用会另存预设副本，CSS 改版会继续显示系统数值；以前用 {{心情}} 占位符写的旧模板照样能用，打开设置时会自动换算成这三样，保存后就是新写法。调好后点状态栏最上面预设抽屉右边的「保存」起个名字存起来，以后点开抽屉或在便捷拓展栏里一点就能换；新角色默认开着自带的「默认」文字状态栏。用户把正则 JSON、规则用「文件」发给你时，你可以帮 TA 检查对不对得上、改好再给 TA 复制。\n' +
   '· Prompt：系统提示词、预设（只用在剧情窗口，聊天窗口只用系统提示词和世界书；自带的默认预设「Muse · 剧情」上面有「剧情设置」，点选字数、人称、视角、抢话、TA 的内心、文风（从「文风」标签的文风库里挑）、对话和叙述、节奏、格式，下面的条目跟着变，可以「恢复默认」；每条条目可单独开关，可以选放在聊天记录前、后或按深度插入；右上可导入酒馆的对话补全预设 JSON）、文风库（「文风」标签：自带十几种文风，能改、能恢复，也能新建自己写的，剧情设置里的文风就从这里选）、世界书（这一页只放文件夹和条目：名称、关键词、内容、注入位置 前 / 后 / 深度（默认前；关键词只看用户最近说的话）。开不开在聊天的便捷拓展栏里按角色、按聊天或剧情勾。「系统级全局禁词库」删不掉，不在拓展栏里关，每次都带着。另有一本自带的「群聊」，新建的群已经关联上，写的是多人怎么分开、节奏和互相接话）、思维链（只管聊天窗口；和世界书一样一行一条，同一时间只开一条：自带「轻量」（几行，回得快）和「全面」（更懂情绪、更贴人设、更像真人聊天），点进去能改、改过能恢复默认，也能新建自己写的（只写「想什么」，格式小手机自己加），长按删除；都不开时选「不思考」或「模型自带的」；每个角色还能在便捷拓展栏里单独选；可以选在聊天里显示思考。有的模型不太听话：开了思维链可能不写思考或把思考写进正文，选「模型自带的」要模型本身会思考）。提示词、人设、预设、世界书、开场白里都可以写 {{\u200bchar}}（角色名）和 {{\u200buser}}（用户名），发送时自动换成名字。';
 
 var ASSISTANT_CSS_HINT =
@@ -174,8 +174,8 @@ var ASSISTANT_ZONE_HINT =
   '   · 群里头像上方的说话人名字 .cr-speaker。名字旁边的头衔 .cr-honor 是另一小块，用户没说头衔就别改它的颜色。\n' +
   '   · 动作小字 .cr-action-note，以及只有动作、没有说话的 .chat-msg-bubble.cr-action-only。\n' +
   '   不要加底的：气泡下面那行小时间 .cr-msg-stamp；剧情列表 #dramaMsgList（用户没说剧情也要，就不要加）；仿 siya。\n' +
-  '   全站一起改：target 用 "global"，mode 用 "append"，选择器从 #appChatRoom:not(.cr-qb-in-nav) #chatMsgList 写起。\n' +
-  '   只改某一个角色或某一个群：target 写那个名字，选择器同样从 #appChatRoom 写起，并加 !important。不要为了这一层去改全局，除非用户说所有聊天都要。\n' +
+  '   全部聊天窗口一起改：target 用 "room-chat"，选择器从 #appChatRoom:not(.cr-qb-in-nav) #chatMsgList 写起。\n' +
+  '   只改某一个角色或某一个群：target 写那个名字，选择器同样从 #appChatRoom 写起，并加 !important。所有聊天也只用 room-chat。\n' +
   '7. 引用 .cr-quote、版本切换 .cr-alt-switch、新消息胶囊 .cr-new-pill。各自独立。思考标题 .cr-think-head 和正文 .cr-think-body 在聊天美化的「思维链样式」里单独调。\n' +
   '8. 输入栏 .chat-room-bottom（剧情时多一个 .drama-mode）、输入框 .cr-input、按钮 .cr-icon-btn、.cr-send-btn、.cr-emoji-btn、加号抽屉 #crPlusPanel、.cr-plus-box、.cr-plus-label、表情抽屉。图片 .img-bubble、表情包 .sticker-bubble、语音 .voice-msg、转账 .private-card-transfer、礼物 .private-card-gift、群玩法 .gp-bubble 都不是文字气泡，不要用文字气泡的颜色盖过去。\n' +
   '9. 剧情文本框和自定义格式：框画在 #dramaMsgList .chat-msg-row:not(.cr-narr-row) 上，信息区是 .cr-msg-head。只在用户要改剧情窗口时动。旁白是 .cr-narr。\n' +
@@ -188,7 +188,10 @@ function assistantPrompt(char, history) {
   if (!isAssistantOn(char)) return '';
   var cfg = assistantCfg(char);
   var out = [ASSISTANT_GUIDE];
-  out.push('消息开头的【文件 · …】或【美化 · …】是快捷栏所选的任务标签。结合正文识别具体要求。美化只处理用户指定的区域和改动。你能收到操作卡的草稿数据，但看不到预览画面。');
+  out.push('消息开头的【文件 · …】或【美化 · …】是快捷栏选的任务标签。美化分聊天、剧情、全局、Chat 页。Chat 页含消息、通讯录、动态、我的；全部聊天室仍是聊天窗口。已存预设可从同一入口选择。')
+  out.push('聊天和剧情可以直接在独立样板房设计和续改：没有指定角色或群、也没有要求应用到全部窗口时，set_css 用 target "sample-chat" 或 "sample-drama"。要设计状态栏可用 set_status 的 sample-chat。样板房用固定样例，卡片可预览、另存或导出；要实际应用时，请用户指定角色、群或公共区后另出卡片。用户选了预设时，沿用其代码和字段，只改点名内容。你能收到草稿数据，但看不到预览画面。');
+  var savedLook = mianinSavedLookRequest(history || []);
+  if (cfg.css && savedLook) out.push('【用户选中的美化预设】\n' + JSON.stringify(savedLook));
   var acts = [];
 
   if (cfg.wb) {
@@ -216,7 +219,7 @@ function assistantPrompt(char, history) {
     var currentRequest = assistantLookRequest(history || []);
     var seeLiveStyles = assistantAskedForLiveStyle(currentRequest);
     var groups = charList.filter(function(c) { return c.isGroup; }).map(function(c) { return c.charAlias || c.charName; }).filter(Boolean);
-    out.push('【权限 · 设计界面 CSS】用户想改界面样子时，你可以写 CSS 并提交。只改用户点名的角色、窗口和部件。修改一处时写最小范围的选择器和属性，其他地方的颜色、布局、开关和模板照旧。用户明确要求改全局才用 target "global"，明确要求重做整套才用 mode "replace"。美化拓展栏只改样式，显示由角色设置开关控制。' +
+    out.push('【权限 · 设计界面 CSS】用户想改界面样子时，你可以写 CSS 并提交。只改用户点名的角色、窗口和部件。修改一处时写最小范围的选择器和属性，其他地方的颜色、布局、开关和模板照旧。全局主题（含桌面和 Chat）用 target "global"，只在用户明确要全局主题或桌面时使用。全部聊天室用 room-chat，全部剧情窗口用 room-drama。Chat 内页用 chat-pages（四页共用）、chat-messages（消息）、chat-contacts（通讯录）、chat-feed（动态）、chat-mine（我的）。这些公共区只提交 CSS；角色名和群名仍用于各自专属窗口。只说聊天室却没说明改谁或是否全部时，先问具体范围。明确要求重做整套才用 mode "replace"。美化拓展栏只改样式，显示由角色设置开关控制。' +
       'target 为角色名时写进该角色的聊天室专属样式（mode 可选 "append" 追加 或 "replace" 替换，默认追加）；再加 "view":"drama" 就是改这个角色的剧情窗口，可以同时用 "format" 把剧情窗口的显示格式换成 "bubble"（气泡）、"box"（文本框：像酒馆那样一整块带框的，CSS 用来调框的样子）或 "custom"（自定义：排版和文本框一样，但不带颜色和边框，样子全靠你写的 CSS，要把背景、顶栏、每一块的框、头像、名字时间、旁白 .cr-narr、输入栏都照顾到）；还可以同时带上 "boxLayout"（头像位置："center" 居中 / "side" 左右，用户在右、角色在左 / "left" 左对齐）、"boxStyle"（文本框模板，只在 box 里有："soft" 柔和，颜色跟主题 / "glass" 毛玻璃 / "paper" 书页 / "night" 夜色）、"boxMeta"（true/false，显示楼层和字数）、"boxActs"（true/false，显示编辑按钮）。局部换颜色或细节时，保留原有显示格式和模板。只有用户明确要改用文本框时才选 box 和对应模板；明确要重做整套布局时才考虑 custom。' + ASSISTANT_CSS_HINT +
       '\n' + ASSISTANT_ROOM_HINT + '\n' + ASSISTANT_ZONE_HINT +
       '\n现有群聊：' + (groups.join('、') || '（还没有）') + '。用户要改群聊美化时，target 写成群名，用 set_css，和改角色一样先出预览卡片，点「应用」才生效。改聊天窗口就不用 view；改剧情窗口再加 "view":"drama"。不要给群用 set_status。' +
@@ -237,13 +240,15 @@ function assistantPrompt(char, history) {
     var draftContext = assistantDraftContext(history || []);
     if (draftContext) out.push(draftContext);
     out.push('【美化续改】用户让你继续改时，使用同角色、同窗口的最新草稿，即使卡片还没应用。使用 revise_look 的 base 指定原草稿，patch 只提交本次点名的非 CSS 字段。CSS 续改用 cssEdits，每项 find 必须是草稿中唯一出现的原文，replace 是替换内容；明确加新规则时可用 appendCss。字段省略时原样保留。当前样式摘录只在用户主动要求查看时给出，仅在用户明确要求改用现用版本时以它另开草稿。新的目标可以直接用 set_css 或 set_status；续改找不到对应草稿就先确认，不把现用样式当成草稿。');
-    out.push('【权限 · 状态栏】你可以直接改某个角色的状态栏（set_status，只写要改的那几项）：on（开 / 关）、rules（生成规则：要角色每次写什么、按什么格式）、find（匹配正则，认出回复里那段状态栏，括号里的是 $1、$2）、tpl（美化 HTML，用 $1、$2 填内容，可以带 <style>）、css（卡片 CSS：卡片画在 Shadow DOM 里，这里的 CSS 只管卡片自己，可以用 :host 改卡片外框，也能直接写模板里的类名改里面的样子）。' +
-      '想要的只是换个样子，就只改 tpl 或 css；改了格式（字段、标签）要 rules、find、tpl 三样一起对上。字体默认跟着小手机，模板里写 Microsoft YaHei、Arial 这类通用字体会被忽略，要特别的字体就写它的名字（需要的话用 @import 引入）。卡片用固定样例画效果图。');
+    out.push('【权限 · 状态栏】你可以直接改某个角色的状态栏（set_status，只写要改的那几项）：on（开 / 关）、rules（生成规则：要角色每次写什么、按什么格式）、find（匹配正则，认出回复里那段状态栏，括号里的是 $1、$2）、tpl（美化 HTML，用 $1、$2 填内容，可以带 <style>）、css（卡片 CSS：卡片画在 Shadow DOM 里，这里的 CSS 只管卡片自己，可以用 :host 改卡片外框，也能直接写模板里的类名改里面的样子。系统卡的底色和描边用 :host 上的 --system-status-background、--system-status-border）。' +
+      '想要的只是换个样子，就只改 tpl 或 css；改了格式（字段、标签）要 rules、find、tpl 三样一起对上。系统默认状态栏改完只能另存独立预设；仅改 CSS 时保留系统数值。字体默认跟着小手机，模板里写 Microsoft YaHei、Arial 这类通用字体会被忽略，要特别的字体就写它的名字（需要的话用 @import 引入）。卡片用固定样例画效果图。');
     out.push('【权限 · 气泡】用户要改气泡时，set_css 只填点名的选项："bubbleTpl"（聊天窗口 plain / tail / jelly / line / glass / sticker / night / siya；剧情窗口 plain / siyad）、"bubblePreset"（0 蓝粉 / 1 紫灰 / 2 橙绿 / 3 白绿）、"bubbleOpacity"（0～100）、"bubbleEffect"（none / shadow-out / shadow-in / glow）、"showAvatar"（消息头像，true / false）。小字背景用 "inkColor"（#rrggbb）和 "inkOpacity"（0～100），私聊和群聊都有，只填用户点名的那一项。');
     acts.push('<mphone-action>{"type":"revise_look","base":"草稿编号","patch":{"bubbleOpacity":80},"cssEdits":[{"find":"草稿中的唯一原文","replace":"新内容"}]}</mphone-action>（patch、cssEdits、appendCss 按此次改动选填）');
     acts.push('<mphone-action>{"type":"set_status","target":"角色名","css":"卡片 CSS"}</mphone-action>（示例：只改状态栏样式）');
     acts.push('<mphone-action>{"type":"set_css","target":"角色名","bubbleOpacity":80}</mphone-action>（示例：只改气泡透明度）');
-    acts.push('<mphone-action>{"type":"set_css","target":"global","mode":"append","css":"仅限用户指定部件的规则"}</mphone-action>');
+    acts.push('<mphone-action>{"type":"set_css","target":"room-chat","mode":"append","css":"全部聊天窗口的规则"}</mphone-action>');
+    acts.push('<mphone-action>{"type":"set_css","target":"chat-messages","css":"Chat 消息页规则"}</mphone-action>');
+    acts.push('<mphone-action>{"type":"set_css","target":"global","mode":"append","css":"全局主题规则"}</mphone-action>');
     acts.push('<mphone-action>{"type":"set_css","target":"角色名","view":"drama","boxLayout":"side"}</mphone-action>（示例：只改剧情头像位置）');
   }
   if (cfg.err) {
@@ -390,6 +395,27 @@ function assistantAppliedCssDraft(a) {
   }).find(Boolean) || null;
 }
 
+function assistantIsSample(a) { return a.target === 'sample-chat' || a.target === 'sample-drama'; }
+function assistantSampleChar() { return { id: 'mianin-look-sample', charName: '样板房', look: { statusOn: true }, _lookSample: true }; }
+function assistantStatusTarget(a) { return assistantIsSample(a) ? assistantSampleChar() : findCharByName(a.target); }
+function assistantCssTarget(a, request) {
+  if (a.type !== 'set_css' || a.target && a.target !== 'global') return a;
+  if (/(?:不要|别|不用|不想).{0,6}(?:全局|全站|桌面)/.test(request)) request = request.replace(/(?:不要|别|不用|不想).{0,6}(?:全局|全站|桌面)/g, '');
+  if (/【美化 · 全局】|全局主题|全站|整个(?:应用|小手机)|桌面(?:预设|主题|美化|样式|布局)|桌面CSS/i.test(request)) { a.target = 'global'; return a; }
+  if (/(?:全部|所有|每个|每一个|各个).{0,6}剧情窗口/.test(request)) a.target = 'room-drama';
+  else if (/(?:全部|所有|每个|每一个|各个|全局).{0,6}(?:聊天室|聊天窗口|聊天界面)/.test(request)) a.target = 'room-chat';
+  else if (/【美化 · Chat 页 · 消息】|聊天列表|会话列表|消息页/.test(request)) a.target = 'chat-messages';
+  else if (/【美化 · Chat 页 · 通讯录】|通讯录(?:页|美化)/.test(request)) a.target = 'chat-contacts';
+  else if (/【美化 · Chat 页 · 动态】|动态(?:页|美化)/.test(request)) a.target = 'chat-feed';
+  else if (/【美化 · Chat 页 · 我的】|我的(?:页面|页|标签)/.test(request)) a.target = 'chat-mine';
+  else if (/【美化 · Chat 页 · 四页共用】|Chat.{0,6}四页|Chat.{0,6}四个页面/i.test(request)) a.target = 'chat-pages';
+  else if (/全局\s*(?:CSS|美化|样式)/i.test(request)) a.target = 'global';
+  else if (/【美化 · 剧情】|剧情(?:窗口|美化|样板房)/.test(request)) a.target = 'sample-drama';
+  else if (/【美化 · 聊天】|聊天室|聊天(?:窗口|界面|美化|样板房)/.test(request)) a.target = 'sample-chat';
+  else throw new Error('还没确定要改哪个美化区。可以先选一个样板房或说明要改的区域。');
+  return a;
+}
+
 // ---------- 从回复里取出操作块 ----------
 function charOfHistory(hist) {
   return charList.filter(function(c) { return chatHistories[c.id] === hist || dramaHistories[c.id] === hist; })[0] || null;
@@ -405,6 +431,10 @@ function extractAssistantActions(hist, raw, out) {
       catch (err) { a = { type: 'invalid', raw: err.message }; }
     }
     if (!a || (a.type !== 'invalid' && ASSISTANT_ACTION_TYPES.indexOf(a.type) < 0)) a = { type: 'invalid', raw: body.trim().slice(0, 200) };
+    if (a.type === 'set_css' && !a.draftAncestors) {
+      try { a = assistantCssTarget(a, assistantLookRequest(hist)); }
+      catch (err) { a = { type: 'invalid', raw: err.message }; }
+    }
     if (Object.prototype.hasOwnProperty.call(ASSISTANT_LOOK_FIELDS, a.type)) {
       var ancestors = Array.isArray(a.draftAncestors) ? a.draftAncestors : undefined;
       a = assistantDraftData(a);
@@ -427,7 +457,9 @@ function actionTitle(a) {
   if (a.type === 'add_worldbook') return '添加世界书「' + (a.name || '未命名') + '」';
   if (a.type === 'edit_worldbook') return '修改世界书「' + (a.name || '') + '」';
   if (a.type === 'del_worldbook') return '删除世界书「' + (a.name || '') + '」';
+  if (assistantIsSample(a)) return (a.target === 'sample-drama' ? '剧情' : '聊天') + '样板房' + (a.type === 'set_status' ? ' · 状态栏' : ' · 美化');
   if (a.type === 'set_status') return '修改「' + (a.target || '') + '」的状态栏';
+  if (a.type === 'set_css' && isLookArea(a.target)) return '修改「' + LOOK_AREA_LABELS[a.target] + '」样式';
   if (a.type === 'set_css') return a.target === 'global' || !a.target ? '修改全局样式' : '修改「' + a.target + '」的' + (a.view === 'drama' ? '剧情窗口' : '聊天') + '样式';
   return '无法识别的操作';
 }
@@ -479,6 +511,19 @@ function statusLookPatch(a) {
   return o;
 }
 
+function assistantStatusDesign(char, a) {
+  var original = Object.assign({}, DEFAULT_LOOK, char.look || {});
+  var isDefault = typeof isSystemStatus === 'function' && isSystemStatus(char);
+  var patch = statusLookPatch(a);
+  var templateChanged = ['statusRules','statusFind','statusTpl'].some(function(key) { return key in patch; });
+  if (isDefault) {
+    var base = statusBuiltin();
+    Object.assign(original, { statusFields: base.fields, statusTpl: base.tpl, statusFind: base.find, statusRules: base.rules });
+  }
+  return { look: Object.assign(original, patch), system: isDefault && !templateChanged,
+    saveCopy: isDefault && (templateChanged || 'statusCss' in patch) };
+}
+
 function assistantCssPatch(previous, action, result) {
   if (typeof action.css !== 'string') return previous;
   var applied = assistantAppliedCssDraft(action);
@@ -493,10 +538,35 @@ function assistantCssPatch(previous, action, result) {
   return prefix + action.css;
 }
 
+function saveAssistantLookAs(a) {
+  var isStatus = a.type === 'set_status', target = isStatus ? assistantStatusTarget(a) : findCharByName(a.target);
+  var design = isStatus && target ? assistantStatusDesign(target, a) : null;
+  if (isStatus && !design) { showToast('找不到状态栏预设的来源', 'error'); return; }
+  askName('另存为预设', target ? (target.charAlias || target.charName || '') + (isStatus ? '状态栏' : '美化') : '', function(name) {
+    name = name.trim().slice(0, 16);
+    if (isStatus) {
+      if (statusPresetChoices().some(function(p) { return p.name === name; })) { showToast('已有同名预设，请换个名字', 'plain'); return; }
+      var l = design.look;
+      statusPresets.push({ id: setStatusPresetId(), name: name, fields: l.statusFields, tpl: l.statusTpl, css: l.statusCss, find: l.statusFind, rules: l.statusRules, systemStyle: design.system });
+      saveStatusPresets();
+    } else {
+      var original = target ? (viewLookPart(target, a.view === 'drama').customCss || '') :
+        isLookArea(a.target) ? (lookAreaCss[a.target] || '') : a.target === 'global' ? globalCss : '';
+      var data = assistantDraftData(a), css;
+      try { css = typeof a.result?.draftPrefix === 'string' && typeof a.css === 'string' ? a.result.draftPrefix + a.css : assistantCssPatch(original, a); }
+      catch (e) { showToast(e.message, 'error'); return; }
+      data.css = css;
+      data.mode = 'replace';
+      if (!putCssPreset(name, css, data, false)) return;
+    }
+    showToast('✓ 已另存「' + name + '」', 'success');
+  });
+}
+
 function replacesAssistantCss(a) {
   if (a.type !== 'set_css' || a.mode !== 'replace' || typeof a.css !== 'string') return false;
-  var previous = globalCss;
-  if (a.target && a.target !== 'global') {
+  var previous = isLookArea(a.target) ? (lookAreaCss[a.target] || '') : globalCss;
+  if (a.target && a.target !== 'global' && !isLookArea(a.target)) {
     var c = findCharByName(a.target);
     previous = c && viewLookPart(c, a.view === 'drama').customCss;
   }
@@ -557,11 +627,27 @@ function runAction(a) {
     if (!sc) throw new Error('找不到角色「' + a.target + '」');
     if (sc.isGroup) throw new Error('群聊没有状态栏，美化请改聊天窗口');
     a.result = { charId: sc.id, prevLook: JSON.parse(JSON.stringify(sc.look || {})) };
-    sc.look = Object.assign({}, sc.look || {}, statusLookPatch(a));
+    var design = assistantStatusDesign(sc, a);
+    if (design.saveCopy) {
+      var baseName = ((sc.charAlias || sc.charName || '角色').slice(0, 8) + ' · 默认改版'), name = baseName, n = 2;
+      while (statusPresetChoices().some(function(p) { return p.name === name; })) name = baseName + ' ' + n++;
+      var view = design.look;
+      statusPresets.push({ id: setStatusPresetId(), name: name, fields: view.statusFields, tpl: view.statusTpl,
+        css: view.statusCss, rules: view.statusRules, find: view.statusFind, systemStyle: design.system });
+      saveStatusPresets();
+      a.result.presetName = name;
+    }
+    sc.look = design.look;
     saveCharList();
     if (charList[openingChatCharIdx] === sc) { applyChatRoomStyle(sc); if (typeof refreshStatusPanel === 'function') refreshStatusPanel(); }
   } else if (a.type === 'set_css') {
-    if (!a.target || a.target === 'global') {
+    if (isLookArea(a.target)) {
+      if (typeof a.css !== 'string' || !a.css.trim()) throw new Error('这张区域美化卡还没有可应用的 CSS');
+      var oldAreaCss = lookAreaCss[a.target] || '';
+      var areaResult = { area: a.target, prev: oldAreaCss };
+      setLookAreaCss(a.target, assistantCssPatch(oldAreaCss, a, areaResult));
+      a.result = areaResult;
+    } else if (!a.target || a.target === 'global') {
       a.result = { prev: globalCss };
       setGlobalCss(assistantCssPatch(globalCss, a, a.result));
     } else {
@@ -636,7 +722,8 @@ function undoAction(a) {
       } else if (c) { c.customCss = r.prev; if (r.prevBubble) c.bubble = r.prevBubble; if (r.prevChatLook) c.look = r.prevChatLook; }
       if (c) { saveCharList(); if (charList[openingChatCharIdx] === c) applyChatRoomStyle(c); }
     } else {
-      setGlobalCss(r.prev || '');
+      if (r.area) setLookAreaCss(r.area, r.prev || '');
+      else setGlobalCss(r.prev || '');
     }
   }
   delete a.result;
@@ -657,6 +744,16 @@ function renderActionCard(m, list, empty) {
 }
 function paintActionCard(card, m) {
   var a = m.action;
+  if (a.type === 'set_css' && a.state === 'pending' && (!a.target || a.target === 'global')) {
+    var helper = assistantChar(), history = helper && chatHistories[helper.id] || [];
+    var pos = history.indexOf(m);
+    if (pos > 0) {
+      var prior = history.slice(0, pos).reverse().find(function(item) { return item.role === 'user' && !item.recalled; });
+      if (prior && typeof prior.content === 'string') {
+        try { assistantCssTarget(a, prior.content); } catch (_) {}
+      }
+    }
+  }
   card.innerHTML = '';
   card.dataset.state = a.state;
 
@@ -697,8 +794,13 @@ function paintActionCard(card, m) {
     if (typeof a.on === 'boolean') parts.push(a.on ? '打开状态栏' : '关掉状态栏');
     [['rules', '生成规则'], ['find', '匹配正则'], ['tpl', '美化 HTML'], ['css', '卡片 CSS']].forEach(function(k) { if (typeof a[k[0]] === 'string') parts.push(k[1]); });
     line('改了', parts.join('、') || '（没写要改什么）');
-  } else if (a.type === 'set_css' && a.target && a.target !== 'global') {
-    if (a.css || a.mode === 'replace') line('方式', a.mode === 'replace' ? '替换原有样式' : '追加到原有样式后面');
+    var statusTarget = assistantStatusTarget(a);
+    var copyName = a.result && a.result.presetName;
+    if (copyName) line('预设', '已另存为「' + copyName + '」');
+    else if (statusTarget && assistantStatusDesign(statusTarget, a).saveCopy) line('预设', '应用时另存一份，保留系统默认');
+  } else if (a.type === 'set_css' && a.target && a.target !== 'global' && !isLookArea(a.target)) {
+    if (assistantIsSample(a)) line('用途', '试样式，可另存或导出');
+    else if (a.css || a.mode === 'replace') line('方式', a.mode === 'replace' ? '替换原有样式' : '追加到原有样式后面');
     var bp = bubblePatch(a, a.view === 'drama');
     if (bp.tpl) line('气泡模板', ((typeof BUBBLE_TPLS !== 'undefined' ? BUBBLE_TPLS : []).filter(function(t) { return t.id === bp.tpl; })[0] || { name: bp.tpl }).name);
     if (bp.preset !== undefined) line('颜色预设', ['蓝粉', '紫灰', '橙绿', '白绿'][bp.preset] || String(bp.preset));
@@ -711,7 +813,7 @@ function paintActionCard(card, m) {
     if (a.view === 'drama' && a.boxLayout) line('头像位置', { center: '居中', side: '左右', left: '左对齐' }[a.boxLayout] || a.boxLayout);
     if (a.view === 'drama' && a.boxStyle) line('文本框模板', ((typeof DRAMA_BOX_STYLES !== 'undefined' ? DRAMA_BOX_STYLES : []).filter(function(s) { return s.id === a.boxStyle; })[0] || { name: a.boxStyle }).name);
   } else if (a.type === 'set_css' && typeof a.css === 'string') {
-    line('方式', a.mode === 'replace' ? '替换原有全局样式' : '追加到原有全局样式');
+    line('方式', a.mode === 'replace' ? '替换此区域样式' : '追加到此区域样式');
   }
   var pre = document.createElement('pre');
   pre.className = 'cr-action-pre';
@@ -747,6 +849,7 @@ function paintActionCard(card, m) {
   var allowed = key && isAssistantOn(helper) && assistantCfg(helper)[key];
   var text = a.state === 'done' ? '✓ 已生效' : a.state === 'ignored' ? '已忽略' : a.state === 'undone' ? '已撤销' :
              a.state === 'failed' ? '格式不对，没法执行' : '';
+  if (assistantIsSample(a) && !text) text = '样板房草稿';
   if (a.error && a.state !== 'done') text = a.error;
   else if (!allowed && key && a.state !== 'done') text += (text ? ' · ' : '') + '没有开启「' + ACTION_PERM_NAME[key] + '」权限';
   status.textContent = text;
@@ -764,12 +867,25 @@ function paintActionCard(card, m) {
     paintActionCard(card, m);
     if (toast) showToast(toast, 'success');
   }
+  if (a.type === 'set_css' || a.type === 'set_status') {
+    btn('导出 DOCX', 'ghost', function() {
+      try {
+        var content = [{ text: actionTitle(a), size: 32, bold: true }];
+        if (pre.textContent) content.push({ text: pre.textContent });
+        var fields = assistantDraftData(a);
+        content.push({ text: '草稿参数', bold: true }, { text: JSON.stringify(fields, null, 2) });
+        var name = actionTitle(a).replace(/[\\/:*?"<>|]/g, '_').slice(0, 70);
+        shareOrDownload(memBuildDocx(content), 'muse-' + name + '.docx');
+      } catch (e) { showToast(e.message, 'error'); }
+    });
+  }
+  if (a.type === 'set_css' || a.type === 'set_status') btn('另存为', 'ghost', function() { saveAssistantLookAs(a); });
   if (a.state === 'done' && !assistantDraftDescendant(a, true)) {
     btn('撤销', 'ghost', function() {
       if (assistantDraftDescendant(a, true)) { showToast('请先撤销已应用的新版草稿', 'error'); return; }
       undoAction(a); done('undone', '已撤销');
     });
-  } else if (a.state !== 'done' && a.type !== 'invalid' && allowed) {
+  } else if (a.state !== 'done' && a.type !== 'invalid' && allowed && !assistantIsSample(a)) {
     var confirmNow = function() {
       try {
         if (assistantDraftDescendant(a, false)) throw new Error('已有更新的草稿，请应用最新一稿。');
@@ -851,15 +967,23 @@ var mianinWorkTools = {
     tags: ['分析文件', '修改文件', '制作文件']
   },
   '美化': {
-    notes: [
-      '告诉我角色名或群名、聊天还是剧情、想改哪一块。',
-      '可以说「把这个角色聊天里的文字气泡换成浅蓝」。我会先给你预览，点「应用」才会换上。',
-      '想沿用现有美化，选「查看已应用样式」，再写上角色名和想改的地方。'
-    ],
-    tags: ['聊天气泡', '剧情布局', '状态栏', '输入栏', '查看已应用样式']
-  }
+    notes: ['全局包括桌面，Chat 页可单独选消息、通讯录、动态或我的。可以让 MianIN 使用样板房设计，再应用到具体窗口。'],
+    tags: ['聊天', '剧情', '全局', 'Chat 页', '已存预设']
+  },
+  '美化 · Chat 页': { notes: ['选 Chat 的哪一页，或让四页共用。'], tags: ['四页共用', '消息', '通讯录', '动态', '我的'] },
+  '美化 · 已存预设': { notes: ['选一份预设，再告诉我想保留或调整什么。'] }
 };
 var mianinWorkbar = document.getElementById('mianinWorkbar');
+function mianinPresetLabel(kind, preset) { return '已存预设 · ' + kind + ' · ' + preset.name.replace(/[】\r\n]/g, ''); }
+function mianinSavedLooks() {
+  return cssPresets.map(function(p) { return { label: mianinPresetLabel('CSS', p), preset: p }; })
+    .concat(statusPresets.map(function(p) { return { label: mianinPresetLabel('状态栏', p), preset: p }; }));
+}
+function mianinSavedLookRequest(history) {
+  var request = assistantLookRequest(history);
+  var saved = mianinSavedLooks().find(function(entry) { return request.includes('【美化 · ' + entry.label + '】'); });
+  return saved ? saved.preset : null;
+}
 var mianinWorkPanel = document.getElementById('mianinWorkPanel');
 var mianinWorkTag = document.getElementById('mianinWorkTag');
 var mianinWorkSection = '';
@@ -870,7 +994,7 @@ function showMianinWorkSection(section) {
   mianinWorkPanel.textContent = '';
   mianinWorkPanel.hidden = !section;
   mianinWorkbar.querySelectorAll('[data-work-tool]').forEach(function(button) {
-    button.setAttribute('aria-expanded', String(button.dataset.workTool === section));
+    button.setAttribute('aria-expanded', String(button.dataset.workTool === section.split(' · ')[0]));
   });
   if (!section) return;
   closeCrPlusPanel();
@@ -880,15 +1004,20 @@ function showMianinWorkSection(section) {
     line.textContent = note;
     mianinWorkPanel.appendChild(line);
   });
-  if (!tool.tags) return;
+  if (!tool.tags && section !== '美化 · 已存预设') return;
   var options = document.createElement('div');
   options.className = 'mianin-work-options';
-  tool.tags.forEach(function(tag) {
+  var tags = section === '美化 · 已存预设' ? mianinSavedLooks().map(function(p) { return p.label; }) : tool.tags;
+  if (section === '美化 · 已存预设' && !tags.length) options.textContent = '还没有自行保存的美化预设。';
+  if (section.includes(' · ')) tags = tags.concat('返回美化');
+  tags.forEach(function(tag) {
     var button = document.createElement('button');
     button.type = 'button';
-    button.textContent = tag;
+    button.textContent = tag.replace(/^已存预设 · /, '');
     button.addEventListener('click', function() {
-      setMianinWorkTag(section + ' · ' + tag);
+      if (tag === '返回美化') { showMianinWorkSection('美化'); return; }
+      if (section === '美化' && (tag === 'Chat 页' || tag === '已存预设')) { showMianinWorkSection('美化 · ' + tag); return; }
+      setMianinWorkTag((section === '美化 · 已存预设' ? '美化' : section) + ' · ' + tag);
       showMianinWorkSection('');
       crInput.focus();
     });
@@ -921,7 +1050,7 @@ function attachMianinWorkTag(text) {
 mianinWorkbar.querySelectorAll('[data-work-tool]').forEach(function(button) {
   button.addEventListener('click', function() {
     var section = button.dataset.workTool;
-    showMianinWorkSection(mianinWorkSection === section ? '' : section);
+    showMianinWorkSection(mianinWorkSection.split(' · ')[0] === section ? '' : section);
   });
 });
 mianinWorkTag.addEventListener('click', function() { setMianinWorkTag(''); });

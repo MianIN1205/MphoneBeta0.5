@@ -402,6 +402,68 @@ var globalCssScreensOverChat = ['appCharSetting', 'appGroupSetting', 'appReader'
   return document.getElementById(id);
 }).filter(Boolean);
 
+var LOOK_AREA_LABELS = {
+  'chat-pages': 'Chat 四页', 'chat-messages': 'Chat · 消息', 'chat-contacts': 'Chat · 通讯录',
+  'chat-feed': 'Chat · 动态', 'chat-mine': 'Chat · 我的',
+  'room-chat': '全部聊天窗口', 'room-drama': '全部剧情窗口'
+};
+var lookAreaCss = mphoneStore.load('mphone_look_area_css', {}) || {};
+var lookAreaEl = document.createElement('style');
+lookAreaEl.id = 'lookAreaCss';
+globalCssEl.after(lookAreaEl);
+function isLookArea(key) { return Object.prototype.hasOwnProperty.call(LOOK_AREA_LABELS, key); }
+function lookAreaSelector(key) {
+  if (key === 'room-chat') return '#appChatRoom:not(.cr-drama)';
+  if (key === 'room-drama') return '#appChatRoom.cr-drama';
+  if (key === 'chat-pages') return '#appChat';
+  return '#appChat:has(.chat-tab-item.active[data-tab="' + key.slice(5) + '"])';
+}
+function compileLookAreaCss(key, css) {
+  if (!isLookArea(key) || typeof css !== 'string' || !css.trim()) return '';
+  var sheet = new CSSStyleSheet();
+  sheet.replaceSync(cssGuard(css));
+  var root = lookAreaSelector(key), onlyHere = ':where(' + root + ', ' + root + ' *)';
+  function scopeRules(rules) {
+    return Array.from(rules).map(function(rule) {
+      if (rule.type === CSSRule.STYLE_RULE) {
+        var selector = cssGuardSplit(rule.selectorText, ',').map(function(text) {
+          text = text.trim();
+          if (/^(?:html|body|:root|\.phone)$/.test(text)) return ':where(' + root + ')';
+          var pos = cssGuardFind(text, 0, ':');
+          while (pos >= 0 && !/^::|^:(?:before|after|first-letter|first-line)(?![\w-])/.test(text.slice(pos))) pos = cssGuardFind(text, pos + 1, ':');
+          return pos < 0 ? text + onlyHere : text.slice(0, pos) + onlyHere + text.slice(pos);
+        }).join(',');
+        return selector + '{' + rule.style.cssText + '}';
+      }
+      if (rule.cssRules && /^@(?:media|supports|container|layer)\b/i.test(rule.cssText)) {
+        return rule.cssText.slice(0, rule.cssText.indexOf('{')) + '{' + scopeRules(rule.cssRules) + '}';
+      }
+      return '';
+    }).join('\n');
+  }
+  return scopeRules(sheet.cssRules);
+}
+function setLookAreaCss(key, css) {
+  if (!isLookArea(key)) throw new Error('找不到这个美化区');
+  if (css && css.trim() && !compileLookAreaCss(key, css)) throw new Error('没有能应用到这个区域的 CSS 规则');
+  lookAreaCss = Object.assign({}, lookAreaCss, { [key]: css || '' });
+  mphoneStore.save('mphone_look_area_css', lookAreaCss);
+  refreshGlobalCss();
+  if (lookAreaSelect.value === key) lookAreaInput.value = lookAreaCss[key];
+}
+var lookAreaSelect = document.getElementById('lookAreaSelect');
+var lookAreaInput = document.getElementById('lookAreaCssInput');
+function loadLookAreaField() {
+  lookAreaInput.value = lookAreaCss[lookAreaSelect.value] || '';
+  lookAreaInput.dispatchEvent(new Event('input', { bubbles: true }));
+}
+lookAreaSelect.addEventListener('change', loadLookAreaField);
+loadLookAreaField();
+document.getElementById('lookAreaCssApply').addEventListener('click', function() {
+  try { setLookAreaCss(lookAreaSelect.value, lookAreaInput.value); showToast('✓ 此区域样式已保存', 'success'); }
+  catch (e) { showToast(e.message, 'error'); }
+});
+
 function globalCssForChat() {
   return globalCssSafeMode || globalCssScope === 'skip-chat' ? '' : globalCss;
 }
@@ -412,6 +474,10 @@ function refreshGlobalCss() {
   // 暂停整张样式表，也会排除 body、:root 等祖先上的字体、颜色和变量。
   var css = globalCssSafeMode || chatShowing ? '' : (typeof cssGuard === 'function' ? cssGuard(globalCss) : globalCss);
   if (globalCssEl.textContent !== css) globalCssEl.textContent = css;
+  var scoped = globalCssSafeMode ? '' : Object.keys(LOOK_AREA_LABELS).map(function(key) {
+    try { return compileLookAreaCss(key, lookAreaCss[key]); } catch (_) { return ''; }
+  }).join('\n');
+  if (lookAreaEl.textContent !== scoped) lookAreaEl.textContent = scoped;
   if (typeof cssGuardPin === 'function') cssGuardPin();
 }
 
