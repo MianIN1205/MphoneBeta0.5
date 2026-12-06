@@ -108,11 +108,58 @@ function emoDescribe(char) {
 
 // ---------- 从回复中提取情绪标签 ----------
 var EMO_TAG_RE = /<情绪(?:\s+([^>]*?))?\s*\/?>(?:([^<]*)<\/情绪>)?/gi;
+// 记录当轮信号，读数时自然回落，历史卡片保留当轮的快照。
+var TWILIGHT_METRIC_HALF_LIFE = { desire: 60, anxiety: 120 };
+var ANXIETY_KINDS = ['期待', '等待', '担忧', '回避'];
+function twilightMetricValue(char, key, now) {
+  var saved = char && char.emoState && char.emoState[key];
+  if (!saved || !Number.isFinite(saved.value) || !Number.isFinite(saved.at)) return 0;
+  var minutes = Math.max(0, now - saved.at) / 60000;
+  return Math.max(0, Math.min(100, Math.round(saved.value * Math.pow(0.5, minutes / TWILIGHT_METRIC_HALF_LIFE[key]))));
+}
+function twilightAnxietyStage(score) {
+  if (score >= 90) return '很想现在确认';
+  if (score >= 80) return '很难放下，想尽快联系';
+  if (score >= 60) return '会经常想这件事';
+  if (score >= 40) return '时不时想起';
+  if (score >= 20) return '在意但可以暂时不管';
+  return '微微挂心';
+}
+function twilightAnxietyHint(char, now) {
+  var anxiety = char.emoState && char.emoState.anxiety;
+  var score = twilightMetricValue(char, 'anxiety', now);
+  if (!score) return '';
+  var reason = anxiety && anxiety.reason;
+  return (reason ? '你牵挂的事是「' + reason + '」。' : '') + '此刻你' + twilightAnxietyStage(score) +
+    '。如果和眼前的话题有关，可以自然带到，避免重复追问。';
+}
+function twilightReadMetrics(char, attrs) {
+  function attr(name) {
+    var result = attrs.match(new RegExp('(?:^|\\s)' + name + '\\s*=\\s*"([^"]*)"'));
+    return result ? result[1].trim() : '';
+  }
+  var now = Date.now(), patch = {};
+  Object.entries({ desire: '欲望', anxiety: '焦虑' }).forEach(function(pair) {
+    var key = pair[0], signal = attr(pair[1]);
+    if (!/^(?:100|[0-9]{1,2})$/.test(signal)) return;
+    var previous = char.emoState && char.emoState[key];
+    var next = Number(signal);
+    var value = previous && next !== 0 ? Math.round(0.35 * twilightMetricValue(char, key, now) + 0.65 * next) : next;
+    patch[key] = { value: value, at: now };
+    var kind = attr('焦虑类型');
+    if (key === 'anxiety' && value && ANXIETY_KINDS.includes(kind)) {
+      patch[key].kind = kind;
+      patch[key].reason = Array.from(attr('牵挂')).slice(0, 24).join('');
+    }
+  });
+  if (Object.keys(patch).length) Object.assign(emoGet(char), patch);
+}
 function emoExtractTag(char, text) {
-  var found = null;
+  var found = null, metricAttrs = '';
   text = String(text || '').replace(EMO_TAG_RE, function(_, attrs, body) {
     var label = '', intensity = 2;
     if (attrs) {
+      if (/(?:^|\s)(?:欲望|焦虑)\s*=/.test(attrs)) metricAttrs = attrs;
       var lm = attrs.match(/标签\s*=\s*["'""]?([^"'"">\s]+)/);
       var im = attrs.match(/强度\s*=\s*["'""]?([123])/);
       if (lm) label = lm[1];
@@ -123,6 +170,7 @@ function emoExtractTag(char, text) {
     return '';
   });
   if (found) emoMerge(char, found.label, found.intensity);
+  if (char && metricAttrs) twilightReadMetrics(char, metricAttrs);
   return text;
 }
 
@@ -156,8 +204,8 @@ function emoPromptLines(char) {
   return '你现在的心情：' + desc + '。上一轮的心境可以自然延续，随着眼前的对话变化。';
 }
 function emoWriteRule() {
-  return '在全部消息最后另起一行写 <情绪 标签="' + EMO_LABELS.slice(0, 8).join('|') + '|…" 强度="1|2|3"/>，' +
-    '标签选最贴合你此刻心情的一个词（' + EMO_LABELS.join('、') + '），强度 1=隐约 2=明显 3=强烈。这行用户看不到。';
+  return '在全部消息最后另起一行写 <情绪 标签="' + EMO_LABELS.slice(0, 8).join('|') + '|…" 强度="1|2|3" 欲望="0" 焦虑="0" 焦虑类型="等待" 牵挂="等消息"/>，' +
+    '标签选最贴合你此刻心情的一个词（' + EMO_LABELS.join('、') + '），强度 1=隐约 2=明显 3=强烈。欲望是成年角色当下的性欲强度 0–100，与好感、想念或普通兴奋分开。默认 0，没有明确成年设定或当前语境没有这方面信号时写 0。焦虑是角色对不确定结果的心理牵挂 0–100，焦虑类型选期待、等待、担忧、回避之一。低于 20 是微微挂心，20–39 在意但可以暂时不管，40–59 时不时想起，60–79 会经常想这件事，80–89 很难放下、想尽快联系，90–100 很想现在确认；无明显牵挂时写 0。焦虑大于 0 且有明确对象时，用「牵挂」简短说明，例如等面试结果、担心朋友没到家。只概括本轮已知的事情，最多 24 字。这是隐藏数值，保持正文自然。这行用户看不到。';
 }
 
 // =============================================
@@ -274,11 +322,12 @@ function moodScore(char) {
 
 // ---------- 系统状态栏四个值 ----------
 function systemStatusValues(char) {
+  var now = Date.now();
   return {
     mood:     moodScore(char),
     intimacy: Math.round(intimacyGet(char).score),
-    desire:   0,    // 待定义，先 stub
-    anxiety:  0     // 待定义，先 stub
+    desire:   twilightMetricValue(char, 'desire', now),
+    anxiety:  twilightMetricValue(char, 'anxiety', now)
   };
 }
 
@@ -332,6 +381,9 @@ function systemStatusHtml(char, notes) {
       '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + value + '"><i style="width:' + value + '%"></i></span>';
   }
 
+  var anxiety = char.emoState && char.emoState.anxiety;
+  var anxietyKind = vals.anxiety && anxiety && ANXIETY_KINDS.includes(anxiety.kind) ? anxiety.kind : '';
+  var concern = anxietyKind && [anxietyKind, anxiety.reason].filter(Boolean).join(' · ');
   var summary = ['intimacy', 'desire', 'anxiety'].map(function(key) {
     return '<div class="ss-metric"><span class="k">' + labels[key] + '</span><span>' + vals[key] + '</span>' +
       meter(key) + '</div>';
@@ -353,7 +405,8 @@ function systemStatusHtml(char, notes) {
   ].join('');
   var template = DEFAULT_STATUS_TPL.replace('</style>\n', styles + '</style>')
     .replace('<span>{{心情}}</span>', '<span class="ss-mood"><span>' + vals.mood + '</span>' + meter('mood') + '<span>{{心情}}</span></span>')
-    .replace(oldScore, '<div class="ss-metrics">' + summary + '</div>');
+    .replace(oldScore, '<div class="ss-metrics">' + summary + '</div>' +
+      (concern ? '<div class="row"><span class="k">牵挂</span><span>' + escHtmlAsset(concern) + '</span></div>' : ''));
   if (!notes.thought) template = template.replace('<div class="ft">「{{心里话}}」</div>', '');
   return template.replace(/\{\{([^{}]+)\}\}/g, function(_, key) { return escHtmlAsset(fields[key] || ''); });
 }

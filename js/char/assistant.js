@@ -188,12 +188,19 @@ function assistantPrompt(char, history) {
   if (!isAssistantOn(char)) return '';
   var cfg = assistantCfg(char);
   var out = [ASSISTANT_GUIDE];
+  out.push('Chat 美化入口是外观设置 → Chat 页面与窗口 · CSS 美化。你可以用 css 操作提议调整四页共用或单页的现有布局和样式，由用户在卡片确认应用。四页共用可用 .chat-panel[data-panel] 分页写规则；单页应针对本页内容和专属按钮，共用顶部与底栏交给四页共用。消息页使用 .chat-session[data-section]（pinned 或 recent）和 .chat-session-search；动态可用 .feed-banner-card、.feed-banner-avatar、.feed-post、.feed-inbox-row。CSS 可以改布局、位置和装饰，不能新增搜索逻辑、按钮行为或改变数据。');
   out.push('消息开头的【文件 · …】或【美化 · …】是快捷栏选的任务标签。美化分聊天、剧情、全局、Chat 页。Chat 页含消息、通讯录、动态、我的；全部聊天室仍是聊天窗口。已存预设可从同一入口选择。')
   out.push('聊天和剧情可以直接在独立样板房设计和续改：没有指定角色或群、也没有要求应用到全部窗口时，set_css 用 target "sample-chat" 或 "sample-drama"。要设计状态栏可用 set_status 的 sample-chat。样板房用固定样例，卡片可预览、另存或导出；要实际应用时，请用户指定角色、群或公共区后另出卡片。用户选了预设时，沿用其代码和字段，只改点名内容。你能收到草稿数据，但看不到预览画面。');
   var savedLook = mianinSavedLookRequest(history || []);
   if (cfg.css && savedLook) out.push('【用户选中的美化预设】\n' + JSON.stringify(savedLook));
   var acts = [];
 
+  out.push('用户想接一位角色进小手机时，可以提议一份角色卡。先根据名字、作品/IP、别名判断是原创、二次元、游戏、明星还是 VTuber；重名或版本不清时请确认作品、时期或形态。优先用用户提供的资料。区分公开设定、同人补充和小手机版日常，不把猜测写成事实；真人仅参考公开形象，不编造私人资料或关系。没有可靠资料时先说明或请用户提供。');
+  out.push('【文件 · 制作角色卡 · …】的最后一段是任务类型。原创：按用户给的设定创作，可以注明新补的细节。同人：先核对作品、版本和角色身份，再区分原作和同人设定。多人：先列角色和关系，再为每人分别发一张 set_character_card 草稿，公共设定和个人设定分开，不自动建群。修改：使用用户发来的原卡、对话中的角色草稿或用户贴出的资料，只改点名部分；缺少原卡就先请用户提供。修改稿独立导出或导入为新角色。');
+  out.push('【同人基础档案】先确认所属作品、角色姓名及版本，再核对官方档案里的基础字段，例如年龄、生日、职业、身份、组织、身高。只填写用户提供或有可靠资料支持的字段。把作品和角色名当成定位线索，不能用它们猜其他资料。缺资料就明确标「待核对」并从可导入草稿中省略。作品、身份或版本有冲突时先问清，不提交写卡操作。');
+  out.push('用户说名字、年龄、生日、职业、身份等基础信息写错时，先停下重发整卡。对照用户给的正确资料或可靠原文，逐项列出错项、拟更正值与仍待确认的字段。用户已经给出明确更正值时可以直接采用；用户只说写错而没有给出依据时，先请用户核对，不猜另一组数字或身份。上一张草稿只能当待修稿，不能当资料来源。确认后同步核对角色卡正文、开场白、对话示例和角色世界书，改掉所有冲突处，保留无关设定。');
+  out.push('【角色卡】set_character_card 只生成草稿。用户点「导入角色草稿」打开新角色设置，保存时可一起导入并绑定 character_book；也能下载酒馆 V2 JSON。角色进入通讯录后，由用户决定何时开启聊天。');
+  acts.push('<mphone-action>{"type":"set_character_card","card":{"name":"角色名","description":"身份、说话方式、日常设定","personality":"可选","scenario":"可选","first_mes":"开场白","character_book":{"name":"角色专属世界书","entries":[{"comment":"条目标题","keys":["触发词"],"content":"条目内容","enabled":true,"constant":false,"position":"before_char","insertion_order":0}]}}}</mphone-action>');
   if (cfg.wb) {
     var folders = wbFolders.map(function(f) { return f.name; });
     var chars = charList.filter(function(c) { return !c.isGroup; }).map(function(c) { return c.charAlias || c.charName; }).filter(Boolean);
@@ -417,6 +424,35 @@ function assistantCssTarget(a, request) {
 }
 
 // ---------- 从回复里取出操作块 ----------
+function assistantCharacterCard(data) {
+  function field(value, limit) {
+    return typeof value === 'string' ? value.trim().slice(0, limit) : '';
+  }
+  var input = data && (data.data || data);
+  if (!input || !field(input.name, 100) || !field(input.description, 24000)) throw new Error('角色卡需要角色名和人设正文');
+  var draft = { name: field(input.name, 100), description: field(input.description, 24000) };
+  ['personality', 'scenario', 'first_mes', 'mes_example'].forEach(function(key) {
+    draft[key] = field(input[key], 8000);
+  });
+  var book = input.character_book;
+  if (book && Array.isArray(book.entries)) {
+    var entries = book.entries.slice(0, 40).filter(function(e) { return e && field(e.content, 8000); }).map(function(e, i) {
+      return {
+        comment: field(e.comment || e.name, 100),
+        content: field(e.content, 8000),
+        keys: Array.isArray(e.keys) ? e.keys.slice(0, 24).map(function(key) { return field(key, 80); }).filter(Boolean) : [],
+        enabled: e.enabled !== false,
+        constant: e.constant === true,
+        position: e.position === 'after_char' ? 'after_char' : 'before_char',
+        extensions: { position: e.position === 'after_char' ? 4 : 0 },
+        insertion_order: i
+      };
+    });
+    if (entries.length) draft.character_book = { name: field(book.name, 100) || draft.name, entries: entries };
+  }
+  return { spec: 'chara_card_v2', spec_version: '2.0', data: draft };
+}
+
 function charOfHistory(hist) {
   return charList.filter(function(c) { return chatHistories[c.id] === hist || dramaHistories[c.id] === hist; })[0] || null;
 }
@@ -441,6 +477,10 @@ function extractAssistantActions(hist, raw, out) {
       if (ancestors) a.draftAncestors = ancestors;
       a.draftId = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
     }
+    if (a.type === 'set_character_card') {
+      try { a = { type: a.type, card: assistantCharacterCard(a.card) }; }
+      catch (err) { a = { type: 'invalid', raw: err.message }; }
+    }
     a.state = a.type === 'invalid' ? 'failed' : 'pending';
     out.push(a);
     return '';
@@ -452,8 +492,9 @@ function findCharByName(name) {
   name = String(name || '').trim();
   return charList.filter(function(c) { return name && (c.charAlias === name || c.charName === name); })[0] || null;
 }
-var ASSISTANT_ACTION_TYPES = ['add_worldbook', 'edit_worldbook', 'del_worldbook', 'set_css', 'set_status'];
+var ASSISTANT_ACTION_TYPES = ['add_worldbook', 'edit_worldbook', 'del_worldbook', 'set_css', 'set_status', 'set_character_card'];
 function actionTitle(a) {
+  if (a.type === 'set_character_card') return '角色卡草稿 · ' + a.card.data.name;
   if (a.type === 'add_worldbook') return '添加世界书「' + (a.name || '未命名') + '」';
   if (a.type === 'edit_worldbook') return '修改世界书「' + (a.name || '') + '」';
   if (a.type === 'del_worldbook') return '删除世界书「' + (a.name || '') + '」';
@@ -645,7 +686,7 @@ function runAction(a) {
       if (typeof a.css !== 'string' || !a.css.trim()) throw new Error('这张区域美化卡还没有可应用的 CSS');
       var oldAreaCss = lookAreaCss[a.target] || '';
       var areaResult = { area: a.target, prev: oldAreaCss };
-      setLookAreaCss(a.target, assistantCssPatch(oldAreaCss, a, areaResult));
+      setLookAreaCss(a.target, prepareLookAreaDraft(a.target, assistantCssPatch(oldAreaCss, a, areaResult)));
       a.result = areaResult;
     } else if (!a.target || a.target === 'global') {
       a.result = { prev: globalCss };
@@ -821,6 +862,17 @@ function paintActionCard(card, m) {
     a.type === 'set_status' ? [['rules', '生成规则'], ['find', '匹配正则'], ['tpl', '美化 HTML'], ['css', '卡片 CSS']].filter(function(k) { return typeof a[k[0]] === 'string'; }).map(function(k) { return '【' + k[1] + '】\n' + a[k[0]]; }).join('\n\n') : (a.raw || '');
   if (!pre.textContent) pre.style.display = 'none';
   // 用固定字段预览新状态栏，保留查看代码的入口。
+  if (a.type === 'set_character_card') {
+    var character = a.card.data;
+    pre.textContent = [character.description, character.personality, character.scenario, character.first_mes].filter(Boolean).join('\n\n');
+    pre.style.display = '';
+    if (character.character_book) {
+      line('附带世界书', character.character_book.entries.length + ' 条，可随角色一起保存并绑定');
+      pre.textContent += '\n\n' + character.character_book.entries.map(function(e) {
+        return '【' + (e.comment || '世界书条目') + '】\n' + e.content;
+      }).join('\n\n');
+    }
+  }
   if (a.type === 'set_status' && typeof statusPreviewEl === 'function') { var sp = statusPreviewEl(a); if (sp) { body.appendChild(sp); pre.style.display = 'none';
     body.appendChild(actionLookPreviewButton(function() { return statusPreviewEl(a); }));
     var sBtn = document.createElement('button'); sBtn.className = 'cr-action-code-btn'; sBtn.textContent = '看代码';
@@ -866,6 +918,20 @@ function paintActionCard(card, m) {
     saveHistories();
     paintActionCard(card, m);
     if (toast) showToast(toast, 'success');
+  }
+  if (a.type === 'set_character_card') {
+    btn('导出 JSON', 'ghost', function() {
+      var blob = new Blob([JSON.stringify(a.card, null, 2)], { type: 'application/json' });
+      shareOrDownload(blob, museFileName(a.card.data.name));
+    });
+    btn('导入角色草稿', 'primary', function() {
+      try {
+        openCharSetting(-1, cardToDraft(a.card, ''));
+        showToast('✓ 已打开角色草稿，确认后点「保存」', 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+    card.appendChild(foot);
+    return;
   }
   if (a.type === 'set_css' || a.type === 'set_status') {
     btn('导出 DOCX', 'ghost', function() {
@@ -950,6 +1016,8 @@ var mianinWorkTools = {
   '指南': {
     notes: [
       '告诉我你想做什么，我会把入口和操作步骤写给你。',
+      'Chat 美化在外观设置 → Chat 页面与窗口 · CSS 美化。可以选四页共用或单独一页，填入布局示例、预览，再应用保存。',
+      '写角色卡可以走「文件 → 制作角色卡」，选原创、同人、多人或修改。草稿可导出 JSON 或导入角色设置，保存时可把附带的世界书一起绑定。',
       '可以问「怎么给角色开状态栏？」或「换手机后在哪里导入备份？」'
     ]
   },
@@ -964,13 +1032,22 @@ var mianinWorkTools = {
       '想让我读或修改现有文件，用「＋ → 文件」发原件，再说你需要的结果。',
       '可以说「把这个文档整理成三条要点」，或「帮我做一份能保存的世界书 JSON」。点标签后，写好要求再发送。'
     ],
-    tags: ['分析文件', '修改文件', '制作文件']
+    tags: ['分析文件', '修改文件', '制作文件', '制作角色卡']
+  },
+  '文件 · 制作角色卡': {
+    notes: [
+      '原创：告诉我名字、性格和你希望 TA 在小手机里过怎样的生活。',
+      '同人：告诉我角色名、作品和版本。有官方档案也可以发我，我会先核对年龄、生日、职业等基础资料。',
+      '多人：列出角色和彼此关系，我会给每个人单独做卡。',
+      '修改：发原卡或指出前面哪份草稿，再说要改的地方。修改稿可以单独导出。'
+    ],
+    tags: ['原创', '同人', '多人', '修改']
   },
   '美化': {
     notes: ['全局包括桌面，Chat 页可单独选消息、通讯录、动态或我的。可以让 MianIN 使用样板房设计，再应用到具体窗口。'],
     tags: ['聊天', '剧情', '全局', 'Chat 页', '已存预设']
   },
-  '美化 · Chat 页': { notes: ['选 Chat 的哪一页，或让四页共用。'], tags: ['四页共用', '消息', '通讯录', '动态', '我的'] },
+  '美化 · Chat 页': { notes: ['选 Chat 的哪一页，或让四页共用。可以调会话分区卡、搜索框样式、动态封面和头像位置。预览确认后再应用。'], tags: ['四页共用', '消息', '通讯录', '动态', '我的'] },
   '美化 · 已存预设': { notes: ['选一份预设，再告诉我想保留或调整什么。'] }
 };
 var mianinWorkbar = document.getElementById('mianinWorkbar');
@@ -1009,13 +1086,16 @@ function showMianinWorkSection(section) {
   options.className = 'mianin-work-options';
   var tags = section === '美化 · 已存预设' ? mianinSavedLooks().map(function(p) { return p.label; }) : tool.tags;
   if (section === '美化 · 已存预设' && !tags.length) options.textContent = '还没有自行保存的美化预设。';
-  if (section.includes(' · ')) tags = tags.concat('返回美化');
+  var parent = section.includes(' · ') ? section.split(' · ')[0] : '';
+  var backTag = parent ? '返回' + parent : '';
+  if (backTag) tags = tags.concat(backTag);
   tags.forEach(function(tag) {
     var button = document.createElement('button');
     button.type = 'button';
     button.textContent = tag.replace(/^已存预设 · /, '');
     button.addEventListener('click', function() {
-      if (tag === '返回美化') { showMianinWorkSection('美化'); return; }
+      if (tag === backTag) { showMianinWorkSection(parent); return; }
+      if (section === '文件' && tag === '制作角色卡') { showMianinWorkSection('文件 · 制作角色卡'); return; }
       if (section === '美化' && (tag === 'Chat 页' || tag === '已存预设')) { showMianinWorkSection('美化 · ' + tag); return; }
       setMianinWorkTag((section === '美化 · 已存预设' ? '美化' : section) + ' · ' + tag);
       showMianinWorkSection('');

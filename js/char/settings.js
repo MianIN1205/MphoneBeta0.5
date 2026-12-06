@@ -1016,7 +1016,18 @@ function updateCharWbCount() {
 // draft：新建时预填的数据（导入角色卡用）
 // keepView：从聊天室打开时，本次对话期间保持上次退出时的页面和滚动位置
 // roomLookView：从聊天或剧情的齿轮进入时，美化只编辑这一边
+var voiceAdvancedToggle = document.getElementById('voiceAdvancedToggle');
+var voiceAdvanced = document.getElementById('voiceAdvanced');
+function setVoiceAdvanced(open) {
+  voiceAdvanced.hidden = !open;
+  voiceAdvancedToggle.setAttribute('aria-expanded', String(open));
+  voiceAdvancedToggle.setAttribute('aria-label', open ? '收起声音设置' : '展开声音设置');
+  if (!open) document.getElementById('voiceEmoFold').open = false;
+}
+voiceAdvancedToggle.addEventListener('click', function() { setVoiceAdvanced(voiceAdvanced.hidden); });
+
 function openCharSetting(idx, draft, keepView, roomLookView) {
+  setVoiceAdvanced(false);
   if (typeof statusHoldEnd === 'function') statusHoldEnd();
   editingCharIndex = idx;
   csRoomLookView = roomLookView || null;

@@ -190,3 +190,32 @@
     height: calc(var(--desk-short-icon) - 12px);
   }
 }
+
+/* 用动态视口计算紧凑程度，浏览器工具栏展开时不依赖静态高度断点。 */
+@media (display-mode: browser) and (max-width: 480px) {
+  .phone.fullscreen {
+    --desk-short-icon: clamp(42px, calc(8dvh - 7.6px), 50px);
+  }
+  .phone.fullscreen > .desktop {
+    padding-top: clamp(46px, calc(16dvh - 53.2px), 62px);
+    padding-bottom: clamp(10px, calc(10dvh - 52px), 20px);
+  }
+  .phone.fullscreen > .desktop > .info-card {
+    padding-block: clamp(9px, calc(7dvh - 34.4px), 16px);
+  }
+  .phone.fullscreen > .desktop > .desk-grid {
+    margin-top: clamp(10px, calc(8dvh - 39.6px), 18px);
+  }
+  .phone.fullscreen > .dock {
+    margin-bottom: clamp(15px, calc(19dvh - 102.8px), 34px);
+    padding-block: clamp(7px, calc(5dvh - 24px), 12px);
+  }
+  .phone.fullscreen > .dock .dock-icon {
+    width: var(--desk-short-icon);
+    height: var(--desk-short-icon);
+  }
+  .phone.fullscreen > .dock .dock-svg {
+    width: calc(var(--desk-short-icon) - 12px);
+    height: calc(var(--desk-short-icon) - 12px);
+  }
+}

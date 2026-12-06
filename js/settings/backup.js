@@ -389,19 +389,58 @@ document.getElementById('dataReset').addEventListener('click', function() {
   }, { okText: '继续', desc: '清除后，这台小手机将回到初始状态。' });
 });
 
-var APPEARANCE_BACKUP_KEYS = [
+var APPEARANCE_GLOBAL_KEYS = [
   'mphone_wallpaper', 'mphone_wp_blur', 'mphone_desk_text', 'mphone_desk_avatar',
   'mphone_desk_sign', 'mphone_desk_labels', 'mphone_desk_icons', 'mphone_desk_iconset',
   'mphone_desk_icon_presets', 'mphone_font', 'mphone_font_size', 'mphone_font_presets',
   'mphone_statusbar_on', 'mphone_statusbar_text', 'mphone_sysbar_color', 'mphone_sysbar_mode', 'mphone_ui_scale',
-  'mphone_fullscreen', 'mphone_reply_emoji', 'mphone_global_css', 'mphone_global_css_scope', 'mphone_look_area_css'
+  'mphone_fullscreen', 'mphone_reply_emoji', 'mphone_global_css', 'mphone_global_css_scope'
 ];
 
-document.getElementById('appearanceExport').addEventListener('click', function() {
-  var data = Object.create(null);
-  APPEARANCE_BACKUP_KEYS.forEach(function(key) {
-    if (mphoneStore.load(key, undefined) !== undefined) data[key] = mphoneStore.load(key, null);
+var APPEARANCE_CHAT_AREAS = ['chat-pages', 'chat-messages', 'chat-contacts', 'chat-feed', 'chat-mine'];
+var APPEARANCE_DESKTOP_KEYS = ['mphone_desk_layout', 'mphone_widgets'];
+
+function appearanceChatStyles(styles) {
+  var result = Object.create(null);
+  if (!backupRecord(styles)) return result;
+  APPEARANCE_CHAT_AREAS.forEach(function(area) {
+    if (typeof styles[area] === 'string' && styles[area].trim()) result[area] = styles[area];
   });
+  return result;
+}
+
+function appearanceExportData() {
+  var data = Object.create(null);
+  APPEARANCE_GLOBAL_KEYS.forEach(function(key) {
+    var value = mphoneStore.load(key);
+    if (value != null && value !== '') data[key] = value;
+  });
+  if (typeof data.mphone_global_css !== 'string' || !data.mphone_global_css.trim()) {
+    delete data.mphone_global_css;
+    delete data.mphone_global_css_scope;
+  }
+
+  // 桌面位置和小组件一同应用；初始桌面不算用户自定义外观。
+  var layout = mphoneStore.load('mphone_desk_layout', {});
+  var widgets = mphoneStore.load('mphone_widgets', []);
+  var keys = Object.keys(layout);
+  var customLayout = keys.length !== Object.keys(DESK_DEFAULT_LAYOUT).length || keys.some(function(key) {
+    var point = layout[key], original = DESK_DEFAULT_LAYOUT[key];
+    return !point || !original || point.x !== original.x || point.y !== original.y;
+  });
+  if (customLayout || JSON.stringify(widgets) !== JSON.stringify(DESK_DEFAULT_WIDGETS)) {
+    data.mphone_desk_layout = layout;
+    data.mphone_widgets = widgets;
+  }
+
+  var chat = appearanceChatStyles(mphoneStore.load('mphone_look_area_css'));
+  if (Object.keys(chat).length) data.mphone_look_area_css = chat;
+  return data;
+}
+
+document.getElementById('appearanceExport').addEventListener('click', function() {
+  var data = appearanceExportData();
+  if (!Object.keys(data).length) { showExportResult(false, '还没有可以导出的全局或 Chat 外观。'); return; }
   offerBackupFile({
     blob: new Blob([JSON.stringify({ app: 'mphone', type: 'appearance', version: 1, data: data })],
       { type: 'application/json' }),
@@ -412,23 +451,30 @@ document.getElementById('appearanceExport').addEventListener('click', function()
 document.getElementById('appearanceImport').addEventListener('click', function() {
   pickFile('.json,application/json', async function(file) {
     try {
-      var parsed = JSON.parse(await file.text());
+      var parsed = parseImportedJson(await file.text());
       if (!parsed || parsed.app !== 'mphone' || parsed.type !== 'appearance' ||
           parsed.version !== 1 || !backupRecord(parsed.data)) throw new Error('外观文件格式不正确');
-      var keys = APPEARANCE_BACKUP_KEYS.filter(function(key) {
-        return Object.prototype.hasOwnProperty.call(parsed.data, key);
+      var incoming = parsed.data;
+      var keys = APPEARANCE_GLOBAL_KEYS.filter(function(key) {
+        return Object.prototype.hasOwnProperty.call(incoming, key);
       });
-      if (!keys.length) throw new Error('文件中没有外观配置');
+      var desktop = backupRecord(incoming.mphone_desk_layout) && Array.isArray(incoming.mphone_widgets);
+      var chat = appearanceChatStyles(incoming.mphone_look_area_css);
+      var hasChat = Object.keys(chat).length > 0;
+      if (!keys.length && !desktop && !hasChat) throw new Error('文件中没有外观配置');
       openConfirm('导入外观？', function() {
         var data = storageSnapshot();
-        keys.forEach(function(key) { data[key] = parsed.data[key]; });
+        keys.forEach(function(key) { data[key] = incoming[key]; });
+        if (desktop) APPEARANCE_DESKTOP_KEYS.forEach(function(key) { data[key] = incoming[key]; });
+        if (hasChat) data.mphone_look_area_css = Object.assign({}, data.mphone_look_area_css, chat);
         restoreFullBackup(data, '已导入外观');
-      }, { okText: '应用外观', desc: '应用文件中的桌面、图标、字体和全局美化设置。角色资料和聊天记录会保留。' });
+      }, { okText: '应用外观', desc: '应用文件里带有的全局外观和 Chat 页面样式。' });
     } catch (error) {
       showToast('✗ 文件无法读取或没有可导入的外观', 'error');
     }
   });
 });
+
 
 var STORAGE_MEDIA_HISTORIES = ['mphone_chat_histories', 'mphone_drama_histories'];
 var STORAGE_MEDIA_TYPE = /^data:(image\/(?:jpeg|png)|audio\/[^;,]+);base64,/i;

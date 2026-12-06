@@ -1,12 +1,14 @@
 // 眠花糖机 — 角色自主活动：主动发消息、聊天后按概率发动态、定时调度
 
 // ---------- 自主活动 ----------
-var DEFAULT_AUTO = { msgOn: false, mode: 'random', fixedMin: 60, randMin: 30, randMax: 180, postOn: false, postChance: 30, postMaxDay: 2, postGapH: 4 };
+var DEFAULT_AUTO = { msgOn: false, intimacyOn: true, anxietyOn: true, mode: 'random', fixedMin: 60, randMin: 30, randMax: 180, postOn: false, postChance: 30, postMaxDay: 2, postGapH: 4 };
 var autoCard = document.getElementById('autoCard');   // 以前用 .auto-card 找到的是页面里第一张同类卡片，固定 / 随机切换不起作用
 
 function setAutoForm(a) {
   a = Object.assign({}, DEFAULT_AUTO, a || {});
   document.getElementById('autoMsgOn').checked  = a.msgOn;
+  document.getElementById('autoIntimacyOn').checked = a.intimacyOn;
+  document.getElementById('autoAnxietyOn').checked = a.anxietyOn;
   document.getElementById('autoPostOn').checked = a.postOn;
   document.getElementById('autoFixedMin').value = a.fixedMin;
   document.getElementById('autoRandMin').value  = a.randMin;
@@ -30,6 +32,8 @@ function readAutoForm() {
   var rMin = num('autoRandMin', 30, 1, 10080), rMax = num('autoRandMax', 180, 1, 10080);
   return {
     msgOn:      document.getElementById('autoMsgOn').checked,
+    intimacyOn: document.getElementById('autoIntimacyOn').checked,
+    anxietyOn:  document.getElementById('autoAnxietyOn').checked,
     mode:       modeBtn ? modeBtn.dataset.mode : 'random',
     fixedMin:   num('autoFixedMin', 60, 1, 10080),
     randMin:    Math.min(rMin, rMax),
@@ -78,6 +82,14 @@ function unrepliedUserMsgs(hist) {
 
 // 主动发消息：写入聊天记录；正在看这个聊天就直接显示，否则计未读
 // 对方有没回复的消息时，先回应这些，回应完再看要不要开新话题
+function autoIntimacyTone(char) {
+  if (typeof intimacyGet !== 'function') return '';
+  var score = intimacyGet(char).score;
+  if (score >= 80) return '关系很亲密时，可以直接说想念或关心，沿用你们已有的称呼和相处方式。';
+  if (score >= 35) return '关系已经熟悉，可以带一点自然的关心或玩笑，从你们聊过的事接话。';
+  return '关系还在熟悉，语气轻松克制，可以分享小事或问候，暂时少用亲昵称呼。';
+}
+
 function autoSendMessage(idx) {
   var char = charList[idx];
   var hist = getChatHistory(idx);
@@ -114,9 +126,12 @@ function autoSendMessage(idx) {
     var md = emoDescribe(char);
     if (md) moodHint = '你现在的心情：' + md + '。主动消息的语气和内容自然地带着这个心情。';
   }
+  var settings = Object.assign({}, DEFAULT_AUTO, char.auto || {});
+  var tone = settings.intimacyOn ? autoIntimacyTone(char) : '';
+  var concern = settings.anxietyOn && typeof twilightAnxietyHint === 'function' ? twilightAnxietyHint(char, Date.now()) : '';
   var importantDates = importantDateContext(char, hist);
   var sentData = mine.length ? [{ role: 'user', content: '【已发未回的消息】\n' + mine.join('\n') }] : [];
-  var msgs = charContextMsgs(idx).concat(chatFormatRules(char, importantDates), sentData, [activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + (moodHint ? moodHint + '\n' : '') + ask +
+  var msgs = charContextMsgs(idx).concat(chatFormatRules(char, importantDates), sentData, [activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + [moodHint, tone, concern, ask].filter(Boolean).join(' ') +
     '\n不要写 (1h)、(read)、（已读）这类标时间或已读的记号，隔了多久小手机自己会显示。')]);
   // TA 正在写的时候算这个聊天窗口「正在回复」：点开能看到正在输入、❄️ 变 ⏹（点了就打断），不会再叫一次回复撞在一起
   var gk = typeof genKey === 'function' ? genKey(char, true) : '', ctrl = new AbortController();
@@ -182,6 +197,24 @@ function autoMessagePlan(a, now, sig) {
   return { at: now + delay, sig: sig, delay: delay };
 }
 
+function autoMessageDueAt(plan, settings, char, lastMessageAt, now) {
+  var anchor = Math.max(plan.at - plan.delay, lastMessageAt);
+  var due = anchor + plan.delay;
+  if (settings.anxietyOn === false || typeof twilightMetricValue !== 'function') return due;
+  var anxiety = char.emoState && char.emoState.anxiety;
+  if (!anxiety) return due;
+  // 以本轮起点或最近一次状态更新取值，避免高焦虑在倒计时中途衰减而错过本轮。
+  var score = twilightMetricValue(char, 'anxiety', Math.min(now, Math.max(anchor, anxiety.at)));
+  var min = Math.max(1, settings.mode === 'fixed' ? settings.fixedMin : Math.min(settings.randMin, settings.randMax)) * 60000;
+  if (score >= 90) {
+    var urgent = (20 - (score - 90) * 1.5) * 60000;
+    return anchor + Math.max(AUTO_QUIET_MS, Math.min(urgent, min));
+  }
+  if (score >= 80) return anchor + min;
+  if (!score) return due;
+  return anchor + Math.round(plan.delay + (min - plan.delay) * score / 80);
+}
+
 var AUTO_RETRY_MINUTES = [5, 10];
 function autoRetryable(err, reason) {
   if (['noapi', 'auth', 'money', 'region', 'model', 'forbidden', 'notfound', 'cors', 'tls', 'capability', 'context', 'refusal', 'badreq', 'toolarge'].includes(reason)) return false;
@@ -226,7 +259,7 @@ function autoTick() {
       appChatRoom.classList.contains('active') && openingChatCharIdx === idx;
     // 重开时可以沿用保存的排期，但最近发过消息的话，必须重新等够聊天间隔。
     var retryCount = msg && msg.retryFor === lastMessageAt ? msg.retryCount || 0 : 0;
-    var messageDue = msg && now >= (retryCount ? msg.at : Math.max(msg.at, lastMessageAt + msg.delay))
+    var messageDue = msg && now >= (retryCount ? msg.at : autoMessageDueAt(msg, a, char, lastMessageAt, now))
       && !viewing && now - lastMessageAt >= AUTO_QUIET_MS;
     var postDue = post && now >= post.at;
     if (!messageDue && !postDue) return;

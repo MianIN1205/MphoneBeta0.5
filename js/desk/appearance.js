@@ -418,17 +418,35 @@ function lookAreaSelector(key) {
   if (key === 'chat-pages') return '#appChat';
   return '#appChat:has(.chat-tab-item.active[data-tab="' + key.slice(5) + '"])';
 }
+var CHAT_PAGE_SCOPE_MARK = '/* Chat 单页范围 */';
+var chatPageExtras = { messages: '#msgRightWrap', contacts: '#contactsRightWrap',
+  feed: '#feedInboxBtn, #feedMoreBtn, #feedPopup, #feedInboxOverlay' };
+function prepareLookAreaDraft(key, css) {
+  if (!key.startsWith('chat-') || key === 'chat-pages' || !css.trim()) return css;
+  var previous = lookAreaCss[key] || '';
+  if (css.startsWith(CHAT_PAGE_SCOPE_MARK) || (previous.trim() && !previous.startsWith(CHAT_PAGE_SCOPE_MARK))) return css;
+  return CHAT_PAGE_SCOPE_MARK + '\n' + css;
+}
 function compileLookAreaCss(key, css) {
   if (!isLookArea(key) || typeof css !== 'string' || !css.trim()) return '';
   var sheet = new CSSStyleSheet();
   sheet.replaceSync(cssGuard(css));
-  var root = lookAreaSelector(key), onlyHere = ':where(' + root + ', ' + root + ' *)';
+  var root = lookAreaSelector(key);
+  var roots = [root];
+  if (key.startsWith('chat-') && key !== 'chat-pages' && css.startsWith(CHAT_PAGE_SCOPE_MARK)) {
+    var panel = key.slice(5);
+    roots = [root + ' .chat-panel[data-panel="' + panel + '"]'];
+    if (chatPageExtras[panel]) chatPageExtras[panel].split(', ').forEach(function(selector) {
+      roots.push(root + ' ' + selector);
+    });
+  }
+  var onlyHere = ':where(' + roots.map(function(s) { return s + ', ' + s + ' *'; }).join(', ') + ')';
   function scopeRules(rules) {
     return Array.from(rules).map(function(rule) {
       if (rule.type === CSSRule.STYLE_RULE) {
         var selector = cssGuardSplit(rule.selectorText, ',').map(function(text) {
           text = text.trim();
-          if (/^(?:html|body|:root|\.phone)$/.test(text)) return ':where(' + root + ')';
+          if (/^(?:html|body|:root|\.phone)$/.test(text)) return ':where(' + roots[0] + ')';
           var pos = cssGuardFind(text, 0, ':');
           while (pos >= 0 && !/^::|^:(?:before|after|first-letter|first-line)(?![\w-])/.test(text.slice(pos))) pos = cssGuardFind(text, pos + 1, ':');
           return pos < 0 ? text + onlyHere : text.slice(0, pos) + onlyHere + text.slice(pos);
@@ -457,10 +475,32 @@ function loadLookAreaField() {
   lookAreaInput.value = lookAreaCss[lookAreaSelect.value] || '';
   lookAreaInput.dispatchEvent(new Event('input', { bubbles: true }));
 }
-lookAreaSelect.addEventListener('change', loadLookAreaField);
+var lookAreaCssExamples = {
+  'chat-pages': '#appChat { background: #f8f3ef; }\n#appChat .chat-tab-bar { background: #fffaf6; }\n#appChat .chat-tab-item.active { color: #965b6c; }\n.chat-panel[data-panel="feed"] .feed-post { border-radius: 18px; }',
+  'chat-messages': '.chat-session-search { border-radius: 22px; background: #fffaf6; }\n.chat-session { margin-block: 8px; border-radius: 18px; }\n.chat-session[data-section="pinned"] .chat-char-card { background: #fff0eb; }\n.chat-session[data-section="recent"] .chat-char-card { background: #fffaf6; }',
+  'chat-contacts': '#contactList .chat-char-card { border-radius: 16px; background: #fffaf6; margin-block: 6px; }\n#contactIndex { color: #965b6c; }',
+  'chat-feed': '.feed-banner-card { height: 132px; background-color: #f4ded8; background-size: cover; background-position: center; }\n.feed-banner-avatar { left: 18px; right: auto; }\n.feed-banner-name { left: 92px; right: auto; }\n.feed-post, .feed-inbox-row { border-radius: 18px; background: #fffaf6; }',
+  'chat-mine': '.mine-profile-card, .mine-entry-card { border-radius: 22px; background: #fffaf6; }\n.mine-avatar-box { outline: 2px solid #deb6ae; outline-offset: 3px; }'
+};
+var lookAreaExample = document.getElementById('lookAreaCssExample');
+function syncLookAreaExample() {
+  lookAreaExample.hidden = !lookAreaCssExamples[lookAreaSelect.value];
+}
+lookAreaSelect.addEventListener('change', function() {
+  loadLookAreaField();
+  syncLookAreaExample();
+});
+syncLookAreaExample();
+lookAreaExample.addEventListener('click', function() {
+  var example = lookAreaCssExamples[lookAreaSelect.value];
+  if (!example) return;
+  lookAreaInput.value += (lookAreaInput.value.trim() ? '\n\n' : '') + example;
+  lookAreaInput.dispatchEvent(new Event('input', { bubbles: true }));
+  lookAreaInput.focus();
+});
 loadLookAreaField();
 document.getElementById('lookAreaCssApply').addEventListener('click', function() {
-  try { setLookAreaCss(lookAreaSelect.value, lookAreaInput.value); showToast('✓ 此区域样式已保存', 'success'); }
+  try { setLookAreaCss(lookAreaSelect.value, prepareLookAreaDraft(lookAreaSelect.value, lookAreaInput.value)); showToast('✓ 此区域样式已保存', 'success'); }
   catch (e) { showToast(e.message, 'error'); }
 });
 

@@ -17,24 +17,25 @@ function widgetSize(w) { var t = WIDGET_TYPES[w.type] || {}; return { w: t.w || 
 var DESK_COLS = 4;
 var DESK_MIN_ROWS = 6;
 var DESK_BLINDBOX_POS = { x: 0, y: 5 };
+// 初次打开的桌面，也是外观导出识别自定义布局的基准。
+var DESK_DEFAULT_WIDGETS = [
+  { id: 'anniv0', type: 'anniv', style: 'avatars', charId: '', image: '', emoji: '💝' },
+  { id: 'vinyl0', type: 'vinyl', image: '', text1: '' },
+  { id: 'caps0', type: 'capsule', title: '', text1: '要开心哦 ^^', text2: '嗯！你也是 ><', image: '', image2: '', picSide: '' }
+];
+var DESK_DEFAULT_LAYOUT = {
+  'w:anniv0': { x: 0, y: 0 }, 'app:dockMeet': { x: 2, y: 0 }, 'app:dockGreenhouse': { x: 3, y: 0 },
+  'app:dockMemory': { x: 2, y: 1 }, 'app:dockStarJar': { x: 3, y: 1 },
+  'app:dockLighthouse': { x: 0, y: 2 }, 'app:dockNotes': { x: 1, y: 2 }, 'w:vinyl0': { x: 2, y: 2 },
+  'w:caps0': { x: 0, y: 3 }, 'app:dockPet': { x: 2, y: 4 }, 'app:dockLetters': { x: 3, y: 4 },
+  'app:dockBlindbox': Object.assign({}, DESK_BLINDBOX_POS)
+};
 var deskWidgets = mphoneStore.load('mphone_widgets', null);
-var deskLayout = mphoneStore.load('mphone_desk_layout', {});   // { 'app:dockNotes': { x, y }, 'w:小组件id': { x, y } }
+var deskLayout = mphoneStore.load('mphone_desk_layout', {});
 if (!Array.isArray(deskWidgets)) {
-  // 第一次打开：默认桌面（用户定的布局，2026-11-09 照她的桌面截图）：
-  // 纪念日 2×2 在左上，右边 见面 花房 / 记忆库 星星瓶；第三排 灯塔 书架 + 右边黑胶唱片 2×2；左边胶囊 2×2；下面 桌宠 慢信；盲盒在最后一行左侧
-  deskWidgets = [
-    { id: 'anniv0', type: 'anniv', style: 'avatars', charId: '', image: '', emoji: '💝' },
-    { id: 'vinyl0', type: 'vinyl', image: '', text1: '' },
-    { id: 'caps0', type: 'capsule', title: '', text1: '要开心哦 ^^', text2: '嗯！你也是 ><', image: '', image2: '', picSide: '' }
-  ];
+  deskWidgets = JSON.parse(JSON.stringify(DESK_DEFAULT_WIDGETS));
+  deskLayout = JSON.parse(JSON.stringify(DESK_DEFAULT_LAYOUT));
   mphoneStore.save('mphone_widgets', deskWidgets);
-  deskLayout = {
-    'w:anniv0': { x: 0, y: 0 }, 'app:dockMeet': { x: 2, y: 0 }, 'app:dockGreenhouse': { x: 3, y: 0 },
-    'app:dockMemory': { x: 2, y: 1 }, 'app:dockStarJar': { x: 3, y: 1 },
-    'app:dockLighthouse': { x: 0, y: 2 }, 'app:dockNotes': { x: 1, y: 2 }, 'w:vinyl0': { x: 2, y: 2 },
-    'w:caps0': { x: 0, y: 3 }, 'app:dockPet': { x: 2, y: 4 }, 'app:dockLetters': { x: 3, y: 4 },
-    'app:dockBlindbox': Object.assign({}, DESK_BLINDBOX_POS)
-  };
   mphoneStore.save('mphone_desk_layout', deskLayout);
 }
 function saveWidgets() { mphoneStore.save('mphone_widgets', deskWidgets); }

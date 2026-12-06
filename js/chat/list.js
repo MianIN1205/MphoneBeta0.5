@@ -53,12 +53,16 @@ function dramaNewMsg(char) {
 
 // 消息列表：MianIN 固定在最上面，然后置顶的，其余按最后一条消息的时间从新到旧；左滑出现 置顶 / 标为未读 / 删除（MianIN 不能左滑）
 var SESSION_SWIPE_W = 168;
+var chatSessionSearch = document.getElementById('chatSessionSearch');
+chatSessionSearch.addEventListener('input', renderChatCharList);
 function renderChatCharList() {
   var list = document.getElementById('chatCharList');
   list.innerHTML = '';
   var sessions = [];
+  var query = chatSessionSearch.value.trim().toLocaleLowerCase();
   charList.forEach(function(char, i) {
     if (!char.inChat && !char.builtinAssistant) return;   // MianIN 一直在列表里
+    if (query && !String(char.charName || '').toLocaleLowerCase().includes(query)) return;
     var last = lastSessionMsg(char);
     sessions.push({ char: char, idx: i, last: last, time: (last && last.time) || char.chatTouchedAt || 0 });
   });
@@ -69,10 +73,12 @@ function renderChatCharList() {
     return (b.time - a.time) || (a.idx - b.idx);
   });
 
+  document.getElementById('chatSessionSearchEmpty').hidden = !query || sessions.length > 0;
   sessions.forEach(function(s) {
     var char = s.char, i = s.idx;
     var row = document.createElement('div');
     row.className = 'swipe-row chat-session';
+    row.dataset.section = char.builtinAssistant || char.pinned ? 'pinned' : 'recent';
 
     var acts = document.createElement('div');
     acts.className = 'swipe-acts';

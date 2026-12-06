@@ -164,9 +164,30 @@ function cssPreviewChatPagesHtml(a) {
   app.classList.add('active');
   app.querySelectorAll('.chat-panel').forEach(function(el) { el.classList.toggle('active', el.dataset.panel === panel); });
   app.querySelectorAll('.chat-tab-item').forEach(function(el) { el.classList.toggle('active', el.dataset.tab === panel); });
-  var existing = a.target === 'chat-pages' ? '' : compileLookAreaCss('chat-pages', lookAreaCss['chat-pages']);
-  var next = compileLookAreaCss(a.target, assistantCssPatch(lookAreaCss[a.target] || '', a));
-  return { html: app.outerHTML, css: '', global: cssGuard(globalCss) + '\n' + existing + '\n' + next };
+  var draft = a.draftCss === undefined ? assistantCssPatch(lookAreaCss[a.target] || '', a) : a.draftCss;
+  var regional = Object.keys(LOOK_AREA_LABELS).filter(function(key) {
+    return key === 'chat-pages' || (a.target === 'chat-pages' ? key.startsWith('chat-') : key === a.target);
+  }).map(function(key) {
+    return compileLookAreaCss(key, key === a.target ? prepareLookAreaDraft(key, draft) : lookAreaCss[key]);
+  }).join('\n');
+  var list = app.querySelector('#chatCharList');
+  if (!list.querySelector('.chat-session')) {
+    ['晚风茶话会', '一封慢信'].forEach(function(name, i) {
+      var row = document.createElement('div');
+      row.className = 'swipe-row chat-session';
+      row.dataset.section = i ? 'recent' : 'pinned';
+      row.innerHTML = '<div class="chat-char-card"><div class="chat-char-card-avatar">🌷</div><div class="chat-char-card-info"><div class="chat-char-card-head"><div class="chat-char-card-name"></div><div class="chat-char-card-time">18:30</div></div><div class="chat-char-card-last">今天也见到你了。</div></div></div>';
+      row.querySelector('.chat-char-card-name').textContent = name;
+      list.appendChild(row);
+    });
+  }
+  var contactList = app.querySelector("#contactList");
+  if (!contactList.children.length) contactList.innerHTML = '<div class="chat-char-card"><div class="chat-char-card-avatar">🌼</div><div class="chat-char-card-name">夏橙</div></div>';
+  var feed = app.querySelector('#feedList');
+  if (!feed.querySelector('.feed-post')) {
+    feed.innerHTML = '<article class="feed-post"><div class="feed-post-head"><div class="feed-post-av">🌼</div><div class="feed-post-meta"><div class="feed-post-name">夏橙</div><div class="feed-post-time">18:30</div></div></div><div class="feed-post-text">今天窗边的光很好看。</div><div class="feed-likes">♡ 秋禾</div><div class="feed-comment"><span class="feed-comment-avatar">秋</span><div><div class="feed-comment-head"><span class="feed-comment-names"><b>秋禾</b></span></div><div class="feed-comment-body">下次一起去散步吧。</div></div></div></article>';
+  }
+  return { html: app.outerHTML, css: '', global: cssGuard(globalCss) + '\n' + regional, chatTabs: a.target === 'chat-pages' };
 }
 function cssPreviewSharedRoomHtml(a) {
   var drama = a.target === 'room-drama';
@@ -176,7 +197,19 @@ function cssPreviewSharedRoomHtml(a) {
   p.global = cssGuard(globalCssForChat()) + '\n' + compileLookAreaCss(a.target, assistantCssPatch(lookAreaCss[a.target] || '', a));
   return p;
 }
-function cssMiniPreview(a) {
+document.getElementById('lookAreaCssPreview').addEventListener('click', function() {
+  var target = lookAreaSelect.value;
+  if (!target.startsWith('chat-')) return;
+  var preview = cssMiniPreview({ target: target, draftCss: lookAreaInput.value }, true);
+  if (preview) openActionLookPreview(preview, this, null, false, LOOK_AREA_LABELS[target] + ' · 预览');
+});
+function syncChatAreaPreviewButton() {
+  document.getElementById('lookAreaCssPreview').hidden = !lookAreaSelect.value.startsWith('chat-');
+}
+lookAreaSelect.addEventListener('change', syncChatAreaPreviewButton);
+syncChatAreaPreviewButton();
+
+function cssMiniPreview(a, expanded) {
   var sample = assistantIsSample(a);
   var c = sample ? assistantSampleChar() : (!a.target || a.target === 'global') ? null : findCharByName(a.target);
   var area = isLookArea(a.target);
@@ -195,8 +228,9 @@ function cssMiniPreview(a) {
     '<style>' + (p.global || '').replace(/<\/style/gi, '<\\/style') + '</style><style>' + (p.css).replace(/<\/style/gi, '<\\/style') + '</style></head><body>' +
     '<div class="' + (p.phoneClass ? p.phoneClass.replace(/"/g, '') : 'phone fullscreen') + '"' + (p.phoneStyle ? ' style="' + p.phoneStyle.replace(/"/g, '&quot;') + '"' : '') + '>';
   var tail = '</div></body></html>';
-  var live = p.room ? cssPreviewLiveScript() : '';
+  var live = p.room ? cssPreviewLiveScript() : p.chatTabs ? cssPreviewChatTabsScript() : '';
   var doc = shell + (p.room ? p.room.outerHTML : p.html) + live + tail;
+  if (expanded) return cssPreviewFrame(doc, expandedHeight, true);
   var box = cssPreviewFrame(doc, H);
   var open = actionLookPreviewButton(function() {
     return cssPreviewFrame(doc, expandedHeight, true);
@@ -210,6 +244,16 @@ function cssMiniPreview(a) {
 }
 
 // 放大后的预览自己响应点击：点麦克风露出录音条（里面有「文」），点加号展开菜单。预览页不连真的录音。
+function cssPreviewChatTabsScript() {
+  return '<script>document.addEventListener("click",function(e){var tab=e.target.closest(".chat-tab-item");if(!tab)return;var key=tab.dataset.tab;' +
+    'document.querySelectorAll(".chat-tab-item").forEach(function(x){x.classList.toggle("active",x===tab)});' +
+    'document.querySelectorAll(".chat-panel").forEach(function(x){x.classList.toggle("active",x.dataset.panel===key)});' +
+    'document.getElementById("chatNavIcon").querySelector("svg").innerHTML=' + JSON.stringify(chatNavIconSVGs) + '[key]||"";' +
+    'document.querySelectorAll("#feedMoreBtn,#feedInboxBtn").forEach(function(x){x.classList.toggle("visible",key==="feed")});' +
+    'document.getElementById("msgRightWrap").classList.toggle("visible",key==="messages");' +
+    'document.getElementById("contactsRightWrap").classList.toggle("visible",key==="contacts");' +
+    '});<\/script>';
+}
 function cssPreviewLiveScript() {
   return '<script>(function(){document.addEventListener("click",function(e){' +
     'var mic=e.target.closest("#crMicBtn"),plus=e.target.closest("#crPlusBtn");if(!mic&&!plus)return;e.preventDefault();' +
@@ -298,17 +342,20 @@ function actionLookPreviewButton(makePreview, hasMenu, title) {
     e.stopPropagation();
     var preview = makePreview();
     if (!preview) return;
-    actionLookPreviewOrigin = button;
-    activeLookPreview = makePreview;
-    actionLookPreviewTools.hidden = !hasMenu;
-    document.getElementById('actionLookPreviewTitle').textContent = title || '美化预览';
-    actionLookPreview.classList.add('open');
-    paintActionLookPreview(preview, false);
-    actionLookPreviewClose.focus({ preventScroll: true });
+    openActionLookPreview(preview, button, makePreview, hasMenu, title);
   });
   return button;
 }
 
+function openActionLookPreview(preview, origin, makePreview, hasMenu, title) {
+  actionLookPreviewOrigin = origin;
+  activeLookPreview = makePreview;
+  actionLookPreviewTools.hidden = !hasMenu;
+  document.getElementById('actionLookPreviewTitle').textContent = title || '美化预览';
+  actionLookPreview.classList.add('open');
+  paintActionLookPreview(preview, false);
+  actionLookPreviewClose.focus({ preventScroll: true });
+}
 function paintActionLookPreview(preview, menuOpen) {
   actionLookPreviewBody.replaceChildren(preview);
   fitCssPreview(preview.classList.contains('cr-css-preview') ? preview : null);
