@@ -219,3 +219,67 @@
     height: calc(var(--desk-short-icon) - 12px);
   }
 }
+
+/* 小手机边框独立于浏览器高度，按边框里实际可用的高度收紧桌面。 */
+.phone:not(.fullscreen) {
+  --desk-frame-height: min(650px, calc(100dvh - 48px));
+  --desk-short-icon: clamp(39px, calc(var(--desk-frame-height) * .08 - 7.6px), 46px);
+  --desk-short-avatar: clamp(40px, calc(var(--desk-frame-height) * .14 - 43px), 50px);
+}
+.phone:not(.fullscreen) > .desktop {
+  padding-block: clamp(42px, calc(var(--desk-frame-height) * .16 - 53.2px), 54px)
+                 clamp(8px, calc(var(--desk-frame-height) * .1 - 52px), 14px);
+}
+.phone:not(.fullscreen) > .desktop > .info-card {
+  gap: 12px;
+  padding-block: clamp(8px, calc(var(--desk-frame-height) * .07 - 34.4px), 12px);
+}
+.phone:not(.fullscreen) > .desktop > .info-card .avatar {
+  width: var(--desk-short-avatar);
+  height: var(--desk-short-avatar);
+}
+.phone:not(.fullscreen) > .desktop > .info-card .info-text { gap: 5px; }
+.phone:not(.fullscreen) > .desktop > .desk-grid {
+  --desk-label-space: 17px;
+  margin-top: clamp(10px, calc(var(--desk-frame-height) * .08 - 39.6px), 14px);
+}
+.phone:not(.fullscreen) .desk-grid > :is(.dock-item, .desk-widget) { gap: 3px; }
+.phone:not(.fullscreen) > .dock {
+  margin-bottom: clamp(15px, calc(var(--desk-frame-height) * .19 - 102.8px), 24px);
+  padding-block: clamp(7px, calc(var(--desk-frame-height) * .05 - 24px), 10px);
+}
+.phone:not(.fullscreen) > .dock .dock-icon {
+  width: var(--desk-short-icon);
+  height: var(--desk-short-icon);
+}
+.phone:not(.fullscreen) > .dock .dock-svg {
+  width: calc(var(--desk-short-icon) - 12px);
+  height: calc(var(--desk-short-icon) - 12px);
+}
+
+.desktop .desk-grid[hidden], .desktop.editing + .desk-page-nav { display: none; }
+#deskGridExtra > .dock-item { grid-row: 1; }
+#deskGridExtra > #dockBlindbox { grid-column: 2; }
+#deskGridExtra > #dockMakePet { grid-column: 3; }
+.desk-app-shortcut {
+  border: 0; background: transparent; color: inherit; font: inherit;
+}
+.desk-page-nav {
+  display: flex; justify-content: center; align-items: center; gap: 4px;
+  flex-shrink: 0; position: relative; z-index: 1;
+}
+.desk-page-nav button {
+  display: grid; place-items: center; width: 26px; height: 24px;
+  border: 0; background: transparent; cursor: pointer;
+}
+.desk-page-nav button::after {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: rgba(110, 72, 86, .42);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .65);
+}
+.desk-page-nav button[aria-current="page"]::after { background: #9a6276; }
+
+/* 全屏可用高度足够时，将多出的空间匀到各排之间。 */
+@media (max-width: 480px) {
+  .phone.fullscreen > .desktop { --desk-row-stretch: 8px; }
+}

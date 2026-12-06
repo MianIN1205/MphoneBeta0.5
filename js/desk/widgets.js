@@ -15,8 +15,7 @@ var WIDGET_TYPES = {
 };
 function widgetSize(w) { var t = WIDGET_TYPES[w.type] || {}; return { w: t.w || 2, h: t.h || 2 }; }
 var DESK_COLS = 4;
-var DESK_MIN_ROWS = 6;
-var DESK_BLINDBOX_POS = { x: 0, y: 5 };
+var DESK_MIN_ROWS = 5;
 // 初次打开的桌面，也是外观导出识别自定义布局的基准。
 var DESK_DEFAULT_WIDGETS = [
   { id: 'anniv0', type: 'anniv', style: 'avatars', charId: '', image: '', emoji: '💝' },
@@ -27,8 +26,7 @@ var DESK_DEFAULT_LAYOUT = {
   'w:anniv0': { x: 0, y: 0 }, 'app:dockMeet': { x: 2, y: 0 }, 'app:dockGreenhouse': { x: 3, y: 0 },
   'app:dockMemory': { x: 2, y: 1 }, 'app:dockStarJar': { x: 3, y: 1 },
   'app:dockLighthouse': { x: 0, y: 2 }, 'app:dockNotes': { x: 1, y: 2 }, 'w:vinyl0': { x: 2, y: 2 },
-  'w:caps0': { x: 0, y: 3 }, 'app:dockPet': { x: 2, y: 4 }, 'app:dockLetters': { x: 3, y: 4 },
-  'app:dockBlindbox': Object.assign({}, DESK_BLINDBOX_POS)
+  'w:caps0': { x: 0, y: 3 }, 'app:dockPet': { x: 2, y: 4 }, 'app:dockLetters': { x: 3, y: 4 }
 };
 var deskWidgets = mphoneStore.load('mphone_widgets', null);
 var deskLayout = mphoneStore.load('mphone_desk_layout', {});
@@ -68,6 +66,43 @@ function saveDeskLayout() { mphoneStore.save('mphone_desk_layout', deskLayout); 
 })();
 var deskEl = document.querySelector('.desktop');
 var deskGrid = document.getElementById('deskGrid');
+var deskGridExtra = document.getElementById('deskGridExtra');
+var deskPageNav = document.getElementById('deskPageNav');
+var deskPage = 0;
+
+function showDeskPage(page) {
+  if (deskEditing || page === deskPage) return;
+  deskPage = page;
+  deskGrid.hidden = page !== 0;
+  deskGridExtra.hidden = page !== 1;
+  deskPageNav.querySelectorAll('button').forEach(function(button) {
+    if (Number(button.dataset.deskPage) === page) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  deskEl.scrollTop = 0;
+  renderWidgets();
+}
+deskPageNav.querySelectorAll('button').forEach(function(button) {
+  button.addEventListener('click', function() { showDeskPage(Number(button.dataset.deskPage)); });
+});
+var deskSwipe = null;
+deskEl.addEventListener('touchstart', function(e) {
+  deskSwipe = !deskEditing && e.touches.length === 1 ? e.touches[0] : null;
+}, { passive: true });
+deskEl.addEventListener('touchcancel', function() { deskSwipe = null; }, { passive: true });
+deskEl.addEventListener('touchend', function(e) {
+  var start = deskSwipe;
+  deskSwipe = null;
+  if (!start || deskEditing || e.touches.length) return;
+  var end = e.changedTouches[0];
+  var dx = end.clientX - start.clientX, dy = end.clientY - start.clientY;
+  if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.5) showDeskPage(dx < 0 ? 1 : 0);
+}, { passive: true });
+document.getElementById('dockBlindbox').addEventListener('keydown', function(e) {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  this.click();
+});
 var deskInfoCard = deskEl.querySelector('.info-card');
 var deskEditing = false;
 
@@ -112,7 +147,7 @@ function buildWidget(w) {
     face.innerHTML = '<div class="caps-title"></div><div class="caps-pill"><span class="capsule-pic"></span><span class="caps-text"></span></div><div class="caps-pill rev"><span class="capsule-pic"></span><span class="caps-text"></span></div>';
     if (w.picSide === 'right') face.classList.add('swap');
     var tt = face.querySelector('.caps-title');
-    if (w.title) { tt.textContent = w.title; tt.dataset.widgetEdit = 'wgCapTitle'; } else tt.remove();
+    if (w.title) { tt.textContent = w.title; tt.dataset.widgetEdit = 'wgCapTitle'; }
     [[w.image, w.text1 || '要开心哦 ^^'], [w.image2, w.text2 || '嗯！你也是 ><']].forEach(function(p, i) {
       var pill = face.querySelectorAll('.caps-pill')[i];
       var pic = pill.querySelector('.capsule-pic'), text = pill.querySelector('.caps-text');
@@ -229,6 +264,11 @@ function deskFirstFree(item, items) {
 }
 
 function renderWidgets() {
+  if (deskPage !== 0) {
+    var rows = Number(deskEl.style.getPropertyValue('--desk-rows')) || DESK_MIN_ROWS;
+    applyDeskGridSize(deskGridExtra, rows, false);
+    return;
+  }
   deskGrid.querySelectorAll(':scope > .desk-widget').forEach(function(el) { el.remove(); });
   var items = deskItemList();
   // 去掉已经不存在的；没有位置的找第一个空位
@@ -237,9 +277,7 @@ function renderWidgets() {
   Object.keys(deskLayout).forEach(function(k) { if (!ids[k]) delete deskLayout[k]; });
   items.forEach(function(it) {
     if (deskLayout[it.id]) return;
-    // 从分页桌面升级，优先让盲盒回原位，已经被用户占用时只给盲盒另找空格。
-    deskLayout[it.id] = it.id === 'app:dockBlindbox' && deskFits(it, DESK_BLINDBOX_POS, items)
-      ? Object.assign({}, DESK_BLINDBOX_POS) : deskFirstFree(it, items);
+    deskLayout[it.id] = deskFirstFree(it, items);
   });
   saveDeskLayout();
   var maxRow = 0;
@@ -328,7 +366,7 @@ function setDeskEditing(on) {
 }
 var deskHold = null, deskHoldX = 0, deskHoldY = 0, deskSuppressClick = false;
 deskEl.addEventListener('pointerdown', function(e) {
-  if (deskEditing || e.target.closest('.desk-edit-bar')) return;
+  if (deskPage !== 0 || deskEditing || e.target.closest('.desk-edit-bar')) return;
   deskHoldX = e.clientX; deskHoldY = e.clientY;
   var item = e.target.closest('.desk-grid > .desk-widget, .desk-grid > .dock-item');
   var id = item && item.dataset.deskId;
