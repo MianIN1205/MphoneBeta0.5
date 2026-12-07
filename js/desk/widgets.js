@@ -73,7 +73,7 @@ var deskPage = 0;
 var deskPagesTrack = document.getElementById('deskPagesTrack');
 
 function showDeskPage(page) {
-  if (deskEditing) return;
+  if (deskDrag?.ready) return;
   var changed = page !== deskPage;
   deskPage = page;
   deskPagesTrack.style.setProperty('--desk-page-offset', page ? '-100%' : '0%');
@@ -92,15 +92,17 @@ deskPageNav.querySelectorAll('button').forEach(function(button) {
 });
 var deskSwipe = null;
 deskEl.addEventListener('touchstart', function(e) {
-  deskSwipe = !deskEditing && e.touches.length === 1 && !e.target.closest('input, textarea, [contenteditable="true"]')
+  deskSwipe = e.touches.length === 1 && !e.target.closest('input, textarea, [contenteditable="true"], .desk-edit-bar, .widget-remove')
     ? { start: e.touches[0], axis: '', dx: 0, width: deskPagesTrack.getBoundingClientRect().width } : null;
 }, { passive: true });
 deskEl.addEventListener('touchmove', function(e) {
   if (!deskSwipe) return;
+  if (deskDrag?.ready) { finishDeskSwipe(true); return; }
   if (e.touches.length !== 1) { finishDeskSwipe(true); return; }
   var point = e.touches[0], dx = point.clientX - deskSwipe.start.clientX, dy = point.clientY - deskSwipe.start.clientY;
   if (!deskSwipe.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) deskSwipe.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
   if (deskSwipe.axis !== 'x' || !deskSwipe.width) return;
+  if (deskDrag) endDeskDrag();
   clearTimeout(deskHold);
   deskHold = null;
   deskSwipe.dx = dx;
@@ -287,11 +289,6 @@ function deskFirstFree(item, items) {
 }
 
 function renderWidgets() {
-  if (deskPage !== 0) {
-    var rows = Number(deskEl.style.getPropertyValue('--desk-rows')) || DESK_MIN_ROWS;
-    applyDeskGridSize(deskGridExtra, rows, false);
-    return;
-  }
   deskGrid.querySelectorAll(':scope > .desk-widget').forEach(function(el) { el.remove(); });
   var items = deskItemList();
   // 去掉已经不存在的；没有位置的找第一个空位
@@ -346,6 +343,39 @@ function renderWidgets() {
     maxRow = Math.max(maxRow, p.y + it.h);
   });
   applyDeskGridSize(deskGrid, Math.max(DESK_MIN_ROWS, maxRow), deskEditing);
+  [deskGrid, deskGridExtra].forEach(function(grid) {
+    var guides = grid.querySelector(':scope > .desk-grid-guides');
+    if (!deskEditing) { if (guides) guides.remove(); return; }
+    if (!guides) {
+      guides = document.createElement('div');
+      guides.className = 'desk-grid-guides';
+      guides.setAttribute('aria-hidden', 'true');
+      grid.prepend(guides);
+    }
+    var rows = Number(deskEl.style.getPropertyValue('--desk-rows'));
+    var occupied = new Set();
+    var plates = document.createDocumentFragment();
+    function plate(x, y, w, h) {
+      var el = document.createElement('span');
+      el.style.gridColumn = (x + 1) + ' / span ' + w;
+      el.style.gridRow = (y + 1) + ' / span ' + h;
+      plates.appendChild(el);
+      return el;
+    }
+    if (grid === deskGrid) items.filter(function(it) { return it.widget; }).forEach(function(it) {
+      var pos = deskLayout[it.id];
+      plate(pos.x, pos.y, it.w, it.h).className = 'desk-widget-guide';
+      for (var y = pos.y; y < pos.y + it.h; y++) {
+        for (var x = pos.x; x < pos.x + it.w; x++) occupied.add(y * DESK_COLS + x);
+      }
+    });
+    for (var y = 0; y < rows; y++) {
+      for (var x = 0; x < DESK_COLS; x++) {
+        if (!occupied.has(y * DESK_COLS + x)) plate(x, y, 1, 1);
+      }
+    }
+    guides.replaceChildren(plates);
+  });
   deskGrid.classList.add('desk-ready');
   if (!deskEditing) saveDeskSnap();
 }
@@ -389,7 +419,7 @@ function setDeskEditing(on) {
 }
 var deskHold = null, deskHoldX = 0, deskHoldY = 0, deskSuppressClick = false;
 deskEl.addEventListener('pointerdown', function(e) {
-  if (deskPage !== 0 || deskEditing || e.target.closest('.desk-edit-bar')) return;
+  if (deskEditing || e.target.closest('.desk-edit-bar')) return;
   deskHoldX = e.clientX; deskHoldY = e.clientY;
   var item = e.target.closest('.desk-grid > .desk-widget, .desk-grid > .dock-item');
   var id = item && item.dataset.deskId;
@@ -554,6 +584,7 @@ document.getElementById('deskAddWidget').addEventListener('click', function() {
       var w = { id: 'w' + Date.now().toString(36), type: type, style: 'avatars', charId: '', image: '', emoji: '💝' };
       deskWidgets.push(w);
       saveWidgets();
+      if (deskPage !== 0) showDeskPage(0);
       widgetAddOverlay.classList.remove('open');
       renderWidgets();
       openWidgetEdit(w);

@@ -87,16 +87,16 @@
 .chat-panel.active { display: block; }
 
 /* 消息界面 — 聊天记录搜索 */
-.chat-history-search-form { position: relative; color: #8a7680; }
+.chat-history-search-form { position: relative; color: #a7929b; }
 .chat-panel .chat-session-search {
   display: block;
   box-sizing: border-box;
   min-height: 34px;
   margin: 0 0 5px;
   padding: 5px 40px 5px 11px;
-  background: rgba(137, 104, 121, .055);
-  color: #796671;
-  font-size: 16px;
+  background: rgba(137, 104, 121, .045);
+  color: #a08c96;
+  font-size: 13px;
   line-height: 1.25;
 }
 .chat-session-search::-webkit-search-cancel-button { display: none; }
@@ -125,7 +125,7 @@
 .chat-history-search-button .chat-search-close,
 .chat-history-search-form.searching .chat-search-icon { display: none; }
 .chat-history-search-form.searching .chat-search-close { display: block; }
-.chat-panel .chat-session-search::placeholder { color: #8a7680; }
+.chat-panel .chat-session-search::placeholder { color: #b29fa8; }
 #appChat #chatCharList[hidden] { display: none !important; }
 .chat-history-results [role="status"] { margin: 10px 0; }
 .chat-history-result {

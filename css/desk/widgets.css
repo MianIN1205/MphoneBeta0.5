@@ -106,14 +106,30 @@
 .phone.desk-text-custom .style-avatars .widget-num { color: var(--desk-text); text-shadow: var(--desk-text-shadow); }
 
 /* 编辑桌面 */
-.desktop.editing .widget-face { outline: 1.5px dashed rgba(208,88,88,0.55); outline-offset: 3px; }
-.desktop.editing .desk-grid > .dock-item .dock-icon { outline: 1.5px dashed rgba(208,88,88,0.45); outline-offset: 3px; }
-/* 编辑时每个格子中间一个小点，看得出区域划分 */
+.phone:has(> .desktop.editing) > .pet-layer { visibility: hidden; }
 .desktop.editing .desk-grid {
   min-height: calc(var(--desk-rows, 6) * var(--desk-cell, 73.5px));
-  background-image: radial-gradient(circle, rgba(208,88,88,0.28) 1.6px, transparent 2px);
-  background-size: 25% var(--desk-cell, 73.5px);
 }
+.desk-grid-guides {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: var(--desk-cell, 73.5px);
+  align-content: start;
+  pointer-events: none;
+}
+.desk-grid-guides > span {
+  margin: 3px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .27);
+}
+.desk-grid-guides > .desk-widget-guide {
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .36);
+}
+.desktop.editing .desk-grid > .dock-item,
+.desktop.editing .desk-grid > .desk-widget { z-index: 1; }
 .desk-hold-ready { opacity: 0.72; }
 .desk-dragging { opacity: 0.25; }
 .desk-ghost {
