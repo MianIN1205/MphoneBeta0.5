@@ -109,7 +109,7 @@ var ASSISTANT_GUIDE =
   '· 消息提示音和通话提示音在设置 → 辅助功能，可分别开关。遇到接口报错可以先看报错详情中的诊断建议。\n' +
   '· 外观：壁纸、手机边框 / 全屏、状态栏、系统顶栏颜色、字体（字体与字号）、CSS 美化（全局样式。样式挡住点不到时：退出再打开，进外观 → 全局 CSS 美化，下面一行「清除全局」或「清除指定聊天」。指定聊天会列出角色，右边点「聊天」或「剧情」。这两处确认都要等 3 秒。设置里的「清除数据」要等 5 秒。网址后面加 ?safe 可以暂时停用全局样式。返回和程序坞上的「外观」不会被用户的 CSS 关掉）。\n' +
   '· 角色会「活着」：每天有自己的几件小事（聊天、动态、日记里对得上）；用户说起之后的事（考试、面试……）TA 会记下来，到时候问问；TA 聊天里说出关于自己的新细节会补进人设，在角色设置「越聊越清楚的 TA」里能看能改。聊天窗口里你们知道彼此在不同的次元、隔着小手机，剧情窗口里灵魂和思维在同一个空间。角色设置和我的账号资料里都能填生日，生日快到了角色会知道；用户收藏过的角色的话，角色也知道。聊天加号抽屉第二页的「提示词」能看到这次请求发给角色的全部内容（先是精简版，点一行看全文）。设置 → 辅助功能里能改通知显示名称（比如填「微信」）。\n' +
-  '· Chat：底部「消息 / 通讯录 / 动态 / 我的」。消息页右上 + 能「新建群聊」：拉几个角色进群一起聊，一次回复里大家你一句我一句；群设置分三页（群资料 / 聊天 / 美化），能改群名、群头像，群公告、群昵称，群成员能邀请、去私聊、设管理员、禁言（管理员只能禁言普通成员）、踢出，能开成员之间的悄悄话、成员各用自己的模型，能单独设置每个成员私聊时知不知道群里聊了什么，还能开「有事时在群里说」（有人遇到想和大家分享的事才说）。群里的加号能发起投票、抽奖、拼手气红包（红包钱从钱包扣，抢到的进钱包），群里的角色偶尔也会自己发。消息：最上面一排「此刻」圆圈（每个是一个角色，TA 换了签名或发了新动态头像会发蓝光（MianIN 是粉光），点开是毛玻璃小卡片：个性签名、此刻在做什么、最新动态、去聊天；「+」挑放哪几个人；想改样子可以用全局 CSS 改 .chat-avatar-row、.moment-item、.moment-av、.moment-name、.mine-acc-modal.moment-card、.moment-card-line 这些类）；会话列表（MianIN 固定在最上面，不能左滑；其他角色左滑可置顶、标为未读、删除；卡片第一行是聊天的最后一条，剧情有没看过的新内容时下面多一行「[剧情]：…」；进对话时回到上次停在的聊天或剧情，重新打开小手机都从聊天开始），右上「+」新建对话。通讯录：全部角色，右上可添加角色（支持导入酒馆角色卡 PNG / JSON 和 docx）。动态：朋友圈，可点赞评论；用户发动态、发评论后，能看到的角色过一会儿会自己来点赞、评论、回复（小手机要开着），回了会在顶上弹小通知；角色发动态后，TA 生活里的朋友同事也会来评论。我的：账号（昵称、人设）、钱包（新钱包有 520，能充值，一次最多 10 万）、资产（「赛博小物」是盲盒抽到的虚拟小东西；「现实持有」是用户现实里有的东西，用户自己记，角色聊天时也能帮忙记一笔，写着是谁记的；每样东西可以选「和谁有关」，只有有关的角色知道它，别的角色不知道；赛博小物默认所有角色都知道，能关掉）、收藏。\n' +
+  '· Chat：底部「消息 / 通讯录 / 动态 / 我的」。消息页右上 + 能「新建群聊」：拉几个角色进群一起聊，一次回复里大家你一句我一句；群设置分三页（群资料 / 聊天 / 美化），能改群名、群头像，群公告、群昵称，群成员能邀请、去私聊、设管理员、禁言（管理员只能禁言普通成员）、踢出，能开成员之间的悄悄话、成员各用自己的模型，能单独设置每个成员私聊时知不知道群里聊了什么，还能开「有事时在群里说」（有人遇到想和大家分享的事才说）。群里的加号能发起投票、抽奖、拼手气红包（红包钱从钱包扣，抢到的进钱包），群里的角色偶尔也会自己发。消息：最上面一排「此刻」圆圈（每个是一个角色，TA 换了签名或发了新动态头像会发蓝光（MianIN 是粉光），点开是毛玻璃小卡片：个性签名、此刻在做什么、最新动态、去聊天；「+」挑放哪几个人；此刻头像外框可用 Chat 消息页 CSS 调整，保留更新发光提示；隐藏角色聊天后，此刻也会隐藏头像）；会话列表（MianIN 固定在最上面，不能左滑；其他角色左滑可置顶、标为未读、删除；卡片第一行是聊天的最后一条，剧情有没看过的新内容时下面多一行「[剧情]：…」；进对话时回到上次停在的聊天或剧情，重新打开小手机都从聊天开始），右上「+」新建对话。通讯录：全部角色，右上可添加角色（支持导入酒馆角色卡 PNG / JSON 和 docx）。动态：朋友圈，可点赞评论；用户发动态、发评论后，能看到的角色过一会儿会自己来点赞、评论、回复（小手机要开着），回了会在顶上弹小通知；角色发动态后，TA 生活里的朋友同事也会来评论。我的：账号（昵称、人设）、钱包（新钱包有 520，能充值，一次最多 10 万）、资产（「赛博小物」是盲盒抽到的虚拟小东西；「现实持有」是用户现实里有的东西，用户自己记，角色聊天时也能帮忙记一笔，写着是谁记的；每样东西可以选「和谁有关」，只有有关的角色知道它，别的角色不知道；赛博小物默认所有角色都知道，能关掉）、收藏。\n' +
   '· 聊天室：顶部可切换「聊天 / 剧情」，右上齿轮 = 角色设置，点顶栏角色名看状态栏。键盘回车 = 只发送自己的消息，不请求回复；输入框里的 ↵ = 换行；❄️ = 先发送当前输入框里的文字，再请角色回复；输入框是空的就直接请角色回复（生成中变成 ⏹ 可停止）。点麦克风弹出录音小条，按住 🎙 录音、松手发送，滑到左边红色 ✕ 再松手是取消，滑到右边「文」再松手是转成文字发出去（小条最下面写着现在的模型能不能直接听语音）。长按消息：引用 / 编辑 / 重新生成（最新一轮回复，旧版本保留，用 ‹ › 切换；更早的回复是「从这里重新生成」，会删掉之后的消息）/ 撤回（自己和角色的消息都能撤回）/ 删除 / 删除本轮 / 多选（批量删除、合并收藏、截图：选中的消息画成一张长图，能保存、分享、收藏）/ 收藏 / 复制。点图片可全屏查看。消息里带 HTML（<div>、<b>、<details> 这类标签）会直接显示成排好的样子，聊天窗口里带 HTML 的那条不会被拆开。回复失败时聊天里出现一行「⚠️ 回复失败：原因」小字（会一直留在原处），点开能看可能的原因、怎么试，还能复制原始报错和完整报错代码。聊天顶上的便捷拓展栏（角色设置里打开）：聊天窗口能换模型、思维链、世界书，剧情窗口能换模型、预设、世界书（思维链只给聊天窗口，预设只给剧情窗口）。请角色提醒、定闹钟、记日程时，TA 会直接记进桌面「纪念日」，聊天里出现一张卡片（只记在小手机里，不加到手机自带的日历）。剧情窗口的输入栏上面有一排快捷符号【】{{\u200b}}「」“”（）和可编辑的自定义一组，点一下插入一对、光标停在中间。打开对话时会回到上次停在的那边（聊天或剧情）。主动消息只在用户不在这个聊天、也没在聊的时候发（离开 5 分钟以后）。剧情窗口还空着时有「添加开场白」（粘贴一段）和「随机开场白」（给个方向或留空，让 AI 写一段），开场白以中立的旁白显示。\n' +
   '· 「+」抽屉（一页 8 个）：「相册」点开（按钮上方冒出小菜单）三选一：照片 / 拍照 / 文字图片（用一段文字描述一张照片发出去，显示成文字小卡片）；「文件」发 txt、md、json、csv、代码、Word（.docx）、PDF 给角色读（可以一次选好几个；扫描版 PDF 读不出字，老式 .doc 要另存成 .docx，Excel 还读不了），聊天里是一张文件卡片，点开看全文、能复制，发完点 ❄️ 角色才回；文件特别长时只带前面一部分。「查手机」看角色的手机（见下）。「语音通话」「位置」「红包」「礼物」「转账」还在开发中。\n' +
   '· 查手机：角色手机里有「相册」（TA 拍的照片，默认是文字图片，生图模式下画出来）、「信息」（置顶的是和用户的真实聊天，其余是 TA 和别人的聊天）、「备忘录」、「浏览器」（搜索记录、收藏，收藏点开能看内容）、「购物」（购物车、钱包、账单）。每个 App 第一次打开时按角色人设和最近的聊天自动写一份存下来，之后点右上 ↻ 才换新的（每个 App 单独刷新）。角色设置「聊天」页：「TA 会发现你查手机」打开时，用户翻得多了角色可能察觉，下次聊天回复时会提起，关着永远不会知道；「TA 的手机有密码」打开时要先解锁，密码和提示是角色按人设自己定的，猜对一次就记住，输错 3 次可以去聊天里问角色要（角色知道自己的密码），改不改密码由角色在聊天里自己决定。\n' +
@@ -188,11 +188,23 @@ function assistantPrompt(char, history) {
   if (!isAssistantOn(char)) return '';
   var cfg = assistantCfg(char);
   var out = [ASSISTANT_GUIDE];
-  out.push('Chat 美化入口是外观设置 → Chat 页面与窗口 · CSS 美化。你可以用 css 操作提议调整四页共用或单页的现有布局和样式，由用户在卡片确认应用。四页共用可用 .chat-panel[data-panel] 分页写规则；单页应针对本页内容和专属按钮，共用顶部与底栏交给四页共用。消息页使用 .chat-session[data-section]（pinned 或 recent）和 .chat-session-search；动态可用 .feed-banner-card、.feed-banner-avatar、.feed-post、.feed-inbox-row。CSS 可以改布局、位置和装饰，不能新增搜索逻辑、按钮行为或改变数据。');
-  out.push('消息开头的【文件 · …】或【美化 · …】是快捷栏选的任务标签。美化分聊天、剧情、全局、Chat 页。Chat 页含消息、通讯录、动态、我的；全部聊天室仍是聊天窗口。已存预设可从同一入口选择。')
+  if (cfg.css) out.push([
+    '【Chat 美化怎么做】用户可以直接说想要的感觉、哪个地方碍眼，或发参考图。能从标签、大家正在说的页面或措辞确定范围，就直接出稿，不要求用户知道 CSS、选择器或分区名。像「四页统一清爽一点」就做一张四页共用卡；「搜索挪上去，置顶浅灰」就是消息页。确实无法判断范围时，只问一句「想改整个 Chat，还是只改这页？」',
+    '【四页整套】先把参考图和描述拆成配色、层级、留白、布局。把共有的背景、顶栏、底栏、选中图标与文字设计在一起，再用 .chat-panel[data-panel] 把每页自己的布局与风格写进去。只有共用导航或配色时，就说改了哪些共用部件。对整套美化，要逐页写具体规则，不能只换框架颜色。',
+    '【消息】背景要看 #appChat > .settings-content 与消息面板。#chatCharList 控制行间距，.chat-session[data-section] 是可滑动外层（pinned 或 recent），.chat-char-card 是内层。连续列表要同时处理间距、外层圆角、内层边框阴影，并覆盖 .pinned 和 .helper 的状态效果。搜索是 .chat-session-search，可用 flex 的 order 调位置。「此刻」快捷头像用 .moment-ring 的 --moment-frame-width、--moment-frame-color、--moment-frame-radius 改贴合头像的框，默认框宽为 0，用 .moment-av 改头像裁切，用 .moment-name 改名字。蓝色和粉色更新提示在外框之外绘制，写美化时保留提示层，不用 overflow 裁掉发光。聊天被隐藏的角色会同步从此刻移除。会话头像是 .chat-char-card-avatar。时间、摘要、未读角标可分别改。',
+    '【通讯录】#contactList 内的 .chat-char-card、.chat-char-card-avatar 和 .contact-section-label 分别管联系人行、头像和分组标题，#contactIndex 是独立索引。索引换边时也调整 .contacts-wrap 的留白，避免挡住列表。通用会话卡片类名在消息页也有，四页共用时须限定到具体面板。',
+    '【动态】.feed-banner-wrap 控制封面区占位，.feed-banner-card 管封面大小，.feed-banner-avatar 和 .feed-banner-name 管头像与昵称。把头像移到封面边缘时要为正文留空间，并保留用户上传的封面。动态行用 .feed-post，正文、图片、点赞和评论用各自部件。动态通知行用 .feed-inbox-row。',
+    '【我的】.mine-profile-card、.mine-avatar-box、.mine-profile-info 管账号区，.mine-entry-card、.mine-entry-row 和 .mine-switch-btn 管入口分组与换账号。可以用 Flex 或 Grid 改头像、资料和入口排法。保留点击区、长名字截断和页面滚动。CSS 可以重排已有部件，新增功能或改变数据分组需要应用支持。',
+    '【跳色与图片】按当前标签给顶栏和底栏分组配色时，用 chat-pages 和 #appChat:has(.chat-tab-item.active[data-tab=...])，标签键是 messages / contacts / feed / mine。例如消息和动态同色，通讯录和我的同色，并一起检查图标、文字和选中状态。用户提供可直连的 HTTPS 图片或小图 data URL 时，可用作背景、封面、边框和装饰，设好裁切及位置。聊天附件或相册路径不会自动变成 CSS 可访问地址。只换动态封面时也可引导使用页面自带入口。',
+    '【覆盖和确认】Chat 自定义区域对原生规则有优先级，单页可在共用主题上细调。如果样式看着没变，先核对真正绘制该外观的部件、原生背景图和状态规则，再查已有 !important 或内联样式。尽量使用对应面板和部件的精确选择器，避免整页滥加 !important。对单个部件的续改继承最新草稿。说明本稿写了哪几处，请用户用「放大预览 → 对照原样」检查；你看不到实际渲染结果，不能声称已逐页验收。用户说恢复原样时按恢复操作出卡。'
+  ].join('\\n'));
+  out.push('消息开头的【文件 · …】或【美化 · …】是快捷栏选的任务标签。美化分聊天、剧情、全局、Chat 页。Chat 页含消息、通讯录、动态、我的；全部聊天室仍是聊天窗口。已存预设可从同一入口按分区选择。同名主题可能同时存在于聊天、剧情或 Chat 单页，以选中预设的 scope 为准；用户明确要求改到另一个范围时用用户指定的范围。')
   out.push('聊天和剧情可以直接在独立样板房设计和续改：没有指定角色或群、也没有要求应用到全部窗口时，set_css 用 target "sample-chat" 或 "sample-drama"。要设计状态栏可用 set_status 的 sample-chat。样板房用固定样例，卡片可预览、另存或导出；要实际应用时，请用户指定角色、群或公共区后另出卡片。用户选了预设时，沿用其代码和字段，只改点名内容。你能收到草稿数据，但看不到预览画面。');
   var savedLook = mianinSavedLookRequest(history || []);
-  if (cfg.css && savedLook) out.push('【用户选中的美化预设】\n' + JSON.stringify(savedLook));
+  if (cfg.css && savedLook) {
+    var boundPreset = cssPresets.includes(savedLook) ? Object.assign({}, savedLook, { scope: cssPresetScope(savedLook) }) : savedLook;
+    out.push('【用户选中的美化预设】\n' + JSON.stringify(boundPreset));
+  }
   var acts = [];
 
   out.push('用户想接一位角色进小手机时，可以提议一份角色卡。先根据名字、作品/IP、别名判断是原创、二次元、游戏、明星还是 VTuber；重名或版本不清时请确认作品、时期或形态。优先用用户提供的资料。区分公开设定、同人补充和小手机版日常，不把猜测写成事实；真人仅参考公开形象，不编造私人资料或关系。没有可靠资料时先说明或请用户提供。');
@@ -255,6 +267,7 @@ function assistantPrompt(char, history) {
     acts.push('<mphone-action>{"type":"set_css","target":"角色名","bubbleOpacity":80}</mphone-action>（示例：只改气泡透明度）');
     acts.push('<mphone-action>{"type":"set_css","target":"room-chat","mode":"append","css":"全部聊天窗口的规则"}</mphone-action>');
     acts.push('<mphone-action>{"type":"set_css","target":"chat-messages","css":"Chat 消息页规则"}</mphone-action>');
+    acts.push('<mphone-action>{"type":"set_css","target":"chat-pages","mode":"reset"}</mphone-action>（用户要求恢复整个 Chat 的原生默认样式。清空四页共用和四个单页的 CSS，保留全局主题。只恢复单页时改为该页 target，仅清空这一页的 CSS，共用主题仍会影响该页。恢复操作不要附带 CSS，也不要用 revise_look。用户没说范围时先结合当前美化分区确认。）');
     acts.push('<mphone-action>{"type":"set_css","target":"global","mode":"append","css":"全局主题规则"}</mphone-action>');
     acts.push('<mphone-action>{"type":"set_css","target":"角色名","view":"drama","boxLayout":"side"}</mphone-action>（示例：只改剧情头像位置）');
   }
@@ -407,6 +420,15 @@ function assistantSampleChar() { return { id: 'mianin-look-sample', charName: '�
 function assistantStatusTarget(a) { return assistantIsSample(a) ? assistantSampleChar() : findCharByName(a.target); }
 function assistantCssTarget(a, request) {
   if (a.type !== 'set_css' || a.target && a.target !== 'global') return a;
+  var selected = mianinSavedLooks().find(function(entry) { return request.includes('【美化 · ' + entry.label + '】'); });
+  if (selected && cssPresets.includes(selected.preset)) {
+    var presetScope = cssPresetScope(selected.preset);
+    if (isLookArea(presetScope) || presetScope === 'global') { a.target = presetScope; return a; }
+    if (presetScope === 'window-chat' || presetScope === 'window-drama') {
+      a.target = presetScope === 'window-drama' ? 'sample-drama' : 'sample-chat';
+      return a;
+    }
+  }
   if (/(?:不要|别|不用|不想).{0,6}(?:全局|全站|桌面)/.test(request)) request = request.replace(/(?:不要|别|不用|不想).{0,6}(?:全局|全站|桌面)/g, '');
   if (/【美化 · 全局】|全局主题|全站|整个(?:应用|小手机)|桌面(?:预设|主题|美化|样式|布局)|桌面CSS/i.test(request)) { a.target = 'global'; return a; }
   if (/(?:全部|所有|每个|每一个|各个).{0,6}剧情窗口/.test(request)) a.target = 'room-drama';
@@ -467,6 +489,7 @@ function extractAssistantActions(hist, raw, out) {
       catch (err) { a = { type: 'invalid', raw: err.message }; }
     }
     if (!a || (a.type !== 'invalid' && ASSISTANT_ACTION_TYPES.indexOf(a.type) < 0)) a = { type: 'invalid', raw: body.trim().slice(0, 200) };
+    if (a.type === 'set_css' && a.mode === 'reset') delete a.css;
     if (a.type === 'set_css' && !a.draftAncestors) {
       try { a = assistantCssTarget(a, assistantLookRequest(hist)); }
       catch (err) { a = { type: 'invalid', raw: err.message }; }
@@ -500,6 +523,7 @@ function actionTitle(a) {
   if (a.type === 'del_worldbook') return '删除世界书「' + (a.name || '') + '」';
   if (assistantIsSample(a)) return (a.target === 'sample-drama' ? '剧情' : '聊天') + '样板房' + (a.type === 'set_status' ? ' · 状态栏' : ' · 美化');
   if (a.type === 'set_status') return '修改「' + (a.target || '') + '」的状态栏';
+  if (a.type === 'set_css' && a.mode === 'reset' && chatLookResetKeys(a.target).length) return '恢复「' + LOOK_AREA_LABELS[a.target] + '」默认样式';
   if (a.type === 'set_css' && isLookArea(a.target)) return '修改「' + LOOK_AREA_LABELS[a.target] + '」样式';
   if (a.type === 'set_css') return a.target === 'global' || !a.target ? '修改全局样式' : '修改「' + a.target + '」的' + (a.view === 'drama' ? '剧情窗口' : '聊天') + '样式';
   return '无法识别的操作';
@@ -682,7 +706,13 @@ function runAction(a) {
     saveCharList();
     if (charList[openingChatCharIdx] === sc) { applyChatRoomStyle(sc); if (typeof refreshStatusPanel === 'function') refreshStatusPanel(); }
   } else if (a.type === 'set_css') {
-    if (isLookArea(a.target)) {
+    if (a.mode === 'reset') {
+      var keys = chatLookResetKeys(a.target);
+      if (!keys.length) throw new Error('请选择 Chat 四页或一个 Chat 单页。');
+      var previousAreas = Object.fromEntries(keys.map(function(key) { return [key, lookAreaCss[key] || '']; }));
+      updateLookAreaCss(Object.fromEntries(keys.map(function(key) { return [key, '']; })));
+      a.result = { previousAreas: previousAreas };
+    } else if (isLookArea(a.target)) {
       if (typeof a.css !== 'string' || !a.css.trim()) throw new Error('这张区域美化卡还没有可应用的 CSS');
       var oldAreaCss = lookAreaCss[a.target] || '';
       var areaResult = { area: a.target, prev: oldAreaCss };
@@ -754,7 +784,12 @@ function undoAction(a) {
     var sc = charList.filter(function(x) { return x.id === r.charId; })[0];
     if (sc) { sc.look = r.prevLook; saveCharList(); if (charList[openingChatCharIdx] === sc) { applyChatRoomStyle(sc); if (typeof refreshStatusPanel === 'function') refreshStatusPanel(); } }
   } else if (a.type === 'set_css') {
-    if (r.charId) {
+    if (r.previousAreas) {
+      var restoreAreas = Object.fromEntries(Object.entries(r.previousAreas).filter(function(entry) {
+        return chatLookResetKeys(entry[0]).length && !lookAreaCss[entry[0]];
+      }));
+      updateLookAreaCss(restoreAreas);
+    } else if (r.charId) {
       var c = charList.filter(function(x) { return x.id === r.charId; })[0];
       if (c && r.view === 'drama' && c.dramaLook) {
         c.dramaLook.customCss = r.prev;
@@ -853,6 +888,8 @@ function paintActionCard(card, m) {
     if (a.view === 'drama' && a.format) line('剧情窗口格式', { bubble: '气泡', box: '文本框', custom: '自定义' }[a.format] || a.format);
     if (a.view === 'drama' && a.boxLayout) line('头像位置', { center: '居中', side: '左右', left: '左对齐' }[a.boxLayout] || a.boxLayout);
     if (a.view === 'drama' && a.boxStyle) line('文本框模板', ((typeof DRAMA_BOX_STYLES !== 'undefined' ? DRAMA_BOX_STYLES : []).filter(function(s) { return s.id === a.boxStyle; })[0] || { name: a.boxStyle }).name);
+  } else if (a.type === 'set_css' && a.mode === 'reset') {
+    line('范围', a.target === 'chat-pages' ? '清除共用及四个单页的 CSS · 全局主题照常生效' : '清除此单页的 CSS · 共用及全局主题照常生效');
   } else if (a.type === 'set_css' && typeof a.css === 'string') {
     line('方式', a.mode === 'replace' ? '替换此区域样式' : '追加到此区域样式');
   }
@@ -945,7 +982,7 @@ function paintActionCard(card, m) {
       } catch (e) { showToast(e.message, 'error'); }
     });
   }
-  if (a.type === 'set_css' || a.type === 'set_status') btn('另存为', 'ghost', function() { saveAssistantLookAs(a); });
+  if ((a.type === 'set_css' && a.mode !== 'reset') || a.type === 'set_status') btn('另存为', 'ghost', function() { saveAssistantLookAs(a); });
   if (a.state === 'done' && !assistantDraftDescendant(a, true)) {
     btn('撤销', 'ghost', function() {
       if (assistantDraftDescendant(a, true)) { showToast('请先撤销已应用的新版草稿', 'error'); return; }
@@ -1016,7 +1053,7 @@ var mianinWorkTools = {
   '指南': {
     notes: [
       '告诉我你想做什么，我会把入口和操作步骤写给你。',
-      'Chat 美化在外观设置 → Chat 页面与窗口 · CSS 美化。可以选四页共用或单独一页，填入布局示例、预览，再应用保存。',
+      '想改 Chat，直接说想要的感觉或发参考图，例如「四页统一暖白，列表用细线分开」。只改一处也可以，例如「动态头像移到封面右下角」。MianIN 会出预览卡，可以放大对照后再应用。手动编辑在外观设置 → Chat 页面与窗口 · CSS 美化。',
       '写角色卡可以走「文件 → 制作角色卡」，选原创、同人、多人或修改。草稿可导出 JSON 或导入角色设置，保存时可把附带的世界书一起绑定。',
       '可以问「怎么给角色开状态栏？」或「换手机后在哪里导入备份？」'
     ]
@@ -1047,24 +1084,36 @@ var mianinWorkTools = {
     notes: ['全局包括桌面，Chat 页可单独选消息、通讯录、动态或我的。可以让 MianIN 使用样板房设计，再应用到具体窗口。'],
     tags: ['聊天', '剧情', '全局', 'Chat 页', '已存预设']
   },
-  '美化 · Chat 页': { notes: ['选 Chat 的哪一页，或让四页共用。可以调会话分区卡、搜索框样式、动态封面和头像位置。预览确认后再应用。'], tags: ['四页共用', '消息', '通讯录', '动态', '我的'] },
-  '美化 · 已存预设': { notes: ['选一份预设，再告诉我想保留或调整什么。'] }
+  '美化 · Chat 页': { notes: ['选一页或四页共用，再说你想看到的效果。也可以发参考图。', '比如「四页统一暖白」「消息列表去掉大圆角」「动态头像挪到封面右下角」。也可以说「消息和动态用同色顶栏和底栏」，或发可直连的图片做背景。'], tags: ['四页共用', '消息', '通讯录', '动态', '我的'] },
+  '美化 · 已存预设': { notes: ['按分区选一份预设，再告诉我想保留或调整什么。'] }
 };
 var mianinWorkbar = document.getElementById('mianinWorkbar');
 function mianinPresetLabel(kind, preset) { return '已存预设 · ' + kind + ' · ' + preset.name.replace(/[】\r\n]/g, ''); }
 function mianinSavedLooks() {
-  return cssPresets.map(function(p) { return { label: mianinPresetLabel('CSS', p), preset: p }; })
-    .concat(statusPresets.map(function(p) { return { label: mianinPresetLabel('状态栏', p), preset: p }; }));
+  return cssPresets.map(function(p) {
+    var category = cssPresetScopeLabel(cssPresetScope(p));
+    return { category: category, label: mianinPresetLabel(category, p), preset: p };
+  }).concat(statusPresets.map(function(p) { return { category: '状态栏', label: mianinPresetLabel('状态栏', p), preset: p }; }));
 }
 function mianinSavedLookRequest(history) {
   var request = assistantLookRequest(history);
   var saved = mianinSavedLooks().find(function(entry) { return request.includes('【美化 · ' + entry.label + '】'); });
-  return saved ? saved.preset : null;
+  if (saved) return saved.preset;
+  var older = cssPresets.filter(function(p) { return request.includes('【美化 · ' + mianinPresetLabel('CSS', p) + '】'); });
+  return older.length === 1 ? older[0] : null;
 }
 var mianinWorkPanel = document.getElementById('mianinWorkPanel');
 var mianinWorkTag = document.getElementById('mianinWorkTag');
 var mianinWorkSection = '';
 var mianinPendingTag = '';
+var mianinDefaultPlaceholder = crInput.placeholder;
+var mianinChatLookExamples = {
+  '四页共用': '例如：四页统一暖白，列表用细线隔开',
+  '消息': '例如：把搜索框往上挪，置顶用浅灰',
+  '通讯录': '例如：联系人排成整行，字母索引放右边',
+  '动态': '例如：封面加高，头像放在右下角',
+  '我的': '例如：头像在上，账号入口排成两列'
+};
 
 function showMianinWorkSection(section) {
   mianinWorkSection = section;
@@ -1081,11 +1130,14 @@ function showMianinWorkSection(section) {
     line.textContent = note;
     mianinWorkPanel.appendChild(line);
   });
-  if (!tool.tags && section !== '美化 · 已存预设') return;
+  if (section === '美化 · 已存预设') {
+    renderMianinPresetGroups();
+    return;
+  }
+  if (!tool.tags) return;
   var options = document.createElement('div');
   options.className = 'mianin-work-options';
-  var tags = section === '美化 · 已存预设' ? mianinSavedLooks().map(function(p) { return p.label; }) : tool.tags;
-  if (section === '美化 · 已存预设' && !tags.length) options.textContent = '还没有自行保存的美化预设。';
+  var tags = tool.tags;
   var parent = section.includes(' · ') ? section.split(' · ')[0] : '';
   var backTag = parent ? '返回' + parent : '';
   if (backTag) tags = tags.concat(backTag);
@@ -1097,7 +1149,7 @@ function showMianinWorkSection(section) {
       if (tag === backTag) { showMianinWorkSection(parent); return; }
       if (section === '文件' && tag === '制作角色卡') { showMianinWorkSection('文件 · 制作角色卡'); return; }
       if (section === '美化' && (tag === 'Chat 页' || tag === '已存预设')) { showMianinWorkSection('美化 · ' + tag); return; }
-      setMianinWorkTag((section === '美化 · 已存预设' ? '美化' : section) + ' · ' + tag);
+      setMianinWorkTag(section + ' · ' + tag);
       showMianinWorkSection('');
       crInput.focus();
     });
@@ -1106,8 +1158,52 @@ function showMianinWorkSection(section) {
   mianinWorkPanel.appendChild(options);
 }
 
+function renderMianinPresetGroups() {
+  var groups = new Map();
+  mianinSavedLooks().forEach(function(entry) {
+    if (!groups.has(entry.category)) groups.set(entry.category, []);
+    groups.get(entry.category).push(entry);
+  });
+  if (!groups.size) {
+    var empty = document.createElement('p');
+    empty.textContent = '还没有自行保存的美化预设。';
+    mianinWorkPanel.appendChild(empty);
+  }
+  groups.forEach(function(entries, label) {
+    var group = document.createElement('details');
+    var heading = document.createElement('summary');
+    heading.textContent = label;
+    group.appendChild(heading);
+    var options = document.createElement('div');
+    options.className = 'mianin-work-options';
+    entries.forEach(function(entry) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = entry.preset.name;
+      button.addEventListener('click', function() {
+        setMianinWorkTag('美化 · ' + entry.label);
+        showMianinWorkSection('');
+        crInput.focus();
+      });
+      options.appendChild(button);
+    });
+    group.appendChild(options);
+    mianinWorkPanel.appendChild(group);
+  });
+  var back = document.createElement('button');
+  back.type = 'button';
+  back.textContent = '返回美化';
+  back.addEventListener('click', function() { showMianinWorkSection('美化'); });
+  var options = document.createElement('div');
+  options.className = 'mianin-work-options';
+  options.appendChild(back);
+  mianinWorkPanel.appendChild(options);
+}
+
 function setMianinWorkTag(tag) {
   mianinPendingTag = tag;
+  var prefix = '美化 · Chat 页 · ';
+  crInput.placeholder = (tag.startsWith(prefix) && mianinChatLookExamples[tag.slice(prefix.length)]) || mianinDefaultPlaceholder;
   mianinWorkTag.hidden = !tag;
   mianinWorkTag.textContent = tag ? tag + ' ×' : '';
   mianinWorkTag.setAttribute('aria-label', tag ? '移除标签 ' + tag : '');
@@ -1116,6 +1212,7 @@ function setMianinWorkTag(tag) {
 function updateMianinWorkbar() {
   var char = charList[openingChatCharIdx];
   mianinWorkbar.hidden = !isAssistantOn(char);
+  if (mianinWorkbar.hidden) setMianinWorkTag('');
   showMianinWorkSection('');
 }
 

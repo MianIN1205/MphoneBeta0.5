@@ -164,12 +164,21 @@ function cssPreviewChatPagesHtml(a) {
   app.classList.add('active');
   app.querySelectorAll('.chat-panel').forEach(function(el) { el.classList.toggle('active', el.dataset.panel === panel); });
   app.querySelectorAll('.chat-tab-item').forEach(function(el) { el.classList.toggle('active', el.dataset.tab === panel); });
-  var draft = a.draftCss === undefined ? assistantCssPatch(lookAreaCss[a.target] || '', a) : a.draftCss;
+  var resetKeys = a.mode === 'reset' ? chatLookResetKeys(a.target) : [];
+  var previousAreas = a.result?.previousAreas || lookAreaCss;
+  var applied = a.result && a.result.area === a.target && typeof a.result.draftPrefix === 'string';
+  var previous = applied ? a.result.prev || '' : lookAreaCss[a.target] || '';
+  var draft = a.draftCss;
+  if (draft === undefined) draft = applied ? a.result.draftPrefix + a.css : assistantCssPatch(previous || '', a);
   var regional = Object.keys(LOOK_AREA_LABELS).filter(function(key) {
     return key === 'chat-pages' || (a.target === 'chat-pages' ? key.startsWith('chat-') : key === a.target);
-  }).map(function(key) {
-    return compileLookAreaCss(key, key === a.target ? prepareLookAreaDraft(key, draft) : lookAreaCss[key]);
-  }).join('\n');
+  });
+  function previewCss(css, before) {
+    return regional.map(function(key) {
+      if (resetKeys.includes(key)) return compileLookAreaCss(key, before ? previousAreas[key] : '');
+      return compileLookAreaCss(key, key === a.target ? css : lookAreaCss[key]);
+    }).join('\n');
+  }
   var list = app.querySelector('#chatCharList');
   if (!list.querySelector('.chat-session')) {
     ['晚风茶话会', '一封慢信'].forEach(function(name, i) {
@@ -178,6 +187,7 @@ function cssPreviewChatPagesHtml(a) {
       row.dataset.section = i ? 'recent' : 'pinned';
       row.innerHTML = '<div class="chat-char-card"><div class="chat-char-card-avatar">🌷</div><div class="chat-char-card-info"><div class="chat-char-card-head"><div class="chat-char-card-name"></div><div class="chat-char-card-time">18:30</div></div><div class="chat-char-card-last">今天也见到你了。</div></div></div>';
       row.querySelector('.chat-char-card-name').textContent = name;
+      row.firstElementChild.classList.toggle('pinned', !i);
       list.appendChild(row);
     });
   }
@@ -187,7 +197,11 @@ function cssPreviewChatPagesHtml(a) {
   if (!feed.querySelector('.feed-post')) {
     feed.innerHTML = '<article class="feed-post"><div class="feed-post-head"><div class="feed-post-av">🌼</div><div class="feed-post-meta"><div class="feed-post-name">夏橙</div><div class="feed-post-time">18:30</div></div></div><div class="feed-post-text">今天窗边的光很好看。</div><div class="feed-likes">♡ 秋禾</div><div class="feed-comment"><span class="feed-comment-avatar">秋</span><div><div class="feed-comment-head"><span class="feed-comment-names"><b>秋禾</b></span></div><div class="feed-comment-body">下次一起去散步吧。</div></div></div></article>';
   }
-  return { html: app.outerHTML, css: '', global: cssGuard(globalCss) + '\n' + regional, chatTabs: a.target === 'chat-pages' };
+  return {
+    html: app.outerHTML, css: previewCss(prepareLookAreaDraft(a.target, draft, previous)),
+    global: cssGuard(globalCss), chatPanel: panel, chatTabs: a.target === 'chat-pages',
+    beforeCss: previewCss(previous, true)
+  };
 }
 function cssPreviewSharedRoomHtml(a) {
   var drama = a.target === 'room-drama';
@@ -225,15 +239,15 @@ function cssMiniPreview(a, expanded) {
     '.phone{transform:none!important;width:' + W + 'px!important;height:100vh!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important}' +
     '#appChat,#appChatRoom{position:absolute!important;inset:0!important;transform:none!important;opacity:1!important;border-radius:0!important;transition:none!important}' +
     '*{animation:none!important;transition:none!important}</style>' +
-    '<style>' + (p.global || '').replace(/<\/style/gi, '<\\/style') + '</style><style>' + (p.css).replace(/<\/style/gi, '<\\/style') + '</style></head><body>' +
+    '<style>' + (p.global || '').replace(/<\/style/gi, '<\\/style') + '</style><style id="previewDraftCss">' + (p.css).replace(/<\/style/gi, '<\\/style') + '</style></head><body>' +
     '<div class="' + (p.phoneClass ? p.phoneClass.replace(/"/g, '') : 'phone fullscreen') + '"' + (p.phoneStyle ? ' style="' + p.phoneStyle.replace(/"/g, '&quot;') + '"' : '') + '>';
   var tail = '</div></body></html>';
-  var live = p.room ? cssPreviewLiveScript() : p.chatTabs ? cssPreviewChatTabsScript() : '';
+  var live = p.room ? cssPreviewLiveScript() : p.chatPanel ? cssPreviewChatTabsScript(p.chatPanel, p.chatTabs, p.beforeCss) : '';
   var doc = shell + (p.room ? p.room.outerHTML : p.html) + live + tail;
-  if (expanded) return cssPreviewFrame(doc, expandedHeight, true);
+  if (expanded) return expandedCssPreview(doc, expandedHeight, p);
   var box = cssPreviewFrame(doc, H);
   var open = actionLookPreviewButton(function() {
-    return cssPreviewFrame(doc, expandedHeight, true);
+    return expandedCssPreview(doc, expandedHeight, p);
   }, !!p.room);
   open.className = 'cr-css-preview-open';
   var label = document.createElement('span');
@@ -244,15 +258,55 @@ function cssMiniPreview(a, expanded) {
 }
 
 // 放大后的预览自己响应点击：点麦克风露出录音条（里面有「文」），点加号展开菜单。预览页不连真的录音。
-function cssPreviewChatTabsScript() {
-  return '<script>document.addEventListener("click",function(e){var tab=e.target.closest(".chat-tab-item");if(!tab)return;var key=tab.dataset.tab;' +
-    'document.querySelectorAll(".chat-tab-item").forEach(function(x){x.classList.toggle("active",x===tab)});' +
-    'document.querySelectorAll(".chat-panel").forEach(function(x){x.classList.toggle("active",x.dataset.panel===key)});' +
-    'document.getElementById("chatNavIcon").querySelector("svg").innerHTML=' + JSON.stringify(chatNavIconSVGs) + '[key]||"";' +
-    'document.querySelectorAll("#feedMoreBtn,#feedInboxBtn").forEach(function(x){x.classList.toggle("visible",key==="feed")});' +
-    'document.getElementById("msgRightWrap").classList.toggle("visible",key==="messages");' +
-    'document.getElementById("contactsRightWrap").classList.toggle("visible",key==="contacts");' +
-    '});<\/script>';
+function expandedCssPreview(doc, height, preview) {
+  var frame = cssPreviewFrame(doc, height, true);
+  if (!preview.chatPanel) return frame;
+  var wrapper = document.createElement('div');
+  var tools = document.createElement('div');
+  tools.className = 'cr-look-preview-tools';
+  var label = document.createElement('span');
+  label.textContent = preview.chatTabs ? '可点底栏切换四页' : '当前单页';
+  var compare = document.createElement('button');
+  compare.type = 'button';
+  compare.textContent = '对照原样';
+  compare.setAttribute('aria-pressed', 'false');
+  compare.disabled = true;
+  frame.querySelector('iframe').addEventListener('load', function() { compare.disabled = false; });
+  compare.addEventListener('click', function() {
+    var showBefore = compare.getAttribute('aria-pressed') === 'false';
+    compare.setAttribute('aria-pressed', String(showBefore));
+    compare.textContent = showBefore ? '查看美化效果' : '对照原样';
+    label.textContent = (showBefore ? '原样' : '美化后') + (preview.chatTabs ? ' · 可切四页' : ' · 当前单页');
+    frame.querySelector('iframe').contentWindow.postMessage({ showChatLookBefore: showBefore }, '*');
+  });
+  tools.append(label, compare);
+  wrapper.append(tools, frame);
+  return wrapper;
+}
+
+function cssPreviewChatTabsScript(panel, canSwitch, beforeCss) {
+  var config = JSON.stringify({ panel: panel, canSwitch: canSwitch, beforeCss: beforeCss, icons: chatNavIconSVGs }).replace(/</g, '\\u003c');
+  return '<script>(' + function(options) {
+    function selectTab(key) {
+      document.querySelectorAll('.chat-tab-item').forEach(function(el) { el.classList.toggle('active', el.dataset.tab === key); });
+      document.querySelectorAll('.chat-panel').forEach(function(el) { el.classList.toggle('active', el.dataset.panel === key); });
+      document.getElementById('chatNavIcon').querySelector('svg').innerHTML = options.icons[key] || '';
+      document.querySelectorAll('#feedMoreBtn,#feedInboxBtn').forEach(function(el) { el.classList.toggle('visible', key === 'feed'); });
+      document.getElementById('msgRightWrap').classList.toggle('visible', key === 'messages');
+      document.getElementById('contactsRightWrap').classList.toggle('visible', key === 'contacts');
+    }
+    selectTab(options.panel);
+    if (options.canSwitch) document.addEventListener('click', function(event) {
+      var tab = event.target.closest('.chat-tab-item');
+      if (tab) selectTab(tab.dataset.tab);
+    });
+    var style = document.getElementById('previewDraftCss');
+    var afterCss = style.textContent;
+    window.addEventListener('message', function(event) {
+      if (event.source !== parent || typeof event.data?.showChatLookBefore !== 'boolean') return;
+      style.textContent = event.data.showChatLookBefore ? options.beforeCss : afterCss;
+    });
+  } + ')(' + config + ');</script>';
 }
 function cssPreviewLiveScript() {
   return '<script>(function(){document.addEventListener("click",function(e){' +

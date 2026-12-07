@@ -421,9 +421,8 @@ function lookAreaSelector(key) {
 var CHAT_PAGE_SCOPE_MARK = '/* Chat 单页范围 */';
 var chatPageExtras = { messages: '#msgRightWrap', contacts: '#contactsRightWrap',
   feed: '#feedInboxBtn, #feedMoreBtn, #feedPopup, #feedInboxOverlay' };
-function prepareLookAreaDraft(key, css) {
+function prepareLookAreaDraft(key, css, previous = lookAreaCss[key] || '') {
   if (!key.startsWith('chat-') || key === 'chat-pages' || !css.trim()) return css;
-  var previous = lookAreaCss[key] || '';
   if (css.startsWith(CHAT_PAGE_SCOPE_MARK) || (previous.trim() && !previous.startsWith(CHAT_PAGE_SCOPE_MARK))) return css;
   return CHAT_PAGE_SCOPE_MARK + '\n' + css;
 }
@@ -441,12 +440,19 @@ function compileLookAreaCss(key, css) {
     });
   }
   var onlyHere = ':where(' + roots.map(function(s) { return s + ', ' + s + ' *'; }).join(', ') + ')';
+  // Match the same elements while giving Chat overrides more weight than native class rules.
+  var priority = '';
+  if (key.startsWith('chat-')) {
+    var chatScope = ':is(#appChat, :where(#appChat *))';
+    priority = key === 'chat-pages' ? chatScope : chatScope + chatScope;
+  }
+  onlyHere += priority;
   function scopeRules(rules) {
     return Array.from(rules).map(function(rule) {
       if (rule.type === CSSRule.STYLE_RULE) {
         var selector = cssGuardSplit(rule.selectorText, ',').map(function(text) {
           text = text.trim();
-          if (/^(?:html|body|:root|\.phone)$/.test(text)) return ':where(' + roots[0] + ')';
+          if (/^(?:html|body|:root|\.phone)$/.test(text)) return ':where(' + roots[0] + ')' + priority;
           var pos = cssGuardFind(text, 0, ':');
           while (pos >= 0 && !/^::|^:(?:before|after|first-letter|first-line)(?![\w-])/.test(text.slice(pos))) pos = cssGuardFind(text, pos + 1, ':');
           return pos < 0 ? text + onlyHere : text.slice(0, pos) + onlyHere + text.slice(pos);
@@ -461,13 +467,20 @@ function compileLookAreaCss(key, css) {
   }
   return scopeRules(sheet.cssRules);
 }
+function chatLookResetKeys(target) {
+  if (!isLookArea(target) || !target.startsWith('chat-')) return [];
+  return target === 'chat-pages' ? Object.keys(LOOK_AREA_LABELS).filter(function(key) { return key.startsWith('chat-'); }) : [target];
+}
 function setLookAreaCss(key, css) {
   if (!isLookArea(key)) throw new Error('找不到这个美化区');
   if (css && css.trim() && !compileLookAreaCss(key, css)) throw new Error('没有能应用到这个区域的 CSS 规则');
-  lookAreaCss = Object.assign({}, lookAreaCss, { [key]: css || '' });
+  updateLookAreaCss({ [key]: css || '' });
+}
+function updateLookAreaCss(changes) {
+  lookAreaCss = Object.assign({}, lookAreaCss, changes);
   mphoneStore.save('mphone_look_area_css', lookAreaCss);
   refreshGlobalCss();
-  if (lookAreaSelect.value === key) lookAreaInput.value = lookAreaCss[key];
+  if (Object.hasOwn(changes, lookAreaSelect.value)) loadLookAreaField();
 }
 var lookAreaSelect = document.getElementById('lookAreaSelect');
 var lookAreaInput = document.getElementById('lookAreaCssInput');
@@ -530,6 +543,7 @@ function setGlobalCss(css, scope) {
   mphoneStore.save('mphone_global_css', globalCss);
   refreshGlobalCss();
   globalCssInput.value = globalCss;
+  if (typeof refreshCssPresetEditor === 'function') refreshCssPresetEditor('globalCssInput');
   globalCssScopeStatus.textContent = globalCssScope === 'skip-chat' ? '当前：跳过聊天和剧情' : '当前：全站生效';
 }
 

@@ -613,6 +613,10 @@ function grpSliderThumb() {
   if (ink && inkTh) inkTh.style.left = ((parseInt(ink.value, 10) || 0) / 100 * ink.offsetWidth) + 'px';
 }
 function grpPaintLook() {
+  if (typeof refreshCssPresetEditor === 'function') {
+    refreshCssPresetEditor('grpCss');
+    refreshCssPresetEditor('grpDramaCss');
+  }
   var e = grpEdit;
   var prev = document.getElementById('grpBgPrev');
   prev.style.background = e.bg.image ? 'url(' + e.bg.image + ') center / cover' : (e.bg.color || DEFAULT_CHAT_BG.color);

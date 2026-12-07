@@ -54,15 +54,101 @@ function dramaNewMsg(char) {
 // 消息列表：MianIN 固定在最上面，然后置顶的，其余按最后一条消息的时间从新到旧；左滑出现 置顶 / 标为未读 / 删除（MianIN 不能左滑）
 var SESSION_SWIPE_W = 168;
 var chatSessionSearch = document.getElementById('chatSessionSearch');
-chatSessionSearch.addEventListener('input', renderChatCharList);
+var chatHistorySearchForm = document.getElementById('chatHistorySearchForm');
+var chatHistorySearchButton = document.getElementById('chatHistorySearchButton');
+function chatSearchText(text) { return String(text || '').normalize('NFKC').toLowerCase(); }
+function renderChatHistorySearch() {
+  var via = document.getElementById('chatHistorySearchResults');
+  var matches = document.getElementById('chatHistorySearchMatches');
+  var query = chatSearchText(chatSessionSearch.value.trim());
+  via.hidden = !query;
+  chatHistorySearchForm.classList.toggle('searching', !!query);
+  chatHistorySearchButton.setAttribute('aria-label', query ? '关闭搜索' : '搜索聊天记录');
+  chatSessionSearch.readOnly = !!query;
+  document.getElementById('chatCharList').hidden = !!query;
+  matches.replaceChildren();
+  if (!query) return;
+  var hits = [];
+  charList.forEach(function(char) {
+    var history = chatHistories[char.id] || [];
+    history.forEach(function(message, position) {
+      var text = historyPlainText(message).replace(/\s+/g, ' ');
+      var offset = chatSearchText(text).indexOf(query);
+      if (offset !== -1) hits.push({ char: char, message: message, position: position, text: text, offset: offset });
+    });
+  });
+  hits.sort(function(a, b) { return (b.message.time || 0) - (a.message.time || 0) || b.position - a.position; });
+  var limit = 40;
+  document.getElementById('chatHistorySearchStatus').textContent = hits.length > limit
+    ? '找到 ' + hits.length + ' 条，显示最近 ' + limit + ' 条'
+    : hits.length ? '找到 ' + hits.length + ' 条聊天记录' : '没有找到相关聊天记录';
+  hits.slice(0, limit).forEach(function(hit) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chat-history-result';
+    var meta = document.createElement('span');
+    meta.className = 'chat-history-result-meta';
+    var title = document.createElement('strong');
+    title.textContent = hit.char.charAlias || hit.char.charName || '未命名';
+    var time = document.createElement('span');
+    time.textContent = hit.message.time ? fmtListTime(hit.message.time) : '';
+    meta.append(title, time);
+    var snippet = document.createElement('span');
+    snippet.className = 'chat-history-result-text';
+    var start = Math.max(0, hit.offset - 24);
+    snippet.textContent = (start ? '…' : '') + hit.text.slice(start, start + 95) + (hit.text.length > start + 95 ? '…' : '');
+    button.append(meta, snippet);
+    button.addEventListener('click', function() {
+      var index = charList.indexOf(hit.char);
+      if (index < 0 || !getChatHistory(index).includes(hit.message) || hit.message.recalled) {
+        renderChatHistorySearch();
+        showToast('这条聊天记录已变动', 'plain');
+        return;
+      }
+      openChatListSession(index, hit.message);
+    });
+    matches.appendChild(button);
+  });
+}
+chatHistorySearchForm.addEventListener('submit', function(event) {
+  event.preventDefault();
+  if (chatSessionSearch.readOnly) chatSessionSearch.value = '';
+  if (!chatSessionSearch.value.trim() && !chatSessionSearch.readOnly) {
+    chatSessionSearch.focus();
+    return;
+  }
+  renderChatHistorySearch();
+  chatSessionSearch.blur();
+});
+
+function openChatListSession(index, message) {
+  var char = charList[index];
+  if (!char) return;
+  chatRoomSession++;
+  openingChatCharIdx = index;
+  msgBtnChat.classList.remove('has-new');
+  msgBtnContacts.classList.remove('has-new');
+  renderRoomLists(index);
+  var hadUnread = !!chatUnread[char.id];
+  if (hadUnread) {
+    delete chatUnread[char.id];
+    mphoneStore.save('mphone_unread', chatUnread);
+    var badge = document.querySelector('#chatCharList .chat-char-card[data-index="' + index + '"] .chat-unread-badge');
+    if (badge) badge.remove();
+    updateUnreadTotal();
+  }
+  chatRoomTitle.textContent = char.isGroup && typeof groupTitle === 'function' ? groupTitle(char) : (char.charAlias || char.charName || '未命名');
+  applyChatRoomStyle(char);
+  switchChatRoomSubView(message || hadUnread ? 'chat' : crLastView[char.id] === 'contacts' ? 'contacts' : 'chat');
+  appChatRoom.classList.add('active');
+  if (message) revealChatSearchMessage(message);
+}
 function renderChatCharList() {
   var list = document.getElementById('chatCharList');
   list.innerHTML = '';
   var sessions = [];
-  var query = chatSessionSearch.value.trim().toLocaleLowerCase();
   charList.forEach(function(char, i) {
     if (!char.inChat && !char.builtinAssistant) return;   // MianIN 一直在列表里
-    if (query && !String(char.charName || '').toLocaleLowerCase().includes(query)) return;
     var last = lastSessionMsg(char);
     sessions.push({ char: char, idx: i, last: last, time: (last && last.time) || char.chatTouchedAt || 0 });
   });
@@ -73,7 +159,6 @@ function renderChatCharList() {
     return (b.time - a.time) || (a.idx - b.idx);
   });
 
-  document.getElementById('chatSessionSearchEmpty').hidden = !query || sessions.length > 0;
   sessions.forEach(function(s) {
     var char = s.char, i = s.idx;
     var row = document.createElement('div');
@@ -165,23 +250,7 @@ function renderChatCharList() {
       card.appendChild(badge);
     }
 
-    card.addEventListener('click', function() {
-      openingChatCharIdx = parseInt(this.dataset.index, 10);
-      var hadUnread = !!chatUnread[charList[openingChatCharIdx].id];
-      if (chatUnread[charList[openingChatCharIdx].id]) {
-        delete chatUnread[charList[openingChatCharIdx].id];
-        mphoneStore.save('mphone_unread', chatUnread);
-        var b = this.querySelector('.chat-unread-badge');
-        if (b) b.remove();
-        updateUnreadTotal();
-      }
-      var char = charList[openingChatCharIdx];
-      chatRoomTitle.textContent = char.isGroup && typeof groupTitle === 'function' ? groupTitle(char) : (char.charAlias || char.charName || '未命名');
-      applyChatRoomStyle(char);
-      // 回到上次离开时的那边（聊天 / 剧情，用户要的）；有没看的新消息时先看聊天
-      switchChatRoomSubView(hadUnread ? 'chat' : ((crLastView[char.id] === 'contacts') ? 'contacts' : 'chat'));
-      appChatRoom.classList.add('active');
-    });
+    card.addEventListener('click', function() { openChatListSession(i); });
 
     // MianIN 固定在最上面，没有左滑（用户要的）
     if (!helper) row.appendChild(acts);

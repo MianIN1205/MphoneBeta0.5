@@ -7,9 +7,13 @@ var momentSeen = mphoneStore.load('mphone_moment_seen', {}) || {};
 var MOMENT_MAX = 8;
 var MOMENT_AUTO = 3;
 
+function momentCanShow(char) {
+  return !!(char.id && char.inChat && !char.isGroup && !char.builtinAssistant);
+}
+
 function momentPins() {
   var helper = charList.find(function(c) { return c.id && c.builtinAssistant; });
-  var pinned = momentPin && charList.find(function(c) { return c.id === momentPin && !c.isGroup && !c.builtinAssistant; });
+  var pinned = momentPin && charList.find(function(c) { return c.id === momentPin && momentCanShow(c); });
   return [helper, pinned].filter(Boolean);
 }
 
@@ -17,8 +21,7 @@ function momentChars() {
   var pins = momentPins();
   var manual = Array.isArray(momentPick);
   var candidates = charList.filter(function(c) {
-    return c.id && !c.isGroup && !c.builtinAssistant && pins.indexOf(c) < 0
-      && (manual ? momentPick.indexOf(c.id) >= 0 : c.inChat);
+    return momentCanShow(c) && pins.indexOf(c) < 0 && (!manual || momentPick.includes(c.id));
   });
   var others = candidates.map(function(c) {
     var last = typeof lastSessionMsg === 'function' ? lastSessionMsg(c) : null;
@@ -46,7 +49,7 @@ function renderMoments() {
   momentChars().forEach(function(c) {
     var item = document.createElement('div');
     item.className = 'moment-item' + (momentHasNew(c) ? ' has-new' : '') + (c.builtinAssistant ? ' is-helper' : '');   // 有新东西：角色发蓝光，MianIN 粉光
-    item.innerHTML = '<div class="moment-ring"><div class="chat-avatar moment-av"></div></div><span class="moment-name"></span>';
+    item.innerHTML = '<div class="moment-ring"><div class="chat-avatar moment-av"></div><span class="moment-update-glow" aria-hidden="true"></span></div><span class="moment-name"></span>';
     if (typeof paintCharAvatar === 'function') paintCharAvatar(item.querySelector('.moment-av'), c);
     item.querySelector('.moment-name').textContent = c.charAlias || c.charName || '未命名';
     item.addEventListener('click', function() { openMoment(c); });
@@ -110,7 +113,7 @@ function renderMomentPickList() {
   var current = momentChars().filter(function(c) { return pins.indexOf(c) < 0; }).map(function(c) { return c.id; });
   var list = document.getElementById('momentPickList');
   list.replaceChildren();
-  charList.filter(function(c) { return c.id && !c.isGroup && !c.builtinAssistant && pins.indexOf(c) < 0; }).forEach(function(c) {
+  charList.filter(function(c) { return momentCanShow(c) && pins.indexOf(c) < 0; }).forEach(function(c) {
     var chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'feed-visible-chip';
@@ -128,8 +131,10 @@ function renderMomentPickList() {
         return;
       } else current.push(c.id);
       // 已经手动显示的角色被置顶时，仍记着原来的显示选择。
-      var savedPin = momentPin && Array.isArray(momentPick) && momentPick.indexOf(momentPin) >= 0;
-      momentPick = savedPin ? current.concat(momentPin) : current.slice();
+      var hiddenOrPinned = (momentPick || []).filter(function(id) {
+        return charList.some(function(char) { return char.id === id && (!momentCanShow(char) || pins.includes(char)); });
+      });
+      momentPick = Array.from(new Set(current.concat(hiddenOrPinned)));
       mphoneStore.save('mphone_moment_chars', momentPick);
       paint();
       renderMoments();
@@ -141,7 +146,7 @@ function renderMomentPickList() {
 
 function openMomentPick() {
   momentPinSelect.replaceChildren(new Option('未设置', ''));
-  charList.filter(function(c) { return c.id && !c.isGroup && !c.builtinAssistant; }).forEach(function(c) {
+  charList.filter(momentCanShow).forEach(function(c) {
     momentPinSelect.add(new Option(c.charAlias || c.charName || '未命名', c.id));
   });
   momentPinSelect.value = Array.from(momentPinSelect.options).some(function(option) { return option.value === momentPin; }) ? momentPin : '';

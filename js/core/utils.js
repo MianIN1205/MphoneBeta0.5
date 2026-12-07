@@ -534,6 +534,26 @@ function mountPresetDrawer(before, o) {
       });
       listEl.appendChild(it);
     });
+    var legacy = o.legacy ? o.legacy() : [];
+    if (legacy.length) {
+      var older = document.createElement('details');
+      var title = document.createElement('summary');
+      title.textContent = '旧预设（来源未标记）';
+      older.appendChild(title);
+      legacy.forEach(function(p) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'pd-item';
+        button.textContent = p.name;
+        button.addEventListener('click', function() {
+          o.apply(p);
+          box.classList.remove('open');
+          showToast('已载入旧预设，保存后归入当前分区', 'plain');
+        });
+        older.appendChild(button);
+      });
+      listEl.appendChild(older);
+    }
     if (o.share) {
       var tools = document.createElement('div');
       tools.className = 'pd-tools';
@@ -544,12 +564,15 @@ function mountPresetDrawer(before, o) {
         mphoneExportFile(o.share.type, { items: items }, o.share.file || '预设');
       });
       tools.querySelector('[data-x="in"]').addEventListener('click', function() {
+        if (o.share.importFile) { o.share.importFile(); return; }
         mphoneImportFile(o.share.type, function(f) { var n = o.share.add(f.items || []); if (n && o.share.editImported) o.share.editImported(); paint(); showToast('✓ 导入了 ' + n + ' 个预设', 'success'); });
       });
       listEl.appendChild(tools);
     }
   }
-  box.querySelector('.pd-head').addEventListener('click', function() { box.classList.toggle('open'); });
+  box.querySelector('.pd-head').addEventListener('click', function() {
+    if (box.classList.toggle('open')) box.refresh();
+  });
   box.querySelector('[data-act="save"]').addEventListener('click', function() {
     var def = cur && !cur.builtin ? cur.name : (o.suggest ? o.suggest() : '') || '';
     askName('存为预设（同名的会被换掉）', def, function(n) {

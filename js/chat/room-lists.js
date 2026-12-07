@@ -370,20 +370,6 @@ function sendPickedImage(files) {
     });
   }
 
-  var origRender = renderChatCharList;
-  renderChatCharList = function() {
-    origRender();
-    document.querySelectorAll('#chatCharList .chat-char-card').forEach(function(card) {
-      card.addEventListener('click', function() {
-        chatRoomSession++;   // 新的一次对话：角色设置界面回到第一页
-        // 这个监听是抢先执行的（比消息列表里「打开对话」那个早），先记下现在打开的是谁，
-        // 否则画消息时头像、名字、{{char}} 用的还是上一个打开的角色
-        openingChatCharIdx = parseInt(this.dataset.index, 10);
-        msgBtnChat.classList.remove('has-new'); msgBtnContacts.classList.remove('has-new');   // 换了一个角色，另一边的小红点不算数了
-        renderRoomLists(openingChatCharIdx);
-      }, true);
-    });
-  };
   renderChatCharList();
 })();
 
@@ -445,6 +431,21 @@ function scrollPendingLists() {
     var list = document.getElementById(id);
     if (list && list._needBottom && list.clientHeight) { list.scrollTop = list.scrollHeight; list._needBottom = false; }
   });
+}
+
+function revealChatSearchMessage(message) {
+  var list = document.getElementById('chatMsgList');
+  var index = list._hist.indexOf(message);
+  if (index < 0) return;
+  if (index < list._hist.indexOf(list._firstMsg)) {
+    renderMsgPage(list, list._empty, list._hist, list._hist.length - index + 4);
+  }
+  var row = Array.from(list.children).find(function(el) { return el._msg === message; });
+  if (!row) return;
+  list._needBottom = false;
+  row.classList.add('chat-history-hit');
+  row.scrollIntoView({ block: 'center' });
+  setTimeout(function() { row.classList.remove('chat-history-hit'); }, 2400);
 }
 
 function renderRoomLists(idx) {

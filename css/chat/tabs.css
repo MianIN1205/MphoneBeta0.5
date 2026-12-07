@@ -86,13 +86,73 @@
 .chat-panel { display: none; }
 .chat-panel.active { display: block; }
 
+/* 消息界面 — 聊天记录搜索 */
+.chat-history-search-form { position: relative; color: #8a7680; }
+.chat-panel .chat-session-search {
+  display: block;
+  box-sizing: border-box;
+  min-height: 34px;
+  margin: 0 0 5px;
+  padding: 5px 40px 5px 11px;
+  background: rgba(137, 104, 121, .055);
+  color: #796671;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.chat-session-search::-webkit-search-cancel-button { display: none; }
+.chat-history-search-button {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 38px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.chat-history-search-button svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.chat-history-search-button .chat-search-close,
+.chat-history-search-form.searching .chat-search-icon { display: none; }
+.chat-history-search-form.searching .chat-search-close { display: block; }
+.chat-panel .chat-session-search::placeholder { color: #8a7680; }
+#appChat #chatCharList[hidden] { display: none !important; }
+.chat-history-results [role="status"] { margin: 10px 0; }
+.chat-history-result {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 10px 8px;
+  gap: 3px;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgba(145, 123, 132, .28);
+  cursor: pointer;
+}
+.chat-history-result-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.chat-history-result-text { font-size: 14px; overflow-wrap: anywhere; }
+.chat-history-hit { outline: 2px solid #ab6681; outline-offset: -2px; border-radius: 10px; }
+
 /* 消息界面 — 头像行 */
 .chat-avatar-row {
   display: flex;
   justify-content: flex-start;
   align-items: center;
   gap: 12px;
-  padding: 20px 0 22px;
+  padding: 20px 0 16px;
 }
 
 .chat-avatar {
@@ -129,14 +189,36 @@
   stroke-linecap: round; fill: none;
 }
 
-/* 「此刻」：圆圈下面写名字，有新东西时角色头像发蓝光、MianIN 发粉光（用户定的，js/chat/moments.js）。类名都没加 !important，全局 CSS 能改 */
+/* 「此刻」头像外框和更新提示使用不同元素，外框美化可以保留原有提示。 */
 .chat-avatar-row { overflow-x: auto; scrollbar-width: none; padding-left: 12px; padding-right: 12px; margin-left: -8px; margin-right: -8px; }
 .chat-avatar-row::-webkit-scrollbar { display: none; }
 .moment-item { display: flex; flex-direction: column; align-items: center; gap: 5px; flex-shrink: 0; cursor: pointer; width: 60px; }
-.moment-ring { width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-.moment-av { background-size: cover; background-position: center; transition: box-shadow 0.3s ease; }
-.moment-item.has-new .moment-av { border-color: transparent; box-shadow: 0 0 0 2px #93bdf0, 0 0 12px 3px rgba(120,170,235,0.55); }
-.moment-item.has-new.is-helper .moment-av { box-shadow: 0 0 0 2px #f7a8bd, 0 0 12px 3px rgba(246,140,170,0.55); }
+.moment-ring {
+  position: relative;
+  box-sizing: border-box;
+  width: 54px;
+  height: 54px;
+  margin: 3px;
+  border: var(--moment-frame-width, 0px) solid var(--moment-frame-color, transparent);
+  border-radius: var(--moment-frame-radius, 50%);
+}
+.moment-av {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background-size: cover;
+  background-position: center;
+}
+.moment-update-glow {
+  position: absolute;
+  inset: calc(-1 * var(--moment-frame-width, 0px));
+  border-radius: inherit;
+  pointer-events: none;
+}
+.moment-item.has-new .moment-av { border-color: transparent; box-shadow: none; }
+.moment-item.has-new .moment-update-glow { box-shadow: 0 0 0 2px #93bdf0, 0 0 12px 3px rgba(120,170,235,0.55); }
+.moment-item.has-new.is-helper .moment-update-glow { box-shadow: 0 0 0 2px #f7a8bd, 0 0 12px 3px rgba(246,140,170,0.55); }
 .moment-item .chat-avatar-add { margin: 3px; }
 .moment-name { max-width: 60px; font-size: 11px; color: #a08890; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 14px; }
 .moment-pin-setting {

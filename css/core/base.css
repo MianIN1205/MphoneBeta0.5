@@ -94,3 +94,6 @@ html {
 .phone, .phone *, .album-pop, .album-pop * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .phone input, .phone textarea, .phone [contenteditable="true"], .phone .voice-transcript,
 .album-pop input, .album-pop textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+/* 使用应用自己的按下反馈，保留键盘焦点轮廓。 */
+.phone { -webkit-tap-highlight-color: transparent; }
