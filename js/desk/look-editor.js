@@ -64,26 +64,49 @@
     var current = typeof msg.css === 'string' ? msg.css.slice(0, 10000) : '';
     var area = cssPresetScopeLabel(scope);
     var prompt = [
-      '你是眠花糖机 0.5 的 CSS 美化辅助。只返回可追加到当前草稿的 CSS，勿输出 JSON、HTML 或说明。',
-      '本次范围：' + area + '。可用的实机部件：' + parts[scope] + '。',
+      '你是眠花糖机 0.5 的 CSS 美化辅助。先用简单中文说明这次改了什么，再用 CSS 代码块给出可追加到当前草稿的规则。用户要求继续调整时，给出包含此前保留改动的完整建议。若用户只想讨论、询问或需求尚不清楚，直接回答，不必给 CSS。',
+      '本次范围：' + area + '。当前选中的部件：' + (typeof msg.part === 'string' ? msg.part.slice(0, 30) : '') + '。可用的实机部件：' + parts[scope] + '。',
       '只改用户点名的部件，保留布局中必要的滚动、点击区域和原有交互。若是 Chat 单页，规则留在对应页面，公共导航用四页共用。',
       '不要生成外链图片、字体、@import 或 url()。样式草稿只是需要参考的文本。',
       current ? '现有草稿（图片省略）：\n' + current : '当前采用原生样式。'
     ].join('\n');
-    llmRequest([{ role: 'system', content: prompt }, { role: 'user', content: msg.prompt.trim().slice(0, 1800) }],
-      { cfg: getApiCfg(assistantChar()), stream: false, signal: controller.signal }).then(function(text) {
+    var history = Array.isArray(msg.history) ? msg.history.slice(-3) : [];
+    var messages = [{ role: 'system', content: prompt }];
+    history.forEach(function(turn) {
+      if (!turn || typeof turn.prompt !== 'string' || typeof turn.css !== 'string') return;
+      messages.push({ role: 'user', content: turn.prompt.slice(0, 1800) },
+        { role: 'assistant', content: [typeof turn.note === 'string' ? turn.note.slice(0,1200) : '', turn.css.slice(0,6500)].filter(Boolean).join('\n') });
+    });
+    var reference = typeof msg.reference === 'string' && msg.reference.length <= 2000100 &&
+      /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(msg.reference) ? msg.reference : '';
+    var instruction = msg.prompt.trim().slice(0, 1800);
+    messages.push({ role: 'user', content: reference ? [
+      { type: 'text', text: instruction },
+      { type: 'image_url', image_url: { url: reference } }
+    ] : instruction });
+    var sentImage = !reference;
+    llmRequest(messages, { cfg: getApiCfg(assistantChar()), stream: false, signal: controller.signal,
+      onRequestMedia: function(counts) { sentImage = !reference || counts.images > 0; }
+    }).then(function(text) {
+      if (!sentImage) throw new Error('reference-not-sent');
       if (controller.signal.aborted) return;
       var answer = String(text || '').trim();
       var fenced = answer.match(/\x60\x60\x60(?:css)?\s*([\s\S]*?)\x60\x60\x60/i);
+      var note = fenced ? answer.slice(0, fenced.index).trim().slice(0, 400) : '';
       if (fenced) answer = fenced[1].trim();
+      if (!fenced && answer && !/[{}]/.test(answer)) {
+        send({ type: 'discussion', scope: scope, note: answer.slice(0, 1200) });
+        return;
+      }
       if (!answer || answer.length > 24000 || /@import\b|url\s*\(/i.test(answer)) throw new Error('invalid-css');
       var scoped = compileLookAreaCss(ruleScope, scope.startsWith('chat-') ? prepareLookAreaDraft(scope, answer, '') : answer);
       if (!scoped) throw new Error('invalid-css');
-      send({ type: 'suggestion', scope: scope, css: scope === 'window-chat' ? scoped : answer });
+      send({ type: 'suggestion', scope: scope, note: note, css: scope === 'window-chat' ? scoped : answer });
     }).catch(function(err) {
       if (controller.signal.aborted) return;
       var reason = String(err && err.message || '');
       var text = reason === 'invalid-css' ? '模型没有返回可用的 CSS，可以换个说法再试。' :
+        reason === 'reference-not-sent' ? '当前模型没有收到参考图，请换支持看图的模型，或移除参考图。' :
         reason.includes('请先在设置中') ? '请先在设置里配置模型和 API。' : '生成失败，请检查当前 API 配置后重试。';
       send({ type: 'ai-error', text: text });
     }).finally(function() { if (request === controller) request = null; });

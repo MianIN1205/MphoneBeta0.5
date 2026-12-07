@@ -32,42 +32,88 @@ body.embedded header h1{display:none}
 .quick-edit{margin:12px 0 4px;border-radius:12px;background:#f3f8ff;padding:10px 11px;display:flex;flex-direction:column;gap:7px}
 .quick-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .quick-top select{width:min(170px,100%)}
-#quickChoices{display:flex;flex-wrap:wrap;gap:6px}
-#quickChoices button{padding:5px 9px;font-size:13px}
 
 
+.field select{min-width:0;max-width:60%;padding:4px;border:1px solid #d6e0f2;border-radius:6px;background:white;color:inherit;font:inherit}.fields-heading{grid-column:1/-1;margin:9px 0 0;font-size:14px;color:#435575}.field input[type=number]{width:58px;min-width:0;padding:4px;border:1px solid #d6e0f2;border-radius:6px;background:white;color:inherit;font:inherit}.field input[type=range]{flex:1;min-width:25px}.ai-reference{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ai-reference img{width:52px;height:52px;object-fit:contain;border-radius:6px}#aiHistory{white-space:pre-wrap;overflow-wrap:anywhere;color:#435575;font-size:13px}
+.preview-tools{display:flex;align-items:center;gap:6px;justify-content:space-between;margin-bottom:8px}.preview-tools h2{margin:0}.preview-tools button{padding:3px 7px;white-space:nowrap;font-size:12px}#floatHandle{flex:1;min-width:0;touch-action:none;cursor:grab;font-size:12px;color:#435575;user-select:none}
+body.has-float main{grid-template-columns:minmax(0,1fr);max-width:760px}
+.preview.is-floating{--mini-scale:.36;position:fixed;z-index:15;left:auto;right:10px;top:auto;bottom:12px;width:146px;padding:6px;border-radius:12px;box-shadow:0 6px 20px #3b517b36;background:#f9fdff}
+.preview.is-floating .preview-tools{margin-bottom:4px;gap:3px}
+.preview.is-floating .preview-tools h2,.preview.is-floating #accountPreview,.preview.is-floating #pages{display:none}
+.preview.is-floating .phone{width:360px;height:600px;min-height:0;transform:scale(var(--mini-scale));transform-origin:top left;margin-right:calc(-360px * (1 - var(--mini-scale)));margin-bottom:calc(-600px * (1 - var(--mini-scale)));border-radius:12px;pointer-events:none}
+.preview.is-floating.is-collapsed{width:auto;min-width:117px}.preview.is-collapsed .phone{display:none}
+@media(max-height:450px){.preview.is-floating{--mini-scale:.27;width:113px}.preview.is-floating .preview-tools button{padding:2px 3px}.preview.is-floating #floatHandle{font-size:10px}}
 </style></head><body>
 <header><h1>眠花糖机美化编辑器</h1><div class="switch" id="modes"><button data-mode="pages" aria-pressed="true">Chat 四页</button><button data-mode="room" aria-pressed="false">聊天室</button></div></header>
 <main><section class="editor"><div class="editor-head"><h2 id="editTitle">四页共用</h2><div class="switch" id="scopes"><button data-scope="chat-pages" aria-pressed="true">四页共用</button><button data-scope="single" aria-pressed="false">当前单页</button></div></div>
 <div class="quick-edit">
   <div class="quick-top"><label for="quickPart">想改哪里</label><select id="quickPart"></select></div>
-  <div id="quickChoices"></div>
 </div>
 <div id="fields" class="fields"></div>
 <div class="image-row"><label for="assetTarget">图片素材</label><select id="assetTarget" aria-label="素材位置"></select><input id="imageUrl" type="url" placeholder="HTTPS 图片地址"><label class="image-pick">本地图片 <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif"></label><button id="clearImage" type="button">清除图片</button></div>
+<p class="hint" id="assetSource"></p>
 <p class="hint" id="help"></p>
 <div class="actions"><input id="presetName" class="name" maxlength="16" placeholder="预设名称" aria-label="预设名称"><button id="exportPreset" class="primary">导出预设</button><button id="saveToPhone" type="button" hidden>存到小手机</button><button id="copyCss">复制 CSS</button><button id="reset">重置本区</button></div>
 <p class="hint" id="status" role="status"></p>
 <details id="aiTools" class="ai-tools" hidden>
   <summary>AI 辅助</summary>
   <textarea id="aiPrompt" aria-label="告诉 AI 想改什么" maxlength="1800" placeholder="比如：置顶浅灰，普通会话用白底和细线分开。"></textarea>
-  <p class="hint">使用小手机现有模型。只发送你的描述和本区 CSS，图片素材会省略。</p>
-  <div class="actions"><button id="askEditorAi" type="button" class="primary">生成样式建议</button><button id="useEditorAi" type="button" hidden>加入草稿</button></div>
+  <div id="aiHistory"></div>
+  <div class="ai-reference"><label class="image-pick">参考图 <input id="aiReference" type="file" accept="image/png,image/jpeg,image/webp"></label><img id="aiReferenceThumb" alt="当前参考图" hidden><button id="aiClearReference" type="button" hidden>移除</button></div>
+  <p class="hint">使用小手机现有模型，可继续聊同一版。仅发送当前分区草稿、近期修改要求和你选的参考图。</p>
+  <div class="actions"><button id="askEditorAi" type="button" class="primary">生成样式建议</button><button id="previewEditorAi" type="button" hidden aria-pressed="false">试看建议</button><button id="useEditorAi" type="button" hidden>加入草稿</button></div>
   <p class="hint" id="aiStatus" role="status"></p><pre id="aiSuggestion" hidden></pre>
 </details>
 <details><summary id="cssTitle">当前分区 CSS</summary><textarea id="output" aria-labelledby="cssTitle" spellcheck="false" placeholder="拖动控件会更新这里，也可以直接编辑 CSS。"></textarea></details></section>
-<section class="preview"><h2>即时预览 · 0.5 v240</h2><div class="tabs" id="accountPreview" hidden><button type="button" id="accountToggle" aria-pressed="false">展开更换账号</button></div><iframe id="phone" class="phone" sandbox title="美化示例预览"></iframe><div class="tabs" id="pages"><button data-page="messages" aria-pressed="true">消息</button><button data-page="contacts" aria-pressed="false">通讯录</button><button data-page="feed" aria-pressed="false">动态</button><button data-page="mine" aria-pressed="false">我的</button></div></section></main>
+<section class="preview" id="previewPanel"><div class="preview-tools"><h2>即时预览</h2><div id="floatHandle" hidden>拖动预览</div><button id="floatCollapse" type="button" hidden>收起</button><button id="floatToggle" type="button" aria-pressed="false">悬浮</button></div><div class="tabs" id="accountPreview" hidden><button type="button" id="accountToggle" aria-pressed="false">展开更换账号</button></div><iframe id="phone" class="phone" sandbox title="美化示例预览"></iframe><div class="tabs" id="pages"><button data-page="messages" aria-pressed="true">消息</button><button data-page="contacts" aria-pressed="false">通讯录</button><button data-page="feed" aria-pressed="false">动态</button><button data-page="mine" aria-pressed="false">我的</button></div></section></main>
 <script>
 const $=id=>document.getElementById(id);
+const floatPanel=$('previewPanel'),floatToggle=$('floatToggle'),floatHandle=$('floatHandle'),floatCollapse=$('floatCollapse');
+let floating=false, collapsed=false, dragPreview=null, floatPosition=null;
+function positionPreview(){
+ if(!floating||!floatPosition)return;
+ const bounds=window.visualViewport;
+ const width=bounds?.width||window.innerWidth,height=bounds?.height||window.innerHeight;
+ const x0=(bounds?.offsetLeft||0)+4,y0=(bounds?.offsetTop||0)+4;
+ const x=Math.max(x0,Math.min(floatPosition.x,x0+width-floatPanel.offsetWidth-8));
+ const y=Math.max(y0,Math.min(floatPosition.y,y0+height-floatPanel.offsetHeight-8));
+ Object.assign(floatPanel.style,{left:x+'px',top:y+'px',right:'auto',bottom:'auto'});
+}
+function setFloating(value){
+ floating=value;collapsed=false;floatPosition=null;
+ ['left','top','right','bottom'].forEach(prop=>floatPanel.style.removeProperty(prop));
+ document.body.classList.toggle('has-float',value);
+ floatPanel.classList.toggle('is-floating',value);floatPanel.classList.remove('is-collapsed');
+ floatToggle.textContent=value?'还原':'悬浮';floatToggle.setAttribute('aria-pressed',String(value));
+ floatCollapse.textContent='收起';floatHandle.hidden=floatCollapse.hidden=!value;
+}
+floatToggle.onclick=()=>setFloating(!floating);
+floatCollapse.onclick=()=>{
+ collapsed=!collapsed;floatPanel.classList.toggle('is-collapsed',collapsed);floatCollapse.textContent=collapsed?'展开':'收起';positionPreview();
+};
+floatHandle.onpointerdown=event=>{
+ const box=floatPanel.getBoundingClientRect();
+ dragPreview={id:event.pointerId,x:event.clientX-box.left,y:event.clientY-box.top};
+ floatHandle.setPointerCapture(event.pointerId);
+};
+floatHandle.onpointermove=event=>{
+ if(dragPreview?.id!==event.pointerId)return;
+ floatPosition={x:event.clientX-dragPreview.x,y:event.clientY-dragPreview.y};
+ positionPreview();
+};
+floatHandle.onlostpointercapture=()=>{dragPreview=null;};
+window.addEventListener('resize',positionPreview);
+window.visualViewport?.addEventListener('resize',positionPreview);
 const embedded=parent!==window&&new URLSearchParams(location.search).get('embedded')==='1';
 const sendHost=(type,data={})=>{if(embedded)parent.postMessage({app:'muse-look-editor',type,...data},'*');};
 let aiBusy=false;
-const suggestions=new Map();
+const suggestions=new Map(), aiThreads=new Map(), aiReferences=new Map();
+let aiPreview=null;
 const labels={messages:'消息',contacts:'通讯录',feed:'动态',mine:'我的'};
 let mode='pages', page='messages', single=false, accountsOpen=false;
 let renderTimer;
 const key=()=>mode==='room'?'window-chat':single?'chat-'+page:'chat-pages';
-const defaults={background:'#faf1f5',bar:'#f6e3e9',card:'#fffbfd',text:'#3e3039',accent:'#985673',avatar:18,radius:16,gap:10,cover:170,ai:'#fffafd',me:'#ead9ed',input:'#fffbfd',size:15,topImage:'',bottomImage:'',cardImage:'',aiImage:'',meImage:'',switchBackground:'#fffbfd',switchAccent:'#985673',switchItem:'#fff6fa',switchAvatar:10,image:''};
+const defaults={background:'#faf1f5',bar:'#f6e3e9',card:'#fffbfd',text:'#3e3039',accent:'#985673',avatar:18,radius:16,gap:10,cover:170,ai:'#fffafd',me:'#ead9ed',input:'#fffbfd',size:15,topImage:'',bottomImage:'',cardImage:'',aiImage:'',meImage:'',switchBackground:'#fffbfd',switchAccent:'#985673',switchItem:'#fff6fa',switchAvatar:10,image:'',rowWidth:100,rowHeight:60,rowPadding:12,rowVertical:11,rowAvatar:46,listInset:0,rowDivider:0,dividerColor:'#dddde3',pinnedColor:'#f1f1f4',momentSize:54,momentGap:8,momentInset:12,momentRowGap:8,momentLayout:'scroll',searchBackground:'#f8eef3',searchText:'#a08c96',searchPlaceholder:'#b29fa8',searchIcon:'#a7929b',searchBorder:'#e9dae3',searchWidth:100,searchHeight:34,searchRadius:11,searchMargin:0,searchFont:13,searchIconSize:18,searchBorderWidth:0,searchPadding:11,searchImage:''};
 let saved={};
 try { saved=JSON.parse(localStorage.getItem('muse-look-editor-v1')||'{}')||{}; } catch {}
 const fields={
@@ -75,6 +121,15 @@ const fields={
  single:[['background','本页背景','color'],['card','卡片颜色','color'],['text','正文颜色','color'],['accent','强调色','color'],['avatar','头像圆角','range',0,40],['radius','卡片圆角','range',0,30],['gap','卡片间距','range',0,24]],
  room:[['background','聊天背景','color'],['bar','顶栏和工具栏','color'],['ai','角色气泡','color'],['me','我的气泡','color'],['input','输入框底色','color'],['text','消息文字','color'],['accent','发送按钮','color'],['avatar','头像圆角','range',0,30],['radius','气泡圆角','range',0,30],['gap','消息间距','range',4,24],['size','消息字号','range',12,22]]
 };
+const messageFields=[['rowWidth','会话宽度 %','range',50,100],['rowHeight','最小行高','range',24,180],['rowPadding','行内左右留白','range',0,32],['rowVertical','行内上下留白','range',0,32],['rowAvatar','列表头像大小','range',16,72],['listInset','列表左右留白','range',0,32],['rowDivider','分隔线宽','range',0,4],['dividerColor','分隔线颜色','color'],['pinnedColor','置顶底色','color']];
+const momentLayouts={scroll:'横向滑动',center:'居中横排',wrap:'靠左换行',grid:'居中换行'};
+const momentFields=[['momentSize','头像和加号大小','range',24,86],['momentGap','头像左右间距','range',0,32],['momentInset','两侧留白','range',0,32],['momentRowGap','换行间距','range',0,36],['momentLayout','头像排列','select',momentLayouts]];
+const searchFields=[
+ ['searchBackground','底色','color'],['searchText','输入文字','color'],['searchPlaceholder','提示文字','color'],['searchIcon','放大镜和叉号','color'],
+ ['searchWidth','宽度 %','range',50,100],['searchHeight','高度','range',24,70],['searchRadius','圆角','range',0,35],['searchMargin','与头像的距离','range',0,36],
+ ['searchFont','字号','range',10,24],['searchIconSize','图标大小','range',10,28],['searchPadding','文字左缩进','range',0,32],
+ ['searchBorderWidth','边框宽度','range',0,4],['searchBorder','边框颜色','color']
+];
 function state(){return {...defaults,...saved[key()]};}
 function persist(){if(embedded){sendHost('drafts',{drafts:saved});return;}try{localStorage.setItem('muse-look-editor-v1',JSON.stringify(saved));}catch{}}
 function change(prop,value,scope=key()){
@@ -116,48 +171,62 @@ function visibleIcons(){
  return single?pageIcons.filter(icon=>icon[3]===page&&page!=='mine').concat(page==='mine'?pageIcons.filter(icon=>icon[3]==='mine'):[]):pageIcons;
 }
 
-const quickStyles={"shared":[["导航栏",["浅蓝顶栏和底栏",{"#appChat .settings-nav,#appChat .chat-tab-bar":"background-color:#e8f2fb;box-shadow:none"}],["浅粉顶栏和底栏",{"#appChat .settings-nav,#appChat .chat-tab-bar":"background-color:#fbe8ef;box-shadow:none"}]],["底栏标签",["选中标签更醒目",{"#appChat .chat-tab-item.active .chat-tab-label":"color:#3d638b;font-weight:700","#appChat .chat-tab-item.active .chat-tab-icon svg":"stroke:#3d638b"}],["底栏收紧",{"#appChat .chat-tab-bar":"height:58px","#appChat .chat-tab-item":"gap:2px"}]]],"messages":[["会话列表",["紧凑排成一列",{"#chatCharList":"gap:0",".chat-session":"border-radius:0",".chat-session .chat-char-card":"margin:0;border-radius:0;border:0;border-bottom:1px solid #ebdfe5;box-shadow:none;background:#fffafd",".chat-session[data-section=pinned] .chat-char-card":"background:#f0e6ed"}],["分开成卡片",{"#chatCharList":"gap:10px",".chat-session,.chat-session .chat-char-card":"border-radius:16px"}]],["搜索框",["贴近快捷头像",{".chat-avatar-row":"padding-bottom:8px",".chat-session-search":"margin-top:0"}],["圆一点",{".chat-session-search":"border-radius:22px"}]],["此刻头像",["贴合细框",{".moment-ring":"--moment-frame-width:2px;--moment-frame-color:#c6a5bd"}]],["会话状态",["未读角标换雾蓝",{".chat-unread-badge":"background:#6b8eb4"}],["置顶行换浅蓝",{".chat-session[data-section=pinned] .chat-char-card":"background:#e8edf5"}]]],"contacts":[["联系人列表",["紧凑整行",{"#contactList":"gap:0","#contactList .chat-char-card":"border-radius:0;box-shadow:none;border-bottom:1px solid #ebdfe5"}],["圆角卡片",{"#contactList":"gap:8px","#contactList .chat-char-card":"border-radius:14px"}]],["索引和分组",["索引移到右边",{".contacts-wrap":"padding-right:28px;padding-left:0","#contactIndex":"left:auto;right:3px"}],["分组浅蓝底",{".contact-section-label":"background:#e8f2fb;color:#496d90;padding:4px 8px"}]]],"feed":[["封面和头像",["加高封面",{".feed-banner-card":"height:210px"}],["头像移到左边",{".feed-banner-avatar":"right:auto;left:16px",".feed-banner-name":"right:auto;left:84px"}]],["动态和评论",["连续图文流",{".feed-list":"gap:0",".feed-post":"border-radius:0;box-shadow:none;border-bottom:1px solid #ebdfe5"}],["评论加淡色底",{".feed-comment-body":"background:#f6eef7;border-radius:8px;padding:4px 7px"}]],["帖子图片",["两列排图",{".feed-post-imgs":"grid-template-columns:repeat(2,minmax(0,1fr))"}],["照片用圆角",{".feed-post-imgs img":"border-radius:10px"}]]],"mine":[["账号名片",["头像放上面",{".mine-profile-card":"flex-direction:column;align-items:center;text-align:center",".mine-profile-info":"padding-right:0",".mine-profile-name-row":"justify-content:center"}],["头像放左边",{".mine-profile-card":"flex-direction:row;align-items:center;text-align:left"}]],["入口列表",["横向并排",{".mine-entry-card":"display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px",".mine-entry-row":"min-width:0;flex-direction:column;border-bottom:0"}],["竖排入口",{".mine-entry-card":"display:block",".mine-entry-row":"flex-direction:row"}]],["更换账号",["抽屉换浅蓝",{".mine-acc-drawer":"background:#eef5ff",".mine-acc-drawer .mine-switch-btn":"color:#54739c"}],["账号行换浅粉",{".mine-acc-drawer .mine-acc-item":"background:#fff1f6"}]]],"room":[["普通文字气泡",["圆一点",{".chat-msg-row > .chat-msg-bubble:not(.voice-msg):not(.img-bubble):not(.sticker-bubble):not(.cr-html-bubble)":"border-radius:22px"}],["利落小圆角",{".chat-msg-row > .chat-msg-bubble:not(.voice-msg):not(.img-bubble):not(.sticker-bubble):not(.cr-html-bubble)":"border-radius:7px"}]],["消息头像",["圆头像",{".chat-msg-avatar":"border-radius:50%"}],["方头像",{".chat-msg-avatar":"border-radius:8px"}],["头像在气泡上方",{".chat-msg-row.ai":"flex-direction:column;align-items:flex-start",".chat-msg-row.user":"flex-direction:column;align-items:flex-end"}]],["时间和快捷栏",["时间加浅蓝底",{".cr-time-sep":"background:#e9f3fc;color:#527397;border-radius:10px;padding:3px 8px"}],["快捷按钮更轻",{".cr-qb-chip":"box-shadow:none;background:#f7eef6;border-radius:7px"}]],["图片和语音",["照片用圆角",{".img-bubble img":"border-radius:14px"}],["语音条换浅蓝",{".chat-msg-row .chat-msg-bubble.voice-msg":"background:#e2edf9;border-radius:14px"}]],["输入区按钮",["方一点",{".chat-room-bottom .cr-icon-btn,.chat-room-bottom .cr-emoji-btn":"border-radius:10px"}],["浅蓝底",{".chat-room-bottom .cr-icon-btn,.chat-room-bottom .cr-emoji-btn":"background-color:#e9f2fc"}]]]};
+const partsByPage={
+ shared:['导航栏','底栏标签'],
+ messages:['会话列表','搜索框','此刻头像','会话状态','整页'],
+ contacts:['联系人列表','索引和分组','整页'],
+ feed:['封面和头像','动态和评论','帖子图片','整页'],
+ mine:['账号名片','入口列表','更换账号','整页'],
+ room:['普通文字气泡','消息头像','时间和快捷栏','图片和语音','输入区按钮','整页']
+};
+const partAssets={
+ messages:{
+   会话列表:[['cardImage','会话卡片'],['pinnedImage','置顶会话']],
+   搜索框:[['searchImage','搜索框背景'],['searchMagnifierImage','放大镜'],['searchCloseImage','搜索叉号']],
+   此刻头像:[['momentRowImage','此刻整排背景'],['momentAddImage','加号按钮']],
+   会话状态:[['unreadBadgeImage','未读角标'],['pinnedImage','置顶会话']]
+ },
+ contacts:{
+   联系人列表:[['cardImage','联系人卡片'],['iconContactTop','添加联系人']],
+   索引和分组:[['contactIndexImage','索引背景'],['contactGroupImage','分组标题背景']]
+ },
+ feed:{
+   封面和头像:[['feedCoverImage','动态封面']],
+   动态和评论:[['cardImage','动态卡片'],['feedCommentImage','评论背景']],
+   帖子图片:[['feedPhotoFrameImage','图片区域背景']]
+ },
+ mine:{
+   账号名片:[['mineProfileImage','账号名片背景'],['iconMineTop','编辑资料']],
+   入口列表:[['mineEntryImage','入口列表背景']],
+   更换账号:[['mineSwitchImage','更换账号按钮'],['mineSwitchDrawerImage','账号抽屉背景'],['mineSwitchItemImage','账号卡片背景']]
+ },
+ room:{
+   普通文字气泡:[['aiImage','角色气泡'],['meImage','我的气泡']],
+   消息头像:[['roomAvatarFrameImage','头像边框素材']],
+   时间和快捷栏:[['roomTimeImage','时间条背景'],['roomQuickImage','快捷按钮背景']],
+   图片和语音:[['roomVoiceImage','语音气泡背景']],
+   输入区按钮:[['bottomImage','底部输入区'],...roomIcons.slice(2).map(([id,label])=>[id,label])]
+ }
+};
+const partBackgrounds={
+ messages:{momentRowImage:'.chat-avatar-row',unreadBadgeImage:'.chat-unread-badge'},
+ contacts:{contactIndexImage:'#contactIndex',contactGroupImage:'.contact-section-label'},
+ feed:{feedCoverImage:'.feed-banner-card',feedCommentImage:'.feed-comment-body',feedPhotoFrameImage:'.feed-post-imgs'},
+ mine:{mineProfileImage:'.mine-profile-card',mineEntryImage:'.mine-entry-card',mineSwitchImage:'.mine-switch-btn',mineSwitchDrawerImage:'.mine-acc-drawer',mineSwitchItemImage:'.mine-acc-drawer .mine-acc-item'},
+ room:{roomTimeImage:'.cr-time-sep',roomQuickImage:'.cr-qb-chip',roomVoiceImage:'.chat-msg-bubble.voice-msg'}
+};
 function quickParts(){
- if(mode==='room')return quickStyles.room.map(item=>({item,tag:'room'}));
- const own=quickStyles[page].map(item=>({item,tag:page}));
- return single?own:own.concat(quickStyles.shared.map(item=>({item,tag:'shared'})));
-}
-function quickCode(rules,tag){
- return Object.entries(rules).map(([sel,decl])=>{
-   const selector=tag==='room'?sel.split(',').map(x=>'#appChatRoom '+x).join(','):
-     tag==='shared'?sel:sel.split(',').map(x=>'#appChat .chat-panel[data-panel="'+tag+'"] '+x).join(',');
-   return selector+'{'+decl+'}';
- }).join('\n');
-}
-function showQuickChoices(){
- const pick=quickParts()[Number($('quickPart').value)||0];
- if(!pick)return;
- const section=pick.tag+':'+pick.item[0], draft=saved[key()]||{};
- const selection=draft.quickChoices?.[section];
- $('quickChoices').replaceChildren(...pick.item.slice(1).map(([label,rules],i)=>{
-   const button=document.createElement('button');
-   button.type='button';button.textContent=label;button.setAttribute('aria-pressed',String(selection===i));
-   button.onclick=()=>{
-     const name=key(), current=saved[name]||{};
-     const patches={...current.controlPatches}, choices={...current.quickChoices};
-     if(choices[section]===i){delete patches['quick:'+section];delete choices[section];}
-     else{patches['quick:'+section]=quickCode(rules,pick.tag);choices[section]=i;}
-     saved[name]={...current,manualCss:typeof current.manualCss==='string'?current.manualCss:build(),controlPatches:patches,quickChoices:choices};
-     persist();render();showQuickChoices();
-   };
-   return button;
- }));
+ if(mode==='room')return partsByPage.room;
+ return single?partsByPage[page]:partsByPage[page].concat(partsByPage.shared);
 }
 function syncQuickParts(){
- const list=quickParts(), old=$('quickPart').selectedOptions[0]?.textContent;
- $('quickPart').replaceChildren(...list.map(({item},index)=>new Option(item[0],index)));
- const same=Array.from($('quickPart').options).find(option=>option.textContent===old);
- if(same)$('quickPart').value=same.value;
- showQuickChoices();
+ const previous=activeQuickPart();
+ const list=quickParts();
+ $('quickPart').replaceChildren(...list.map(label=>new Option(label,label)));
+ if(list.includes(previous))$('quickPart').value=previous;
 }
-
 const cardStyles={
- messages:['#chatCharList','#chatCharList .chat-char-card','.chat-char-card-avatar,.moment-av','.chat-char-card-name,.chat-char-card-last'],
+ messages:['#chatCharList','#chatCharList .chat-char-card','.chat-char-card-avatar,.chat-avatar-row .moment-ring,.chat-avatar-row .moment-av,.chat-avatar-row .chat-avatar-add','.chat-char-card-name,.chat-char-card-last'],
  contacts:['#contactList','#contactList .chat-char-card','.chat-char-card-avatar','.chat-char-card-name,.contact-section-label'],
  feed:['.feed-list','.feed-post','.feed-post-av,.feed-banner-avatar','.feed-post-text,.feed-post-name'],
  mine:['.mine-wrap','.mine-profile-card,.mine-entry-card','.mine-avatar-box','.mine-profile-realname,.mine-profile-bio,.mine-entry-row']
@@ -166,7 +235,7 @@ function build(overrides=saved[key()]||{}){
  const active=field=>Object.hasOwn(overrides,field);
  const value=(field,unit='')=>{
    const raw=overrides[field];
-   if(unit==='px')return Number.isFinite(+raw)?Math.max(0,Math.min(300,+raw))+unit:'';
+   if(unit)return Number.isFinite(+raw)?Math.max(0,Math.min(unit==='%'?100:300,+raw))+unit:'';
    return /^#[0-9a-f]{6}$/i.test(raw)?raw:'';
  };
  const style=(prop,field,unit)=>{
@@ -177,6 +246,11 @@ function build(overrides=saved[key()]||{}){
    if(!active(field))return [];
    const url=imageValue(overrides[field]||'');
    return ['background-image:'+(url?'url('+JSON.stringify(url)+')':'none'),'background-position:center','background-size:cover'];
+ };
+ const iconAsset=field=>{
+   if(!active(field))return [];
+   const url=imageValue(overrides[field]||'');
+   return url?['background-image:url('+JSON.stringify(url)+')','background-position:center','background-size:contain','background-repeat:no-repeat','stroke:transparent']:['background-image:none','stroke:revert'];
  };
  const background=[style('background-color','background'),...asset('image')];
  const css=[];
@@ -196,6 +270,11 @@ function build(overrides=saved[key()]||{}){
    add(root+' #chatMsgList',style('gap','gap','px'));
    add(root+' .cr-input-wrap,'+root+' .cr-input',style('background','input'),fg);
    add(root+' .cr-emoji-btn',style('background','accent'),active('accent')&&'color:white');
+   for(const [field,selector] of Object.entries(partBackgrounds.room))add(root+' '+selector,asset(field));
+   if(active('roomAvatarFrameImage')){
+     add(root+' .chat-msg-avatar','position:relative');
+     add(root+' .chat-msg-avatar::after',asset('roomAvatarFrameImage'),'content:""','position:absolute','inset:0','border-radius:inherit','pointer-events:none');
+   }
  }else{
    if(!single){
       add('#appChat > .settings-content',background);
@@ -208,14 +287,50 @@ function build(overrides=saved[key()]||{}){
      const scope='#appChat .chat-panel[data-panel="'+id+'"]';
      const sel=list=>list.split(',').map(x=>scope+' '+x).join(',');
      const [list,card,avatar,text]=cardStyles[id];
+     for(const [field,selector] of Object.entries(partBackgrounds[id]||{}))add(sel(selector),asset(field));
      if(single&&background.some(Boolean))add(scope,background,'min-height:100%');
      add(sel(list),style('gap','gap','px'));
      add(sel(card),style('background-color','card'),style('border-radius','radius','px'),active('card')&&'box-shadow:none',asset('cardImage'));
-     if(id==='messages')add(sel('.chat-session[data-section="pinned"] .chat-char-card'),asset('cardImage'));
+     if(id==='messages'){
+       const row=sel('#chatCharList .swipe-row'), item=sel('#chatCharList .swipe-row .chat-char-card');
+       add(row,style('border-radius','radius','px'),style('width','rowWidth','%'),active('rowWidth')&&'align-self:center',style('border-bottom-width','rowDivider','px'),active('rowDivider')&&'border-bottom-style:solid',style('border-bottom-color','dividerColor')||(active('rowDivider')?'border-bottom-color:'+( /^#[0-9a-f]{6}$/i.test(state().dividerColor)?state().dividerColor:defaults.dividerColor):''),active('rowWidth')&&'box-sizing:border-box');
+       add(item,style('border-radius','radius','px'),style('min-height','rowHeight','px'),style('padding-inline','rowPadding','px'),style('padding-block','rowVertical','px'),active('rowHeight')&&'box-sizing:border-box');
+       // Extend only the list across the native content gutter; the search and avatar row keep their spacing.
+       add(sel('#chatCharList'),active('listInset')&&'margin-inline:calc(-1 * var(--mphone-chat-content-gutter, 20px))',style('padding-inline','listInset','px'));
+       add(sel('#chatCharList .chat-char-card-avatar'),style('width','rowAvatar','px'),style('height','rowAvatar','px'));
+       const search=sel('#chatSessionSearch'), searchForm=sel('.chat-history-search-form');
+       add(searchForm,style('width','searchWidth','%'),active('searchWidth')&&'margin-inline:auto',style('margin-top','searchMargin','px'));
+       add(search,style('background-color','searchBackground'),style('color','searchText'),style('height','searchHeight','px'),style('min-height','searchHeight','px'),
+         style('border-radius','searchRadius','px'),style('font-size','searchFont','px'),style('padding-left','searchPadding','px'),style('border-width','searchBorderWidth','px'),
+         active('searchBorderWidth')&&'border-style:solid',style('border-color','searchBorder'),asset('searchImage'));
+       add(search+'::placeholder',style('color','searchPlaceholder'));
+       add(sel('.chat-history-search-button'),style('color','searchIcon'),style('height','searchHeight','px'));
+       add(sel('.chat-history-search-button svg'),style('width','searchIconSize','px'),style('height','searchIconSize','px'));
+       add(sel('.chat-history-search-button .chat-search-icon'),iconAsset('searchMagnifierImage'));
+       add(sel('.chat-history-search-button .chat-search-close'),iconAsset('searchCloseImage'));
+       add(sel('.chat-avatar-row .chat-avatar-add'),asset('momentAddImage'));
+       if(active('momentAddImage'))add(sel('.chat-avatar-row .chat-avatar-add svg'),'visibility:'+(imageValue(overrides.momentAddImage||'')?'hidden':'visible'));
+       const momentRow=sel('.chat-avatar-row');
+       const momentSize=style('width','momentSize','px');
+       add(sel('.chat-avatar-row .moment-ring,.chat-avatar-row .chat-avatar-add'),momentSize,style('height','momentSize','px'));
+       add(sel('.chat-avatar-row .moment-item'),momentSize&&'width:calc('+value('momentSize','px')+' + 6px)');
+       add(sel('.chat-avatar-row .moment-name'),momentSize&&'max-width:100%');
+       add(momentRow,style('column-gap','momentGap','px'),style('row-gap','momentRowGap','px'),style('padding-inline','momentInset','px'));
+       const layout=overrides.momentLayout;
+       if(active('momentLayout')&&Object.hasOwn(momentLayouts,layout)){
+         const wrap=layout==='wrap'||layout==='grid';
+         const center=layout==='center'||layout==='grid';
+         add(momentRow,'display:flex','flex-wrap:'+(wrap?'wrap':'nowrap'),'justify-content:'+(center?(wrap?'center':'safe center'):'flex-start'),'overflow-x:'+(wrap?'visible':'auto'));
+       }
+       if(active('card'))add(item,'box-shadow:none',!state().cardImage&&'background-image:none');
+       add(sel('.chat-session[data-section="pinned"] .chat-char-card'),asset('cardImage'));
+     }
      if(id==='messages'&&active('card')){
        const color=value('card'),accent=value('accent')||defaults.accent;
        if(color)add(sel('.chat-session[data-section="pinned"] .chat-char-card'),'background-color:color-mix(in srgb,'+color+','+accent+' 12%)');
      }
+     if(id==='messages')add(sel('#chatCharList .chat-session.swipe-row[data-section="pinned"] .chat-char-card'),asset('pinnedImage'));
+     if(id==='messages'&&active('pinnedColor'))add(sel('#chatCharList .chat-session.swipe-row[data-section="pinned"] .chat-char-card'),style('background-color','pinnedColor'),'box-shadow:none',!state().pinnedImage&&!state().cardImage&&'background-image:none');
      add(sel(avatar),style('border-radius','avatar','px'));
      add(sel(text),style('color','text'));
      if(id==='mine'){
@@ -460,11 +575,17 @@ function currentCss(){
  return css;
 }
 function assetOptions(){
+ const part=activeQuickPart();
+ const targets=partAssets[mode==='room'?'room':page]?.[part];
+ if(targets)return targets;
+ if(part==='导航栏')return [['topImage','顶栏'],['bottomImage','底栏']];
+ if(part==='底栏标签')return visibleIcons().filter(([id])=>id.startsWith('iconTab')).map(([id,label])=>[id,label]);
  const cards=[['image',mode==='room'?'聊天背景':single?'本页背景':'四页背景']];
  if(mode==='room')cards.push(['topImage','顶栏'],['bottomImage','底部输入区'],['aiImage','角色气泡'],['meImage','我的气泡']);
  else {
    if(!single)cards.push(['topImage','顶栏'],['bottomImage','底栏']);
    cards.push(['cardImage',single?labels[page]+'卡片':'列表与页面卡片']);
+   if(page==='messages')cards.push(['searchImage','聊天记录搜索框']);
  }
  return cards.concat(visibleIcons().map(([id,label])=>[id,'图标 · '+label]));
 }
@@ -472,16 +593,18 @@ function syncAssets(){
  const field=$('assetTarget').value, v=state()[field]||'';
  $('imageUrl').value=v.startsWith('https:')?v:'';
  $('imageFile').value='';
- $('status').textContent=v.startsWith('data:')?'这个部位已使用本地图片。':'';
+ $('assetSource').textContent=v.startsWith('data:')?'当前使用本地图。可粘贴 HTTPS 链接替换。':v.startsWith('https:')?'当前使用 HTTPS 图片。':'';
 }
 function render(){
- const css=currentCss();
- if(document.activeElement!==$('output'))$('output').value=css;
+ const draftCss=currentCss();
+ const css=aiPreview===key()?[draftCss,suggestions.get(key())].filter(Boolean).join('\n'):draftCss;
+ if(document.activeElement!==$('output'))$('output').value=draftCss;
  let body=mode==='room'?nativePreview.room:nativePreview.pages[page];
  if(mode==='pages'&&page==='mine'&&accountsOpen)body=body.replace('class="mine-acc-drawer"', 'class="mine-acc-drawer open"');
  const style=[nativePreview.layers,nativePreview.css,viewportCss,mode==='room'?nativePreview.roomCss:'',mode==='room'?windowLookCss(css):compileLookAreaCss(key(),css)].join('\n').split('<'+'/style').join('<\\/style');
  $('phone').srcdoc='<!doctype html><html lang="zh-CN"><meta charset="utf-8"><style>'+style+'</style><body class="phone-fullscreen"><div class="phone fullscreen">'+nativePreview.status+body+'</div></body></html>';
 }
+function activeQuickPart(){return $('quickPart').value||quickParts()[0]||'';}
 function sync(){
  $('scopes').hidden=mode==='room';$('pages').hidden=mode==='room';
  $('accountPreview').hidden=mode!=='pages'||page!=='mine';
@@ -490,37 +613,73 @@ function sync(){
  $('editTitle').textContent=mode==='room'?'聊天室内部':single?labels[page]+'页':'四页共用';
  $('help').textContent=mode==='room'?'导入到角色或群聊的「聊天美化」CSS 预设。使用原生聊天室和示例消息，只导出你改动的样式。':single?'导入到外观 → Chat · '+labels[page]+'。预览使用 0.5 示例界面。只导出你改动的样式。':'导入到外观 → Chat 四页共用。可切换四页查看效果。只导出你改动的样式。';
  for(const [id,k,value] of [['modes','mode',mode],['pages','page',page],['scopes','scope',single?'single':'chat-pages']])document.querySelectorAll('#'+id+' button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[k]===value)));
- const current=state();
- let spec=mode==='room'?fields.room:single?fields.single.concat(page==='feed'?[['cover','封面高度','range',100,280]]:[]):fields.shared;
- if(mode==='pages'&&page==='mine')spec=spec.concat(accountFields);
- $('fields').replaceChildren(...spec.map(([id,text,type,min,max])=>{
-   const label=document.createElement('label'), input=document.createElement('input'), value=document.createElement('output');
-   label.className='field';label.append(text);
-   input.type=type;input.dataset.field=id;if(type==='range'){input.min=min;input.max=max;value.textContent=current[id];}
-   input.value=current[id];input.addEventListener('input',()=>{value.textContent=input.value;change(id,input.value);});
-   label.append(input);if(type==='range')label.append(value);return label;
- }));
+ syncQuickParts();
+ syncFields();
+ syncAssetTargets();
+ $('cssTitle').textContent=$('editTitle').textContent+' · CSS';
+ syncEditorAi();
+ $('presetName').value=(mode==='room'?'聊天室':single?'Chat '+labels[page]:'Chat 四页')+'美化';
+ render();
+}
+function syncAssetTargets(){
  const oldAsset=$('assetTarget').value;
  $('assetTarget').replaceChildren(...assetOptions().map(([id,label])=>new Option(label,id)));
  if(Array.from($('assetTarget').options).some(o=>o.value===oldAsset))$('assetTarget').value=oldAsset;
- $('cssTitle').textContent=$('editTitle').textContent+' · CSS';
- syncEditorAi();
- syncQuickParts();
  syncAssets();
- $('presetName').value=(mode==='room'?'聊天室':single?'Chat '+labels[page]:'Chat 四页')+'美化';
- render();
+}
+function syncFields(){
+ const current=state();
+ let spec=mode==='room'?fields.room:single?fields.single.concat(page==='feed'?[['cover','封面高度','range',100,280]]:[]):fields.shared;
+ if(mode==='pages'&&page==='mine')spec=spec.concat(accountFields);
+ const messages=mode==='pages'&&page==='messages';
+ if(messages){
+   const groups={
+     会话列表:fields.single.filter(([id])=>['card','text','avatar','radius','gap'].includes(id)).concat(messageFields),
+     搜索框:searchFields,
+     此刻头像:[['avatar','头像圆角','range',0,40],...momentFields],
+     会话状态:messageFields.filter(([id])=>id==='pinnedColor'),
+     导航栏:fields.shared.filter(([id])=>id==='bar'),
+     底栏标签:fields.shared.filter(([id])=>id==='accent'),
+     整页:spec.filter(([id])=>['background','bar','text','accent'].includes(id))
+   };
+   spec=groups[activeQuickPart()]||spec;
+ }
+ $('fields').replaceChildren(...spec.map(([id,text,type,min,max])=>{
+   const label=document.createElement('label'), input=document.createElement(type==='select'?'select':'input');
+   label.className='field';label.append(text);
+   if(type==='select'){
+     input.dataset.field=id;input.replaceChildren(...Object.entries(min).map(([key,title])=>new Option(title,key)));
+     input.value=current[id];input.onchange=()=>change(id,input.value);label.append(input);return label;
+   }
+   input.type=messages&&type==='range'?'number':type;input.dataset.field=id;input.value=current[id];
+   if(input.type==='number'){
+     input.min=min;input.max=max;input.dataset.numeric='true';
+     input.onchange=()=>{input.value=input.value===''?state()[id]:Math.min(max,Math.max(min,Number(input.value)));change(id,input.value);};
+     label.append(input);return label;
+   }
+   let number;
+   if(type==='range'){
+     input.min=min;input.max=max;input.value=current[id];
+     number=document.createElement('input');number.type='number';number.min=min;number.max=max;number.value=input.value;
+     number.setAttribute('aria-label',text+'数值');
+     number.onchange=()=>{input.value=number.value===''?state()[id]:number.value;number.value=input.value;change(id,input.value);};
+   }
+   input.addEventListener('input',()=>{if(number)number.value=input.value;change(id,input.value);});
+   label.append(input);if(number)label.append(number);return label;
+ }));
 }
 $('accountToggle').onclick=()=>{accountsOpen=!accountsOpen;sync();};
 document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;sync();});
 document.querySelectorAll('#scopes button').forEach(b=>b.onclick=()=>{single=b.dataset.scope==='single';sync();});
 document.querySelectorAll('#pages button').forEach(b=>b.onclick=()=>{page=b.dataset.page;sync();});
 $('assetTarget').onchange=syncAssets;
-$('quickPart').onchange=showQuickChoices;
+$('quickPart').onchange=()=>{syncFields();syncAssetTargets();};
 $('imageUrl').onchange=()=>{
  const value=$('imageUrl').value.trim();
  if(value&&!imageValue(value)){$('status').textContent='请填写能直接打开的 HTTPS 图片地址。';return;}
  change($('assetTarget').value,value);
- $('status').textContent=value?'已设置图片素材。':'';
+ syncAssets();
+ $('status').textContent=value?'已替换这个部位的图片。':'';
 };
 $('imageFile').onchange=()=>{
  const file=$('imageFile').files[0],scope=key(),asset=$('assetTarget').value;
@@ -533,17 +692,16 @@ $('imageFile').onchange=()=>{
      $('status').textContent='分区已切换，请在原分区重新选图。';return;
    }
    change(asset,r.result,scope);
-   if(asset===$('assetTarget').value){$('imageUrl').value='';$('status').textContent='已嵌入本地图片，导出会一并保存。';}
+   if(asset===$('assetTarget').value){syncAssets();$('status').textContent='本地图已用于预览。';}
  };
  r.readAsDataURL(file);
 };
 $('clearImage').onclick=()=>{
- change($('assetTarget').value,'');$('imageUrl').value='';$('imageFile').value='';$('status').textContent='已清除这个部位的图片。';
+ change($('assetTarget').value,'');syncAssets();$('status').textContent='已清除这个部位的图片。';
 };
 $('output').addEventListener('input',()=>{
  const scope=key(), draft=saved[scope]||{};
  saved[scope]={...draft,manualCss:$('output').value,controlPatches:{},quickChoices:{}};
- showQuickChoices();
  persist();
  clearTimeout(renderTimer);
  renderTimer=setTimeout(()=>{if(key()===scope){syncControlsFromCss();render();}},120);
@@ -570,11 +728,11 @@ function syncControlsFromCss(){
  const next={...draft};
  $('fields').querySelectorAll('input[data-field]').forEach(input=>{
    const field=input.dataset.field;
-   const slider=input.type==='range';
-   const raw=cssProperty(field,slider?10:'#123456',slider?['gap','border-radius','height','font-size']:['background-color','background','color','stroke']);
+   const slider=input.type==='range'||input.dataset.numeric==='true';
+   const raw=cssProperty(field,slider?10:'#123456',slider?['gap','row-gap','column-gap','border-radius','min-height','height','width','padding-inline','padding-block','padding-left','margin-top','border-width','border-bottom-width','font-size']:['background-color','background','border-color','border-bottom-color','color','stroke']);
    if(!raw)return;
    let value=raw.trim();
-   if(slider){if(!/^\d+(?:\.\d+)?px$/.test(value))return;value=parseFloat(value);}
+   if(slider){if(!/^\d+(?:\.\d+)?(?:px|%)$/.test(value))return;value=parseFloat(value);}
    else {
      const rgb=value.match(/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/);
      if(rgb)value='#'+rgb.slice(1).map(n=>Number(n).toString(16).padStart(2,'0')).join('');
@@ -582,8 +740,17 @@ function syncControlsFromCss(){
    }
    next[field]=value;
    input.value=value;
-   const out=input.parentNode.querySelector('output');if(out)out.textContent=input.value;
+   const number=input.parentNode.querySelector('input[type=number]');if(number)number.value=input.value;
  });
+ const layout=$('fields').querySelector('[data-field="momentLayout"]');
+ if(layout){
+   const wrap=cssProperty('momentLayout','wrap',['flex-wrap']);
+   const alignment=cssProperty('momentLayout','center',['justify-content']);
+   if(wrap||alignment){
+     const centered=alignment.includes('center');
+     next.momentLayout=layout.value=wrap==='wrap'?(centered?'grid':'wrap'):(centered?'center':'scroll');
+   }
+ }
  const field=$('assetTarget').value;
  const material=cssProperty(field,'https://example.com/preview.png',['background-image']);
  const address=material.match(/^url\("(.+)"\)$/)?.[1]||'';
@@ -597,12 +764,34 @@ $('reset').onclick=()=>{delete saved[key()];persist();sync();$('status').textCon
 $('copyCss').onclick=async()=>{if(!currentCss()){$('status').textContent='先调整一个样式，再复制 CSS。';return;}try{await navigator.clipboard.writeText(currentCss());$('status').textContent='CSS 已复制。';}catch{const out=$('output');out.parentElement.open=true;out.select();$('status').textContent=document.execCommand('copy')?'CSS 已复制。':'已选中 CSS，可手动复制。';}};
 $('exportPreset').onclick=()=>{if(!currentCss()){$('status').textContent='先调整一个样式，再导出预设。';return;}const name=$('presetName').value.trim()||'美化预设';const blob=new Blob([JSON.stringify({app:'mphone',type:'css-presets',version:1,items:[{name,scope:key(),css:currentCss()}]},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name.replace(/[\\/:*?"<>|]/g,'_')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);$('status').textContent='预设已导出。';};
 function syncEditorAi(){
- const result=suggestions.get(key());
+ const scope=key(), result=suggestions.get(scope), reference=aiReferences.get(scope);
+ $('aiHistory').textContent=(aiThreads.get(scope)||[]).map(turn=>'你：'+turn.prompt+(turn.note?'\nAI：'+turn.note:'')).join('\n\n');
+ $('aiReferenceThumb').hidden=!reference;
+ if(reference)$('aiReferenceThumb').src=reference;else $('aiReferenceThumb').removeAttribute('src');
+ $('aiClearReference').hidden=!reference;
+ $('previewEditorAi').hidden=!result;
+ $('previewEditorAi').setAttribute('aria-pressed',String(aiPreview===scope));
+ $('previewEditorAi').textContent=aiPreview===scope?'返回草稿预览':'试看建议';
  $('askEditorAi').disabled=aiBusy;
  $('useEditorAi').hidden=!result;
  $('aiSuggestion').hidden=!result;
  $('aiSuggestion').textContent=result||'';
 }
+$('aiReference').onchange=async()=>{
+ const file=$('aiReference').files[0],scope=key();
+ $('aiReference').value='';
+ if(!file)return;
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>1500000){
+   $('aiStatus').textContent='参考图请选择 1.5 MB 以内的 PNG、JPEG 或 WebP。';return;
+ }
+ const reader=new FileReader();
+ reader.onload=()=>{aiReferences.set(scope,reader.result);syncEditorAi();};
+ reader.onerror=()=>{$('aiStatus').textContent='参考图读取失败。';};
+ reader.readAsDataURL(file);
+};
+$('aiClearReference').onclick=()=>{aiReferences.delete(key());syncEditorAi();};
+$('previewEditorAi').onclick=()=>{aiPreview=aiPreview===key()?null:key();syncEditorAi();render();};
+let pendingAi=null;
 $('askEditorAi').onclick=()=>{
  const prompt=$('aiPrompt').value.trim();
  if(!prompt){$('aiPrompt').focus();return;}
@@ -610,7 +799,9 @@ $('askEditorAi').onclick=()=>{
  aiBusy=true;
  $('aiStatus').textContent='正在生成样式建议…';
  syncEditorAi();
- sendHost('ai',{scope:key(), prompt, css});
+ const scope=key();
+ pendingAi={scope,prompt};
+ sendHost('ai',{scope,prompt,css,part:activeQuickPart(),reference:aiReferences.get(scope),history:(aiThreads.get(scope)||[]).slice(-3)});
 };
 $('useEditorAi').onclick=()=>{
  const scope=key(), css=suggestions.get(scope);
@@ -618,6 +809,7 @@ $('useEditorAi').onclick=()=>{
  $('output').value=[currentCss(),css].filter(Boolean).join('\n\n');
  $('output').dispatchEvent(new Event('input'));
  suggestions.delete(scope);
+ aiPreview=null;
  syncEditorAi();
  render();
  $('aiStatus').textContent='已加入草稿，看看右侧预览。';
@@ -636,12 +828,25 @@ if(embedded){
    }else if(msg.type==='status'){
      $('status').textContent=msg.text;
      $('status').classList.toggle('error',!!msg.error);
-   }else if(msg.type==='suggestion'){
+   }else if(msg.type==='suggestion'||msg.type==='discussion'){
      aiBusy=false;
+     if(pendingAi?.scope===msg.scope){
+       aiThreads.set(msg.scope,[...(aiThreads.get(msg.scope)||[]),{prompt:pendingAi.prompt,css:msg.css||'',note:msg.note||'已生成样式建议。'}].slice(-4));
+       if(key()===msg.scope&&$('aiPrompt').value.trim()===pendingAi.prompt)$('aiPrompt').value='';
+     }
+     pendingAi=null;
+     if(msg.type==='discussion'){
+       $('aiStatus').textContent='已回复，可以接着聊。';
+       syncEditorAi();
+       return;
+     }
      suggestions.set(msg.scope,msg.css);
+     aiPreview=msg.scope;
+     if(key()===msg.scope)render();
      $('aiStatus').textContent=key()===msg.scope?'建议已生成，可以查看后加入草稿。':'建议已生成，切回刚才编辑的分区查看。';
      syncEditorAi();
    }else if(msg.type==='ai-error'){
+     pendingAi=null;
      aiBusy=false;
      $('aiStatus').textContent=msg.text;
      syncEditorAi();
