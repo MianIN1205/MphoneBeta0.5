@@ -99,6 +99,7 @@ function petSvg(p) {
 }
 function petLook(p) {
   if (p.kind === 'img') return p.img ? '<img class="pet-img" alt="" draggable="false" src="' + String(p.img).replace(/"/g, '&quot;') + '">' : petSvg(Object.assign({}, p, { kind: 'blob' }));
+  if (p.kind === 'doll') return dollSprite(p.doll);
   return petSvg(p);
 }
 
@@ -320,11 +321,12 @@ Pet.prototype.pose = function(s, dt, now) {
   this.eyeY += (eyeTY - this.eyeY) * Math.min(1, dt * 10);
 
   this.inner.style.transform = 'translate(' + ix.toFixed(2) + 'px,' + iy.toFixed(2) + 'px) rotate(' + this.rot.toFixed(2) + 'deg) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')';
+  var dollMotion = this.data.kind === 'doll' ? Math.min(1.35, Math.max(.65, Number(this.data.doll?.motion) || 1)) : 1;
   if (this.top) this.top.setAttribute('transform', 'translate(0 ' + bodyY.toFixed(2) + ')');
-  for (var n = 0; n < this.legs.length; n++) this.legs[n].setAttribute('transform', 'translate(' + legX[n].toFixed(2) + ' ' + (legY - legLift[n]).toFixed(2) + ')');
+  for (var n = 0; n < this.legs.length; n++) this.legs[n].setAttribute('transform', 'translate(' + (legX[n] * dollMotion).toFixed(2) + ' ' + (legY - legLift[n] * dollMotion).toFixed(2) + ')');
   for (var r = 0; r < this.arms.length; r++) {
     var g = this.arms[r], side = +g.getAttribute('data-side'), ang = (side < 0 ? armL : -armR);
-    g.setAttribute('transform', 'rotate(' + ang.toFixed(1) + ' ' + g.getAttribute('data-px') + ' ' + g.getAttribute('data-py') + ')');
+    g.setAttribute('transform', 'rotate(' + (ang * dollMotion).toFixed(1) + ' ' + g.getAttribute('data-px') + ' ' + g.getAttribute('data-py') + ')');
   }
   if (this.eyes) {
     var cy = +this.eyes.getAttribute('data-cy');
@@ -510,7 +512,7 @@ function petChips(id, items, key) {
 function paintPetEdit() {
   var d = petDraft, isImg = d.kind === 'img';
   document.getElementById('petEditPreview').innerHTML = petLook(d);
-  petChips('petEditKinds', PET_KINDS, 'kind');
+  petChips('petEditKinds', d.kind === 'doll' ? [] : PET_KINDS, 'kind');
   petChips('petEditEyes', PET_EYES, 'eye');
   petChips('petEditAccs', PET_ACCS, 'acc');
   var sw = document.getElementById('petEditColors');
@@ -524,7 +526,7 @@ function paintPetEdit() {
     sw.appendChild(b);
   });
   document.getElementById('petEditColor').value = /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : '#D97757';
-  document.querySelectorAll('#petEditOverlay .pet-edit-pixel').forEach(function(el) { el.style.display = isImg ? 'none' : ''; });
+  document.querySelectorAll('#petEditOverlay .pet-edit-pixel').forEach(function(el) { el.style.display = isImg || d.kind === 'doll' ? 'none' : ''; });
   document.querySelectorAll('#petEditOverlay .pet-edit-img').forEach(function(el) { el.style.display = isImg ? '' : 'none'; });
   var ch = petChar(d);
   document.getElementById('petEditUseAv').style.display = ch && ch.charAvatar ? '' : 'none';
@@ -540,7 +542,9 @@ function openPetEdit(p) {
   var sel = document.getElementById('petEditChar');
   sel.innerHTML = '<option value="">不关联</option>';
   (typeof charList !== 'undefined' ? charList : []).forEach(function(c) {
-    if (!c) return;
+    if (!c || (petDraft.kind === 'doll' && (c.isGroup || petCfg.pets.some(function(other) {
+      return other !== petEditing && other.kind === 'doll' && String(other.charId || '') === String(c.id);
+    })))) return;
     var o = document.createElement('option');
     o.value = c.id; o.textContent = c.charAlias || c.charName || '未命名';
     sel.appendChild(o);

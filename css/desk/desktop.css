@@ -260,6 +260,8 @@
 #deskGridExtra > .dock-item { grid-row: 1; }
 #deskGridExtra > #dockBlindbox { grid-column: 1; }
 #deskGridExtra > #dockMakePet { grid-column: 2; }
+#deskGridExtra > #dockLookEditor { grid-column: 3; }
+#lookEditorFrame { display:block; width:100%; flex:1; min-height:0; border:0; background:#f5f3ff; }
 .desk-app-shortcut {
   border: 0; background: transparent; color: inherit; font: inherit;
 }
