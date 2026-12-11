@@ -254,3 +254,8 @@
   background: #D05858; color: #fff; font-family: inherit; flex: none;
 }
 .cs-circle-list { max-height: none; }
+.feed-translation { margin: 2px 0 5px; font-size: 12px; }
+.feed-translation button { background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.feed-translation div { margin: 2px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.feed-translation-copy { border-inline-start: 2px solid #d9c4d2; padding: 3px 8px; color: #6c5666; }
+.feed-translation-copy::before { content: "译文"; display: block; font-size: 11px; color: inherit; margin-bottom: 2px; }
