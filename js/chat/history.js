@@ -39,11 +39,19 @@ function stripMsg(m, skipAlts) {
 }
 // 保存时把聊天 / 剧情记录里的临时字段去掉
 // strip 结果用 trusted 存入 store，跳过 store 内部的二次深拷贝（strip 已经创建了全新对象）
+// 重抽等待期间，模型上下文暂时摘掉旧回复，其他会话保存时仍需保留它。
+var pendingRegenerations = new WeakMap();
 function saveHistories() {
   var strip = function(all) {
     var out = {};
     Object.keys(all).forEach(function(k) {
-      out[k] = all[k].map(function(m) { return stripMsg(m); });
+      var history = all[k];
+      var pending = pendingRegenerations.get(history);
+      var snapshot = history.map(function(m) { return stripMsg(m); });
+      if (pending && history[pending.start - 1] === pending.previous) {
+        snapshot.splice(pending.start, 0, ...pending.messages.map(function(m) { return stripMsg(m); }));
+      }
+      out[k] = snapshot;
     });
     return out;
   };

@@ -463,8 +463,10 @@ function llmRequest(msgs, opts) {
     var provider = llmProvider(cfg);
     var thinkOff = useThinkingOverride ? llmThinkOff(cfg) : null;
     var prepared = llmPrepare(source || msgs, cfg, media);
+    // 兼容性重试沿用同一次音频转换和已发送编号。
+    var resolved = resolveMediaParts(prepared.messages, opts.onVoiceNotes);
     var once = function(off) {
-      return resolveMediaParts(prepared.messages, opts.onVoiceNotes).then(function() {
+      return resolved.then(function() {
         var req = llmBuild(prepared, cfg, Object.assign({}, opts, { thinkOff: off }));
         if (!opts.signal || !opts.signal.aborted) llmReportRequestMedia(prepared.messages, opts.onRequestMedia);
         return mphoneApiFetch(req.url, req.init);

@@ -171,7 +171,7 @@ function openDramaScripts(char) {
   panel.querySelector('#saveRules').onclick = () => {
     try {
       validate();
-      mphoneStore.save('mphone_drama_scripts', draft);
+      if (!mphoneStore.save('mphone_drama_scripts', draft)) throw Error('正在切换数据，请刷新后重试');
       dramaScripts = draft;
       renderRoomLists(openingChatCharIdx);
       panel.closest('dialog').close();
@@ -199,6 +199,11 @@ function improvePhotoPrompt(m, hist, prompt) {
 }
 
 function queueRoomPhoto(m, hist, look, edited) {
+  var owner = charOfHistory(hist);
+  function ensureCurrent() {
+    if (!owner || charOfHistory(hist) !== owner || !hist.includes(m) || m.recalled) throw Error('消息已经移除');
+    if (mphoneIsSleeping()) throw mphoneSleepError();
+  }
   var provider = imgCfg.provider;
   var config = Object.assign({}, imgCfg[provider]);
   var info = {provider, model:config.model, look:look || '', style:config.style || '',
@@ -215,14 +220,15 @@ function queueRoomPhoto(m, hist, look, edited) {
     info.finalNegative = negative;
   };
   var job = imgGenQueue.then(async function() {
-    if (!hist.includes(m) || m.recalled) throw Error("消息已经移除");
+    ensureCurrent();
     if (auto) {
       try { info.prompt = await improvePhotoPrompt(m, hist, info.prompt); }
       catch (err) { info.fallback = true; }
     }
-    if (!hist.includes(m) || m.recalled) throw Error('消息已经移除');
+    ensureCurrent();
     var src = await drawPhoto(info.prompt, {provider, [provider]:config});
-    if (hist.includes(m) && !m.recalled) m.imageInfo = info;
+    ensureCurrent();
+    m.imageInfo = info;
     return src;
   });
   imgGenQueue = job.catch(function() {});

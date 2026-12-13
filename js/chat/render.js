@@ -456,7 +456,7 @@ function appendAltSwitch(list, m) {
 function trailingReplyGroup(hist) {
   var i = hist.length, last = hist[i - 1];
   var userRecalled = function(m) { return m.recalled && m.recalledBy !== 'char'; };
-  if (!last || last.role !== 'assistant' || userRecalled(last) || last.voice || last.imgSrc) return { start: i, msgs: [] };
+  if (!last || last.role !== 'assistant' || userRecalled(last) || last.voice || (last.imgSrc && !last.textImg)) return { start: i, msgs: [] };
   i--;
   while (i > 0 && last.time && hist[i - 1].role === 'assistant' && !userRecalled(hist[i - 1]) && hist[i - 1].time === last.time) i--;
   return { start: i, msgs: hist.slice(i) };
@@ -476,6 +476,11 @@ function switchAlt(m, dir) {
   if (g.msgs[0] !== m) { showToast('只能切换最新一条回复的版本', 'error'); return; }
   var to = m.altIdx + dir;
   if (to < 0 || to >= m.alts.length) return;
+  if (g.msgs.some(function(item) { return item._genning; })) {
+    showToast('图片生成中，请稍后切换版本', 'plain');
+    return;
+  }
+  m.alts[m.altIdx] = cloneGroup(g.msgs);
   var group = cloneGroup(m.alts[to]);
   group[0].alts = m.alts;
   group[0].altIdx = to;

@@ -90,6 +90,18 @@ function autoIntimacyTone(char) {
   return '关系还在熟悉，语气轻松克制，可以分享小事或问候，暂时少用亲昵称呼。';
 }
 
+// 一次主动联系可能拆成多个气泡，只有首条带 autoPrevAt（首次可能为 0）。
+function unansweredAutoRounds(hist) {
+  var count = 0;
+  for (var i = hist.length - 1; i >= 0; i--) {
+    var item = hist[i];
+    if (item.recalled || item.note || item.narr) continue;
+    if (item.role === 'user') break;
+    if (item.role === 'assistant' && Number.isFinite(item.autoPrevAt)) count++;
+  }
+  return count;
+}
+
 function autoSendMessage(idx) {
   var char = charList[idx];
   var hist = getChatHistory(idx);
@@ -130,6 +142,8 @@ function autoSendMessage(idx) {
   var tone = settings.intimacyOn ? autoIntimacyTone(char) : '';
   var concern = settings.anxietyOn && typeof twilightAnxietyHint === 'function' ? twilightAnxietyHint(char, Date.now()) : '';
   var importantDates = importantDateContext(char, hist);
+  var unanswered = unansweredAutoRounds(hist);
+  if (unanswered) gap += '你已连续主动联系 ' + unanswered + ' 次，对方还没回复。别把多个气泡算成多次联系，也不要催促或揣测原因。';
   var sentData = mine.length ? [{ role: 'user', content: '【已发未回的消息】\n' + mine.join('\n') }] : [];
   var msgs = charContextMsgs(idx).concat(chatFormatRules(char, importantDates), sentData, [activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + [moodHint, tone, concern, ask].filter(Boolean).join(' ') +
     '\n不要写 (1h)、(read)、（已读）这类标时间或已读的记号，隔了多久小手机自己会显示。')]);
@@ -141,11 +155,16 @@ function autoSendMessage(idx) {
     if (gk && genStates[gk] === gen) { delete genStates[gk]; syncGenBtn(); }
     if (gen.typing) gen.typing.row.remove();
   }
+  var lastContent = last && last.content;
+  function outdated() {
+    return ctrl.signal.aborted || chatHistories[char.id] !== hist || !charList.includes(char) ||
+      !char.auto?.msgOn || hist[hist.length - 1] !== last || (last && last.content !== lastContent);
+  }
   return callApiOnce(msgs, char, ctrl.signal, true).then(function(text) {
     genDone();
-    if (ctrl.signal.aborted) return;
+    if (outdated()) return;
     text = stripQuotes(text);
-    var viewing = appChatRoom.classList.contains('active') && openingChatCharIdx === idx;
+    var viewing = appChatRoom.classList.contains('active') && charList[openingChatCharIdx] === char;
     var foreground = document.visibilityState === 'visible';
     var showNow = viewing;   // 聊天室开着就画进聊天列表（停在剧情那边时也画，切回来就看得到），另一边的按钮冒小红点
     if (viewing && typeof crMarkOtherView === 'function') crMarkOtherView(true);
@@ -179,7 +198,7 @@ function autoSendMessage(idx) {
     renderChatCharList();
   }, function(err) {
     genDone();
-    if (ctrl.signal.aborted) return;   // 用户点 ⏹ 打断的，不算失败
+    if (outdated()) return;
     throw err;
   });
 }
@@ -281,7 +300,10 @@ function autoTick() {
       mphoneStore.save('mphone_auto_next', autoNext);
     }
     var requestConfig = messageDue ? getApiCfg(char) : null;
-    Promise.resolve().then(function() { return run(idx); }).then(function() {
+    Promise.resolve().then(function() {
+      var currentIdx = charList.indexOf(char);
+      if (currentIdx >= 0) return run(currentIdx);
+    }).then(function() {
       if (messageDue) saveMessagePlan(autoMessagePlan(a, Date.now(), interval));
     }, function(err) {
       if (mphoneIsSleeping() || explainError(err).id === 'sleeping') {

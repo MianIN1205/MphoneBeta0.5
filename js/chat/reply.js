@@ -761,11 +761,16 @@ function regenerateLast() {
   var g = trailingReplyGroup(hist);
   if (!g.msgs.length) { showToast('没有可以重新生成的回复', 'error'); return; }
   if (genHere()) { showToast('正在回复中', 'error'); return; }
+  if (g.msgs.some(function(item) { return item._genning; })) {
+    showToast('图片生成中，请稍后重新生成回复', 'plain');
+    return;
+  }
   var first = g.msgs[0];
   var alts = first.alts ? first.alts.slice() : [cloneGroup(g.msgs)];
   if (first.alts) alts[first.altIdx] = cloneGroup(g.msgs);
   var oldGroup = g.msgs;
   var preceding = hist[g.start - 1];
+  pendingRegenerations.set(hist, {start:g.start, previous:preceding, messages:oldGroup});
   hist.splice(g.start, g.msgs.length);
   renderRoomLists(openingChatCharIdx);
   function restoreOriginal() {
@@ -776,6 +781,7 @@ function regenerateLast() {
     return appChatRoom.classList.contains('active') && openingChatCharIdx >= 0 && getActiveHistory(openingChatCharIdx) === hist;
   }
   sendMsg('', true, function(added) {
+    pendingRegenerations.delete(hist);
     if (!charOfHistory(hist)) return;
     if (!added.length) {
       restoreOriginal();
@@ -787,6 +793,7 @@ function regenerateLast() {
     saveHistories();
     if (stillVisible()) renderRoomLists(openingChatCharIdx);
   }, function(err, cfg) {
+    pendingRegenerations.delete(hist);
     if (!charOfHistory(hist)) return;
     restoreOriginal();
     errRemember(hist, err, cfg, { anchor: oldGroup[oldGroup.length - 1], operation: 'regenerate' });
