@@ -378,6 +378,13 @@ function renderMemCard(char, m) {
   // 当时的心情和画面：一行小字（情绪后面的小点是强度）
   var tags = document.createElement('div');
   tags.className = 'mem-tags';
+  var previous = m.updates && memList(char.id).find(function(item) { return item.id === m.updates; });
+  if (previous) {
+    var update = document.createElement('span');
+    update.className = 'mem-tag-cue';
+    update.textContent = '更正前：' + previous.text;
+    tags.appendChild(update);
+  }
   if (m.emo) { var em = document.createElement('span'); em.className = 'mem-tag-emo'; em.textContent = m.emo + ' ' + '•••'.slice(0, m.emoW || 2); tags.appendChild(em); }
   (m.cues || []).forEach(function(c) { var t = document.createElement('span'); t.className = 'mem-tag-cue'; t.textContent = c; tags.appendChild(t); });
   var acts = document.createElement('div');
@@ -689,7 +696,10 @@ document.getElementById('memEditSave').addEventListener('click', function() {
   var date = precision === 'none' ? null : memParseDate(memEditWhen.value, precision);
   if (precision !== 'none' && !date) { shakeEl(memEditWhen); showToast('请检查发生时间', 'error'); return; }
   if (e.m) {
-    if (e.m.text !== text) { e.m.text = text.slice(0, typeof memTextMax === 'function' ? memTextMax(memEditType === 'short' ? 'short' : 'long') : 300); delete e.m.emb; delete e.m.embModel; delete e.m.organizedTo; delete e.m.organizedIds; delete e.m.organizedIncomplete; }
+    if (e.m.text !== text) {
+      memList(e.char.id).forEach(function(item) { if (item.updates === e.m.id) delete item.updates; });
+      e.m.text = text.slice(0, typeof memTextMax === 'function' ? memTextMax(memEditType === 'short' ? 'short' : 'long') : 300); delete e.m.emb; delete e.m.embModel; delete e.m.organizedTo; delete e.m.organizedIds; delete e.m.organizedIncomplete;
+    }
     if (memEditType === 'tl') e.m.tl = 1; else delete e.m.tl;
     if (date) { e.m.when = date.time; e.m.whenPrecision = date.precision; }
     else { delete e.m.when; delete e.m.whenPrecision; }

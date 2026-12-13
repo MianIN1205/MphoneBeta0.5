@@ -1177,12 +1177,13 @@ function groupAutoTalk(g) {
 setInterval(groupAutoTick, 5 * 60000);
 // 成员们今天已经发生的事（TA 的今天，只给主动消息看）
 function groupTodayText(g) {
-  if (typeof lifeDays === 'undefined' || typeof lifeDayKey !== 'function') return '';
-  var hm = typeof lifeHm === 'function' ? lifeHm(Date.now()) : '99:99';
+  if (typeof lifeDays === 'undefined' || typeof lifeClock !== 'function') return '';
+  var now = Date.now();
   var lines = groupMembers(g).map(function(c) {
     var d = lifeDays[c.id];
-    if (!d || d.date !== lifeDayKey()) return '';
-    var done = (d.items || []).filter(function(it) { return String(it.time) <= hm; }).map(function(it) { return it.time + ' ' + it.text; });
+    var clock = lifeClock(c, now);
+    if (!d || d.date !== clock.date) return '';
+    var done = (d.items || []).filter(function(it) { return String(it.time) <= clock.hm; }).map(function(it) { return it.time + ' ' + it.text; });
     return done.length ? groupLabel(c) + '：' + done.join('；') : '';
   }).filter(Boolean);
   return lines.length ? '【大家今天的生活】（每个人自己的事，别人不一定知道）\n' + lines.join('\n') : '';

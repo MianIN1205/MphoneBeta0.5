@@ -4,7 +4,10 @@
 // · 聊出来的设定：聊天里 TA 第一次说出关于自己的新细节就记下来（<补人设>），以后保持一致，角色设置里能看能改（char.selfFacts）
 // · 防复读：把 TA 最近几条的开头列出来，要求换说法
 
-function lifeDayKey(t) { var d = new Date(t || Date.now()); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function lifeClock(char, now) {
+  var p = zoneParts(now, charTimeZone(char));
+  return { date: p.y + '-' + pad(p.m) + '-' + pad(p.d), hm: pad(p.h) + ':' + pad(p.min) };
+}
 function lifeHm(t) { var d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
 function lifeMd(t) { var d = new Date(t); return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + lifeHm(t); }
 
@@ -67,12 +70,12 @@ function lifeFormatRules(char) {
 var lifeFollowShown = {};   // 角色id → 这次列出来的待关心（<已关心>序号 对应这里）
 function lifeContextLines(char) {
   var lines = [], now = Date.now();
-  var day = lifeDays[char.id];
-  if (day && day.date === lifeDayKey() && (day.items || []).length) {
-    var hm = lifeHm(now), done = [], plan = [];
+  var day = lifeDays[char.id], clock = lifeClock(char, now);
+  if (day && day.date === clock.date && (day.items || []).length) {
+    var hm = clock.hm, done = [], plan = [];
     day.items.forEach(function(it) { (String(it.time) <= hm ? done : plan).push(it.time + ' ' + it.text); });
     lines.push('【你的今天】这是你自己今天的生活。' + (done.length ? '到现在已经发生的：' + done.join('；') + '。' : '') + (plan.length ? '接下来打算：' + plan.join('；') + '。' : '') +
-      '这些是你今天的背景。对方问起、和话题有关或有新进展时，可以顺口说一件。最近聊过的事平时记在心里即可。计划中的事仍是计划。');
+      '顺着对方的话聊，相关时分享一处新变化或感受。计划仍是计划，无需逐项报备。');
   }
   var fs = (char.followUps || []).filter(function(f) { return !f.done && f.due - now < 3 * 86400000 && now - f.due < 3 * 86400000; });
   lifeFollowShown[char.id] = fs;
@@ -87,15 +90,39 @@ function lifeContextLines(char) {
 // ---------- TA 的今天：每天写一次 ----------
 var lifeDays = mphoneStore.load('mphone_char_days', {}) || {};
 var lifeBusy = false, lifeRetry = {};
+// 近几天只保留简短的安排，防止同一件小事每天重新开场。
+function lifeDayRequest(char, today) {
+  var previous = lifeDays[char.id];
+  var recent = previous ? [previous].concat(previous.recent || []).filter(function(day) {
+    var age = (Date.parse(today) - Date.parse(day.date)) / 86400000;
+    return age > 0 && age <= 3 && Array.isArray(day.items);
+  }).map(function(day) { return { date: day.date, items: day.items }; }) : [];
+  var angles = ['自己做的一个选择及其结果', '一件进行中的事有了小变化', '与周围环境或人的一次互动',
+    '兴趣或手头事情里一个具体难点', '计划和实际之间的差别', '一个只有你会留意的细节'];
+  var offset = Math.floor(Date.parse(today) / 86400000);
+  for (var ch of String(char.id)) offset += ch.codePointAt(0);
+  var focus = [angles[offset % angles.length], angles[(offset + 2) % angles.length]];
+  var past = recent.map(function(day) {
+    return day.date + ' ' + day.items.map(function(item) { return item.text; }).join('；');
+  }).join('\n');
+  var thread = previous && recent.length && previous.thread;
+  var ask = '【你的今天】' + today + '。根据身份、作息、兴趣、所处环境和近期牵挂，安排从早到晚 4～6 件小事。' +
+    '今天可选的观察角度：' + focus.join('、') + '。每件写清具体经过或感受，多数与你自己有关。' +
+    '从已有兴趣、工作或关系里选一件能持续的小事，允许停顿、失败、改变主意或结束。进展写入相应时段，别把计划当成完成。' +
+    (thread ? '\n上次留下的线索：' + thread : '') +
+    (past ? '\n前几日安排仅供衔接和避重，不代表已经发生。换个说法的同一件事也算重复：\n' + past : '') +
+    '\n只输出 JSON：{"items":[{"time":"08:20","text":"一句话"}],"thread":"留给明天的未完线索，结束时留空"}，time 用 24 小时制。';
+  return { recent: recent, ask: ask };
+}
 function lifeTick() {
   if (mphoneIsSleeping()) return;
   if (lifeBusy || !charList.length) return;
   var api = getApiCfg();
   if (!api.url || !api.key || !api.model) return;
-  var today = lifeDayKey(), now = Date.now();
+  var now = Date.now();
   var char = charList.filter(function(c) {
     if (!c.id || c.isGroup || c.builtinAssistant || (lifeRetry[c.id] || 0) > now) return false;
-    if (lifeDays[c.id] && lifeDays[c.id].date === today) return false;
+    if (lifeDays[c.id] && lifeDays[c.id].date === lifeClock(c, now).date) return false;
     var last = typeof lastSessionMsg === 'function' ? lastSessionMsg(c) : null;
     return c.inChat && last && last.time && now - last.time < 7 * 86400000;   // 一周内聊过的才写，省请求
   })[0];
@@ -103,16 +130,19 @@ function lifeTick() {
   var idx = findCharIdx(char.id);
   if (idx < 0) return;
   lifeBusy = true;
-  var msgs = charContextMsgs(idx).concat([activityAsk('【你的今天】今天是 ' + charNowText(char).replace(/\s*\d{1,2}:\d{2}.*$/, '') + '。按你的人设、身份、处境和最近的生活，安排你今天会发生的 4～6 件小事：具体、日常、带一点点情绪（比如早上咖啡洒在衬衫上、午饭吃到一家好吃的面、下午被夸了、晚上要加班），时间从早到晚分布，大多数和{{user}}无关，是你自己的生活。' +
-    '只输出 JSON：{"items":[{"time":"08:20","text":"一句话"}]}，time 用 24 小时制。')]);
+  var today = lifeClock(char, now).date;
+  var request = lifeDayRequest(char, today);
+  var msgs = charContextMsgs(idx).concat([activityAsk(request.ask)]);
   callApiOnce(msgs, char).then(function(text) {
     var m = String(text).match(/\{[\s\S]*\}/), o = m ? JSON.parse(m[0]) : null;
     var items = (o && Array.isArray(o.items) ? o.items : []).map(function(it) {
       var t = String(it && it.time || '').match(/(\d{1,2}):(\d{2})/);
-      return t && it.text ? { time: pad(+t[1]) + ':' + t[2], text: String(it.text).trim().slice(0, 60) } : null;
+      return t && +t[1] < 24 && +t[2] < 60 && it.text && String(it.text).trim() ? { time: pad(+t[1]) + ':' + t[2], text: String(it.text).trim().slice(0, 60) } : null;
     }).filter(Boolean).sort(function(a, b) { return a.time < b.time ? -1 : 1; }).slice(0, 8);
     if (!items.length) throw new Error('空的');
-    lifeDays[char.id] = { date: today, items: items };
+    if (!charList.includes(char) || today !== lifeClock(char, Date.now()).date) return;
+    var thread = typeof o.thread === 'string' ? o.thread.trim().slice(0, 100) : '';
+    lifeDays[char.id] = { date: today, items: items, recent: request.recent, thread: thread };
     // 只留最近的，删掉的角色也清掉
     Object.keys(lifeDays).forEach(function(k) { if (findCharIdx(k) < 0) delete lifeDays[k]; });
     mphoneStore.save('mphone_char_days', lifeDays);

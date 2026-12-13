@@ -128,6 +128,21 @@ function memList(charId) {
   }
   return list;
 }
+// 只折叠排版差异，保留否定词、数字、标点含义和场景边界。
+function memFactKey(text) {
+  return String(text).trim().replace(/[。.]$/, '').replace(/\s+/g, ' ');
+}
+
+// 更正保留旧原文。删除新记录或编辑旧记录后，旧记录可再次参与召回。
+function memCurrent(id) {
+  var list = memList(id);
+  var replaced = new Set();
+  list.forEach(function(m) {
+    if (m.updates) replaced.add(m.updates);
+  });
+  return list.filter(function(m) { return !replaced.has(m.id); });
+}
+
 // 记下一条；和已有的很像时只更新时间（类型取更重要的那个）
 // data: { type, text, source, scene, time（导入时用原来聊天的时间）, from（导入自哪个小手机）, noMilestone（导入时最后统一整理）, dupAt（多像算重复，默认 0.85） }
 function memAdd(char, data) {
@@ -137,16 +152,19 @@ function memAdd(char, data) {
   var cfg = memCfgOf(char);
   var tv;
   var date = data.when ? memParseDate(data.when, data.whenPrecision) : null;
-  var dup = memList(char.id).find(function(m) {
+  var dup = memCurrent(char.id).find(function(m) {
     if (Boolean(m.tl) !== Boolean(data.tl)) return false;
     if ((m.scene === 'drama') !== (data.scene === 'drama')) return false;
     if (date && m.when && (date.time !== m.when || date.precision !== (m.whenPrecision || 'day'))) return false;
+    if (data.updates && (m.source !== 'self' || m.type !== 'long' || m.updates)) return false;
     if (m.text === text) return true;
+    if (data.source === 'self' && m.source === 'self' && memFactKey(m.text) === memFactKey(text)) return true;
     if (data.exactOnly) return false;
     if (!tv) tv = memTokens(text);
     return memCos(tv, memTokens(m.text)) > (data.dupAt || 0.85);
   });
   if (dup) {
+    if (data.updates && dup.source === "self") dup.updates = data.updates;
     if (!data.time && !data.preserveDuplicateTime) dup.time = Date.now();
     if (MEM_TYPE_RANK[type] > MEM_TYPE_RANK[dup.type]) { dup.type = type; delete dup.expires; }
     if (dup.type === 'short') dup.expires = Date.now() + cfg.shortDays * MEM_DAY;
@@ -155,6 +173,7 @@ function memAdd(char, data) {
     return dup;
   }
   var m = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), type: type, text: text, time: data.time || Date.now(), source: data.source || 'chat' };
+  if (data.updates) m.updates = data.updates;
   if (data.scene === 'drama') m.scene = 'drama';   // 在剧情空间里记下的
   if (data.from) m.from = String(data.from).slice(0, 20);
   memSetTags(m, data);
@@ -172,7 +191,7 @@ var MILESTONE_EVERY = 10;
 var memMilestoneBusy = {};
 function saveMilestones() { mphoneStore.save('mphone_mem_milestones', memMilestones); }
 function memImportant(id) {
-  return memList(id).filter(function(m) { return m.type !== 'short'; }).sort(function(a, b) { return a.time - b.time; });
+  return memCurrent(id).filter(function(m) { return m.type !== 'short'; }).sort(function(a, b) { return a.time - b.time; });
 }
 function memMaybeMilestone(char) {
   var cfg = memCfgOf(char);
@@ -326,29 +345,34 @@ function memRecall(char, query, k, opts) {
   var qt = memTokens(query);
   var now = Date.now();
   var results = list.map(function(m) {
-    var s = (useEmb && m.emb && m.embModel === memEmbedModel) ? memEmbCos(qe.emb, m.emb) : memCos(qt, memTokens(m.text)), cue = '';
+    var embedded = useEmb && m.emb && m.embModel === memEmbedModel;
+    var s = embedded ? memEmbCos(qe.emb, m.emb) : memCos(qt, memTokens(m.text)), cue = '';
     if (!opts.all) {
+      var relevance = s;
       if (m.type === 'short') s += 0.03;   // 聊天时最近的事稍微优先（手动搜索时不加）
       // 线索被她的话勾起来：不管整段像不像，直接想起
       var hits = (m.cues || []).filter(function(c) { return c.length >= 2 && query.indexOf(c) >= 0; });
+      // 热度和情绪只调整相关记忆的顺序，不能单独让旧话题入选。
+      if (!hits.length && relevance <= (embedded ? 0.25 : 0.06)) return null;
       if (hits.length) { s += 0.3 + 0.05 * (hits.length - 1); cue = hits[0]; }
       if (m.emo && opts.moods && opts.moods.indexOf(m.emo) >= 0) s += 0.1;   // 心情对得上
       if (m.emoW) s += 0.02 * (m.emoW - 1);   // 情绪越强越容易想起
       // v0.5 淡化：长期未被想起的记忆降权（半衰期 30 天）
-      var lastActive = m.lastHit || m.time;
+      // v248 及以前的 hits / lastHit 包含预览和后台读取，不能用于排序。
+      var lastActive = m.lastReplyAt || m.time;
       var daysSince = (now - lastActive) / MEM_DAY;
       if (daysSince > 7 && m.type !== 'precious') {
         s *= Math.max(0.3, Math.exp(-((daysSince - 7) / 30) * 0.693));
       }
       // v0.5 热度加成：被多次想起的记忆更容易浮现
-      if (m.hits && m.hits > 1) s += Math.min(0.1, 0.02 * (m.hits - 1));
+      if (m.replyHits && m.replyHits > 1) s += Math.min(0.1, 0.02 * (m.replyHits - 1));
     }
     return { m: m, s: s, cue: cue };
-  }).filter(function(x) { return opts.all || x.s > (useEmb ? 0.25 : 0.06); })
+  }).filter(function(x) { return x && (opts.all || x.cue || x.s > 0.06); })
     .sort(function(a, b) { return b.s - a.s; }).slice(0, k);
   // v0.5 关联链：结果中任意两条记忆的 cue 有重叠，低分那条额外提一下
   if (results.length > 1 && !opts.all) {
-    var cueMap = {};
+    var cueMap = Object.create(null);
     results.forEach(function(r) {
       (r.m.cues || []).forEach(function(c) { (cueMap[c] = cueMap[c] || []).push(r); });
     });
@@ -359,35 +383,68 @@ function memRecall(char, query, k, opts) {
     });
     results.sort(function(a, b) { return b.s - a.s; });
   }
-  // v0.5 记录 hits / lastHit（不在搜索时更新，只在聊天 recall 时）
-  if (!opts.all && results.length) {
-    var dirty = false;
-    results.forEach(function(r) {
-      r.m.hits = (r.m.hits || 0) + 1;
-      r.m.lastHit = now;
-      dirty = true;
-    });
-    if (dirty) saveMemStore();
-  }
   return results;
+}
+
+// 预算裁剪后，只有成功交付的回复才计一次。预览和后台组装上下文不增加热度。
+function memRecordTurn(session) {
+  var selected = session.recalledMemories;
+  if (!selected || !selected.length) return;
+  session.recalledMemories = null;
+  var now = Date.now();
+  selected.forEach(function(m) {
+    m.replyHits = (m.replyHits || 0) + 1;
+    m.lastReplyAt = now;
+  });
+  saveMemStore();
 }
 function memAgo(t) {
   var d = Math.floor((Date.now() - t) / MEM_DAY);
   return d <= 0 ? '今天' : d === 1 ? '昨天' : d < 30 ? d + ' 天前' : Math.floor(d / 30) + ' 个月前';
 }
 function memQueryOf(hist) {
-  return (hist || []).slice(-4).map(function(m) { return msgTextForAI(m); }).join('\n');
+  var recent = (hist || []).slice(-8).filter(function(m) {
+    return !m.recalled && !m.note && !m.action && !m.cal;
+  });
+  var lastUser = recent.map(function(m) { return m.role; }).lastIndexOf('user');
+  if (lastUser < 0) return '';
+  var latest = msgTextForAI(recent[lastUser]);
+  // 短句保留前文以理解指代，连续主动消息不参与查询。
+  if (latest.trim().length < 5) return recent.slice(Math.max(0, lastUser - 2), lastUser + 1).map(msgTextForAI).join('\n');
+  return latest;
 }
 
 // 这次会读进提示词的记忆（和下面发给 TA 的是同一份）
 function memChosen(char, hist) {
+  if (!char || !char.id) return null;
   var cfg = memCfgOf(char);
-  if (!char || !char.id || !cfg.on || !cfg.read) return null;
+  if (!cfg.on || !cfg.read) return null;
   var timeline = memTimeline(char.id).slice(-MEM_TL_MAX);
-  var precious = memList(char.id).filter(function(m) { return m.type === 'precious' && !m.tl; }).sort(function(a, b) { return a.time - b.time; }).slice(-12);
+  var current = memCurrent(char.id);
+  var precious = current.filter(function(m) { return m.type === 'precious' && !m.tl; }).sort(function(a, b) { return a.time - b.time; }).slice(-12);
   var moods = memMoodsOf((hist || []).slice(-4).filter(function(m) { return m.role === 'user'; }).map(function(m) { return typeof m.content === 'string' ? m.content : ''; }).join('\n'));
   var rec = memRecall(char, memQueryOf(hist), cfg.topK, { skipPrecious: true, moods: moods });
+  var changes = current.filter(function(m) { return m.updates && m.type === 'long' && !m.tl && m.scene !== 'drama'; })
+    .sort(function(a,b) { return b.time - a.time; }).slice(0, 4);
   var msText = (memMilestones[char.id] || {}).text || '', knowText = (memKnow[char.id] || {}).text || '';
+  if (changes.length) {
+    var oldIds = new Set(changes.map(function(m) { return m.updates; }));
+    var obsolete = new Set(memList(char.id).filter(function(m) { return oldIds.has(m.id); })
+      .map(function(m) { return memFactKey(m.text); }));
+    knowText = knowText.split('\n').filter(function(line) {
+      return !obsolete.has(memFactKey(line.replace(/^[·•*-]\s*/, '')));
+    }).join('\n');
+    knowText = '以最近更正为准：' + changes.map(function(m) { return m.text; }).join('；') +
+      (knowText ? '\n此前印象（冲突处以更正为准）：' + knowText : '');
+    rec = rec.filter(function(r) { return !changes.includes(r.m); });
+  }
+  var seen = new Set(precious.map(function(m) { return memFactKey(m.text); }));
+  rec = rec.filter(function(r) {
+    var key = memFactKey(r.m.text);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (cfg.budget > 0 && typeof estTokens === 'function') {
     var cost = function() {
       return estTokens(msText) + estTokens(knowText) + estTokens(timeline.map(function(m) { return m.text; }).join('\n')) + estTokens(precious.map(function(m) { return m.text; }).join('\n')) +
@@ -402,11 +459,11 @@ function memChosen(char, hist) {
   };
 }
 // 预览里用的短说明：哪些每次都带着，哪些是这次才想起来的。不发给模型
-function memoryReadNote(char, hist) {
+function memoryReadNote(char, hist, selection) {
   if (!char || !char.id || char.isGroup) return '';
   var cfg = memCfgOf(char);
   if (!cfg.on || !cfg.read) return '';
-  var pack = memChosen(char, hist);
+  var pack = selection || memChosen(char, hist);
   if (!pack) return '';
   var always = [];
   if (pack.knowText) always.push('你知道的' + pack.youName);
@@ -429,15 +486,18 @@ function memoryReadNote(char, hist) {
 }
 // 发给角色的【记忆】：珍贵的全部 + 相关的几条 + 怎样记下新记忆
 // 【角色与上下文 · 记忆】已有印象、时间线、相关旧事及记忆写入规则。
-function memoryContextFor(char, hist, readOnly) {
+function memoryContextFor(char, hist, readOnly, session, previewData) {
   if (!char || !char.id) return '';
   var cfg = memCfgOf(char);
   if (!cfg.on) return '';
   var out = '';
   var pack = cfg.read ? memChosen(char, hist) : null;
+  if (previewData) previewData.pack = pack;
+  if (session && pack && memQueryOf(hist).trim()) session.recalledMemories = pack.rec.map(function(r) { return r.m; });
   if (pack) {
     var timeline = pack.timeline, precious = pack.precious, rec = pack.rec, msText = pack.msText, knowText = pack.knowText;
     var lines = [], youName = pack.youName;
+    if (pack.msText || pack.knowText) lines.push('留意相处方式的变化，按最近确认的偏好回应。约定有进展再接着聊，已经问过的事给对方留空间。');
     if (knowText) lines.push('🌸 你知道的' + youName + '（熟悉的人不用回想就知道的事，自然地照顾到就好，不用提起）：\n' + knowText);
     if (timeline.length) lines.push('🕰 ' + youName + '的时间线（' + youName + '生活里长久的变化和重要节点，按时间排；后面的变化取代前面的说法，聊到相关的事时以最新的为准）：\n' +
       timeline.map(function(m) { return '· ' + (m.when ? memWhenText(m.when, m.whenPrecision) : '日期未标明') + '：' + m.text; }).join('\n'));
@@ -459,11 +519,11 @@ function memoryContextFor(char, hist, readOnly) {
       var desc = { short: '短期＝几天内有用的事', long: '长期＝要一直记得的事实、喜好和经历', precious: '珍贵＝特别重要、想永远珍藏的回忆' };
       out += (out ? '\n\n' : '') + '【记下新记忆】如果这次对话里出现了值得记住的新信息，在回复最后另起一行写 <记忆 类型="' +
         allowed.map(function(t) { return MEM_TYPE_NAME[t]; }).join('|') + '">一句话</记忆>，可以写多条，用户看不到（' +
-        allowed.map(function(t) { return desc[t]; }).join('；') + '）。优先记用户本人和你们之间发生的事：用户亲口说过的偏好、习惯、在意或介意的细节，以及你们的约定、共同经历和有来由的小梗。稳定的喜好、边界和以后还要履行的约定，优先记长期；对你们特别有意义的共同经历可以记珍贵。近期可能接着聊、但不会长期有用的放短期，同一件事的零碎进展写成一条。保留一处有来由的具体细节；没有后续意义的背景不必另记。' +
-        '重视这些能接着聊的小事：谁先提的、做了什么、在哪、具体的称呼或原词、为什么在意。分清用户说的、角色感受和剧情。只从用户亲口说过或双方经历的事取材。普通动态、寒暄、猜测和角色独处时的小事不用记。时间、地点、人名和约定只按原话，改口时记下新说法和它更新了什么。' +
-        (cfg.types.long ? '另外，' + (youName = youName || (typeof resolveCharAccount === 'function' && resolveCharAccount(char).nickname) || '用户') + '的生活有了长久的变化或重要节点（搬家、换工作或学校、毕业、生病和康复、换了或没了常用的东西、开始养宠物、身边重要的人有了变化…）时，记一条时间线：<记忆 类型="时间线" 时间="YYYY-MM-DD">现在怎样</记忆>（时间是大概哪天发生的，不知道就不写；写清楚变化之后的样子，比如「换了环境，现在没有电脑」），零碎的小事照旧记短期。' : '') +
-        '长期和珍贵的可以多写三个属性，像人记住一件事时连着当时的感觉：情绪="' + MEM_EMOS.join('|') + '"（选一个）强度="1|2|3"（越强越难忘）线索="3～6 个这件事里具体的东西，用顿号隔开"（看到的、听到的、闻到的、吃到的、摸到的、地点、物件，只写这件事里真有的，不要编）。' +
-        '比如 <记忆 类型="珍贵" 情绪="心疼" 强度="3" 线索="病房、蚊子、凌晨三点">她住院那晚一直说想回家</记忆>';
+        allowed.map(function(t) { return desc[t]; }).join('；') + '）。仅记用户亲口确认或共同经历的新信息，分清人物和剧情。保留关键原话、共同梗和未完约定，进展合写，日常寒暄省略。' +
+        (cfg.types.long && !char.isGroup ? '用户明确改变长期习惯或相处偏好时，写 <记忆 类型="长期" 更正="旧记忆原文" 依据="本轮用户原话">当前事实</记忆>。临时例外、假设、玩笑不更正。' : '') +
+        (cfg.types.long ? '另外，' + (youName = youName || (typeof resolveCharAccount === 'function' && resolveCharAccount(char).nickname) || '用户') + '生活发生长期变化时写 <记忆 类型="时间线" 时间="YYYY-MM-DD">变化后的现状</记忆>，日期不明就省略时间。' : '') +
+        '长期或珍贵可附 情绪="' + MEM_EMOS.join('|') + '" 强度="1|2|3" 线索="实际出现的具体细节，用顿号隔开"。' +
+        '已记录的事实无需反复写入。';
     }
   }
   return out;
@@ -487,7 +547,23 @@ function memExtractTags(char, raw, scene, history) {
     if (tn === '当天') {
       if (!char.isGroup && scene === 'chat' && history && dailyCount++ < 2) memDayAddFromReply(char, history, a['时间'], text);
     } else if (cfg.types[type]) {
-      memAdd(char, { type: type, text: text, source: scene === 'feed' ? 'feed' : 'self', scene: scene,
+      var updates = null;
+      if (a['更正'] && a['依据'] && scene === 'chat' && !char.isGroup && tn === '长期' && history) {
+        var evidence = a['依据'].trim();
+        var confirmed = evidence.length >= 3 && history.slice(chatCurrentTurnStart(history)).some(function(m) {
+          if (m.role !== 'user' || m.recalled || m.note) return false;
+          var statement = String(m.transcript || m.content || '');
+          var temporary = /今天|今晚|这次|这一次|暂时|临时|破例|开玩笑|假如|如果/.test(statement);
+          var ongoing = /以后|今后|从现在起|从今天起|往后|一直|长期|再也/.test(statement);
+          return statement.includes(evidence) && (!temporary || ongoing);
+        });
+        var prior = confirmed && memCurrent(char.id).find(function(m) {
+          return m.source === 'self' && !m.tl && m.type === 'long' && m.scene !== 'drama' && m.text === a['更正'];
+        });
+        if (prior && memFactKey(prior.text) !== memFactKey(text)) updates = prior.id;
+      }
+      if (a['更正'] && !updates) return '';
+      memAdd(char, { type: type, text: text, updates: updates, source: scene === 'feed' ? 'feed' : 'self', scene: scene,
         emo: a['情绪'], emoW: a['强度'], cues: a['线索'], tl: tl, when: a['时间'], exactOnly: scene === 'chat' || scene === 'drama' });
     }
     return '';
@@ -534,7 +610,7 @@ function memPrepare(char, hist) {
 
 // 原长记忆始终留在库里。只有整理完整且整理条目都还在时，回忆才优先用条目。
 function memPromptList(id) {
-  var list = memList(id), ids = new Set(list.map(function(m) { return m.id; }));
+  var list = memCurrent(id), ids = new Set(list.map(function(m) { return m.id; }));
   return list.filter(function(m) {
     return m.organizedIncomplete || !m.organizedIds || !m.organizedIds.length || m.organizedTo < m.text.length ||
       !m.organizedIds.every(function(id) { return ids.has(id); });

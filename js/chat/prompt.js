@@ -661,11 +661,12 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   if (preview || historySession) richFrom = chatCurrentTurnStart(history);
 
   // ── buildMsgs 第三段：记忆库 ──
-  var memSys = (typeof memoryContextFor === 'function') ? memoryContextFor(char, lookupHistory || history, !!callScene) : '';
+  var memoryPreview = preview ? {} : null;
+  var memSys = (typeof memoryContextFor === 'function') ? memoryContextFor(char, lookupHistory || history, !!callScene, preview || callScene ? null : historySession, memoryPreview) : '';
   if (memSys) {
     var memMsg = { role: 'system', content: promptBlock('记忆', memSys) };
     if (preview && typeof memoryReadNote === 'function') {
-      var memNote = memoryReadNote(char, history);
+      var memNote = memoryReadNote(char, history, memoryPreview.pack);
       if (memNote) {
         memMsg.previewNote = memNote;
         if (memSys.indexOf('【你的记忆】') >= 0) memMsg.previewLabel = '这次读到的记忆';

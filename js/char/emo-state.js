@@ -280,10 +280,12 @@ function intimacyBehaviorGuide(char) {
 
 // ---------- 共同记忆回调：在合适时机主动提起共同回忆 ----------
 function emoMemoryCallback(char) {
-  if (!char || typeof memList !== 'function') return '';
+  if (!char || typeof memCurrent !== 'function') return '';
+  var cfg = memCfgOf(char);
+  if (!cfg.on || !cfg.read) return '';
   if (intimacyGet(char).score < 35) return '';
   var emo = emoGet(char);
-  var memories = memList(char.id).filter(function(m) { return m.type === 'precious' || m.type === 'long'; });
+  var memories = memCurrent(char.id).filter(function(m) { return m.type === 'precious' || m.type === 'long'; });
   if (!memories.length) return '';
   var scored = memories.map(function(m) {
     var s = 0;
@@ -294,7 +296,7 @@ function emoMemoryCallback(char) {
       s += Math.max(0, 1 - diff / 3) * 0.3;
     }
     if (m.type === 'precious') s += 0.2;
-    if (m.lastHit && Date.now() - m.lastHit < 3 * 86400000) s -= 0.4;
+    if (m.lastReplyAt && Date.now() - m.lastReplyAt < 3 * 86400000) s -= 0.4;
     return { m: m, s: s };
   }).filter(function(x) { return x.s > 0.2; }).sort(function(a, b) { return b.s - a.s; });
   if (!scored.length) return '';

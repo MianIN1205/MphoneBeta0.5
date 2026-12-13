@@ -547,6 +547,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     var lead = !toolAnchor && toolRun.entries.length ? toolRun : null;
     var added = (isGrp && isChatView) ? groupCommitReply(replyChar, hist, processVisible(takeThink(text).text), list)
       : commitAssistantReply(hist, text, list, null, lead ? { mcpLead: lead } : null, processVisible);
+    if (added.length) memRecordTurn(historySession);
     if (dateChanges && added.length) saveImportantDates(replyChar, importantDates, dateChanges);
     if (lead && added.length && generation.toolNotice) {
       var provisional = generation.toolNotice;
