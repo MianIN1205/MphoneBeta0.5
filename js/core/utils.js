@@ -3,6 +3,14 @@
 const WEEKDAYS = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
 function pad(n) { return String(n).padStart(2, '0'); }
 
+// 把用户/AI/导入数据里的文字放进 innerHTML 模板前，先转义，避免名字或内容里的标签被当成 HTML 执行。
+// 能用 textContent 的地方优先用 textContent，这个只给必须拼模板的地方用。
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
 function genAccountUid() { return 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
 // 「我的」账号列表（任意模块可读；修改只在「我的」界面进行）

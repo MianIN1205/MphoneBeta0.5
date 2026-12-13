@@ -84,7 +84,8 @@ function paintLetterReply(l) {
     box.querySelector('.letter-paper-head').textContent = letterToName(l) + ' 的回信　·　' + letterDate(l.reply.at);
     box.querySelector('.letter-paper-text').textContent = l.reply.content;
   } else if (l._asking) {
-    box.innerHTML = '<div class="letter-wait">' + letterToName(l) + ' 正在读信、写回信…</div>';
+    box.innerHTML = '<div class="letter-wait"></div>';
+    box.querySelector('.letter-wait').textContent = letterToName(l) + ' 正在读信、写回信…';
   } else {
     var b = document.createElement('button');
     b.className = 'mine-acc-btn mine-acc-btn-add letter-ask-btn';

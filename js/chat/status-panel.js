@@ -26,14 +26,42 @@ function statusBodyOf(char, look, m) {
   return { body: body, lined: lined };
 }
 
-// 去掉脚本、内嵌页面和事件属性，只留标签和样式
+// 去掉脚本、内嵌页面和事件属性，只留标签和样式。
+// AI/导入的 HTML 是要显示的（状态栏、HTML 气泡），但不能让它带脚本、表单跳转或危险链接进来。
 function statusSafeHtml(html) {
   var doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
-  doc.body.querySelectorAll('script,iframe,frame,object,embed,link,meta,base,form').forEach(function(el) { el.remove(); });
+  doc.body.querySelectorAll(
+    'script,iframe,frame,frameset,object,embed,link,meta,base,form,' +
+    'template,noscript,title,textarea,xmp,noembed,noframes,math,' +
+    'animate,animatemotion,animatetransform,set,use'
+  ).forEach(function(el) { el.remove(); });
   doc.body.querySelectorAll('*').forEach(function(el) {
     Array.from(el.attributes).forEach(function(a) {
-      if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) el.removeAttribute(a.name);
+      var name = a.name.toLowerCase();
+      var value = String(a.value || '').trim();
+      var compact = value.replace(/[\u0000-\u0020]+/g, '');
+      if (/^on/i.test(name) || name === 'srcdoc' || name === 'formaction' ||
+          name === 'xlink:href' || name === 'ping' || name === 'background') {
+        el.removeAttribute(a.name);
+        return;
+      }
+      if ((name === 'href' || name === 'src' || name === 'action' || name === 'poster') &&
+          /^(?:javascript|vbscript|data\s*:\s*text\/html)/i.test(compact)) {
+        el.removeAttribute(a.name);
+        return;
+      }
+      if (name === 'style' && /(?:expression\s*\(|javascript\s*:|vbscript\s*:)/i.test(compact)) {
+        el.removeAttribute(a.name);
+      }
     });
+    // 链接在新窗口打开时不给它反向控制原页面的机会
+    if (el.tagName === 'A' && el.getAttribute('target') === '_blank') {
+      el.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+  // <style> 保留（HTML 卡片靠它排版），但去掉外部导入，避免偷偷加载外部样式
+  doc.body.querySelectorAll('style').forEach(function(el) {
+    el.textContent = el.textContent.replace(/@import[^;]+;/gi, '');
   });
   return doc.body.innerHTML;
 }
