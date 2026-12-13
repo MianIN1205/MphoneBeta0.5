@@ -43,6 +43,8 @@ function memMoodsOf(text) { return MEM_EMOS.filter(function(e) { return MEM_MOOD
 function memSetTags(m, data) {
   var e = memNormEmo(data.emo);
   if (e) { m.emo = e; m.emoW = Math.max(1, Math.min(3, parseInt(data.emoW, 10) || 2)); }
+  var links = memNormCues(data.links).filter(function(word) { return word.length >= 2; });
+  if (links.length) m.links = memNormCues((m.links || []).concat(links));
   var c = memNormCues(data.cues);
   if (c.length) m.cues = memNormCues((m.cues || []).concat(c));
   if (data.tl) {
@@ -344,6 +346,7 @@ function memRecall(char, query, k, opts) {
   var qe = memQueryEmb[char.id], useEmb = memVectorOn(char) && qe && qe.text === query;
   var qt = memTokens(query);
   var now = Date.now();
+  var lowerQuery = query.toLowerCase();
   var results = list.map(function(m) {
     var embedded = useEmb && m.emb && m.embModel === memEmbedModel;
     var s = embedded ? memEmbCos(qe.emb, m.emb) : memCos(qt, memTokens(m.text)), cue = '';
@@ -353,7 +356,14 @@ function memRecall(char, query, k, opts) {
       // 线索被她的话勾起来：不管整段像不像，直接想起
       var hits = (m.cues || []).filter(function(c) { return c.length >= 2 && query.indexOf(c) >= 0; });
       // 热度和情绪只调整相关记忆的顺序，不能单独让旧话题入选。
-      if (!hits.length && relevance <= (embedded ? 0.25 : 0.06)) return null;
+      if (!hits.length && relevance <= (embedded ? 0.25 : 0.06)) {
+        // 间接联想单独限量，直接问起原事时仍可正常想起。
+        if (m.lastReplyAt && now - m.lastReplyAt < MEM_DAY) return null;
+        var link = (m.links || []).find(function(word) {
+          return word.length >= 2 && lowerQuery.includes(word.toLowerCase());
+        });
+        return link ? {m: m, s: 0.08, link: link} : null;
+      }
       if (hits.length) { s += 0.3 + 0.05 * (hits.length - 1); cue = hits[0]; }
       if (m.emo && opts.moods && opts.moods.indexOf(m.emo) >= 0) s += 0.1;   // 心情对得上
       if (m.emoW) s += 0.02 * (m.emoW - 1);   // 情绪越强越容易想起
@@ -369,7 +379,9 @@ function memRecall(char, query, k, opts) {
     }
     return { m: m, s: s, cue: cue };
   }).filter(function(x) { return x && (opts.all || x.cue || x.s > 0.06); })
-    .sort(function(a, b) { return b.s - a.s; }).slice(0, k);
+    .sort(function(a, b) { return Number(!!a.link) - Number(!!b.link) || b.s - a.s || b.m.time - a.m.time; });
+  var firstLink = results.findIndex(function(r) { return r.link; });
+  results = results.slice(0, firstLink < 0 ? k : Math.min(k, firstLink + 1));
   // v0.5 关联链：结果中任意两条记忆的 cue 有重叠，低分那条额外提一下
   if (results.length > 1 && !opts.all) {
     var cueMap = Object.create(null);
@@ -478,7 +490,7 @@ function memoryReadNote(char, hist, selection) {
     pack.rec.forEach(function(r) {
       var t = String(r.m.text || '').replace(/\s+/g, ' ').trim();
       if (t.length > 22) t = t.slice(0, 22) + '…';
-      var why = !asked ? '最近记下的' : (r.cue ? '话里有「' + r.cue + '」' : '和最近说的对上了');
+      var why = r.link ? '由「' + r.link + '」联想到' : !asked ? '最近记下的' : (r.cue ? '话里有「' + r.cue + '」' : '和最近说的对上了');
       lines.push('· ' + t + '（' + memAgo(r.m.time) + '，' + why + '）');
     });
   }
@@ -504,7 +516,7 @@ function memoryContextFor(char, hist, readOnly, session, previewData) {
     if (msText) lines.push('📌 你们关系里的重要节点：\n' + msText);
     if (precious.length) lines.push('💎 珍贵的回忆：\n' + precious.map(function(m) { return memLine(m, [memWhereText(m)]); }).join('\n'));
     if (rec.length) lines.push('想起来的记忆：\n' + rec.map(function(r) {
-      return memLine(r.m, [memAgo(r.m.time) + (r.m.type === 'short' ? '，最近的事' : ''), memWhereText(r.m), r.cue ? '是「' + r.cue + '」让你想起来的' : '']);
+      return memLine(r.m, [memAgo(r.m.time) + (r.m.type === 'short' ? '，最近的事' : ''), memWhereText(r.m), r.link ? '由「' + r.link + '」联想到，近况未知，合适才提' : r.cue ? '是「' + r.cue + '」让你想起来的' : '']);
     }).join('\n'));
     if (lines.length) {
       // 讲清楚：这些是角色自己的记忆，「用户」指的是谁
@@ -523,7 +535,7 @@ function memoryContextFor(char, hist, readOnly, session, previewData) {
         (cfg.types.long && !char.isGroup ? '用户明确改变长期习惯或相处偏好时，写 <记忆 类型="长期" 更正="旧记忆原文" 依据="本轮用户原话">当前事实</记忆>。临时例外、假设、玩笑不更正。' : '') +
         (cfg.types.long ? '另外，' + (youName = youName || (typeof resolveCharAccount === 'function' && resolveCharAccount(char).nickname) || '用户') + '生活发生长期变化时写 <记忆 类型="时间线" 时间="YYYY-MM-DD">变化后的现状</记忆>，日期不明就省略时间。' : '') +
         '长期或珍贵可附 情绪="' + MEM_EMOS.join('|') + '" 强度="1|2|3" 线索="实际出现的具体细节，用顿号隔开"。' +
-        '已记录的事实无需反复写入。';
+        '有自然联系时可加 联想="一两个日后可能触景想起它的具体词"，用顿号隔开，只作检索提示。已记录的事实无需反复写入。';
     }
   }
   return out;
@@ -564,7 +576,7 @@ function memExtractTags(char, raw, scene, history) {
       }
       if (a['更正'] && !updates) return '';
       memAdd(char, { type: type, text: text, updates: updates, source: scene === 'feed' ? 'feed' : 'self', scene: scene,
-        emo: a['情绪'], emoW: a['强度'], cues: a['线索'], tl: tl, when: a['时间'], exactOnly: scene === 'chat' || scene === 'drama' });
+        emo: a['情绪'], emoW: a['强度'], cues: a['线索'], links: a['联想'], tl: tl, when: a['时间'], exactOnly: scene === 'chat' || scene === 'drama' });
     }
     return '';
   }).replace(/\n{3,}/g, '\n\n').trim();

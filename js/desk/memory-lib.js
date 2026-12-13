@@ -3,7 +3,38 @@
 // =============================================
 // 记忆库界面：首页每个角色一张卡片（一行两张），点进去看这个角色的珍贵 / 长期 / 短期记忆
 // =============================================
-var memLibChar = '', memLibFilter = 'precious', memLibEmo = '';   // memLibEmo：按情绪筛（空 = 全部）
+var memLibChar = '', memLibFilter = 'all', memLibEmo = '';   // memLibEmo：按情绪筛（空 = 全部）
+// 内容分区与保留期限分开。自动建议仅用于浏览，不写回旧记忆或改变模型上下文。
+var memKinds = {episode:'共同经历', fact:'个人事实', preference:'偏好', routine:'相处习惯', plan:'约定与计划', feeling:'情绪感受', change:'生活变化'};
+var memMarks = {intuition:'直觉印象', fact:'明确事实', turn:'重要转折', review:'重新认识'};
+var memFacet = document.getElementById('memFacet');
+function memClassOptions(id, choices, first) {
+  var el = document.getElementById(id);
+  el.add(new Option(first, ''));
+  Object.keys(choices).forEach(function(key) { el.add(new Option(choices[key], key)); });
+}
+memClassOptions('memFacet', memKinds, '全部分区');
+memClassOptions('memKindEdit', memKinds, '自动分区');
+memClassOptions('memMarkEdit', memMarks, '自动判断');
+function memKindOf(m) {
+  if (Object.hasOwn(memKinds, m.kindKey)) return m.kindKey;
+  var t = m.text || '';
+  if (/约好|约定|答应|计划|打算|说好|明天提醒|到时候提醒/.test(t)) return 'plan';
+  if (m.tl || /搬家|换工作|毕业了|离职了/.test(t)) return 'change';
+  if (/喜欢吃|偏爱|不吃|喜欢喝|不喜欢|最喜欢|偏好|讨厌/.test(t)) return 'preference';
+  if (/每晚|每天|总会|习惯|每次|常常/.test(t)) return 'routine';
+  if (/生日|住在|名字叫|过敏|来自|职业是/.test(t)) return 'fact';
+  if (/感到|觉得很|很难过|很开心|害怕|很安心/.test(t)) return 'feeling';
+  return 'episode';
+}
+function memMarkOf(m) {
+  if (Object.hasOwn(memMarks, m.markKey)) return m.markKey;
+  if (m.updates) return 'review';
+  var kind = memKindOf(m);
+  if (kind === 'change') return 'turn';
+  if (kind === 'fact') return 'fact';
+  return '';
+}
 function memCharById(id) { return charList.filter(function(c) { return c.id === id; })[0] || null; }
 function memCounts(id, list) {
   var n = { precious: 0, long: 0, short: 0, tl: 0 };
@@ -24,17 +55,29 @@ function showMemHome() {
 function renderMemHome() {
   var grid = document.getElementById('memCharGrid');
   grid.innerHTML = '';
-  if (!charList.length) { grid.innerHTML = '<div class="auto-hint desk-empty">还没有角色</div>'; return; }
+  document.getElementById('memHomeCount').textContent = '';
+  if (!charList.some(function(c){return !c.isGroup;})) { grid.innerHTML = '<div class="auto-hint desk-empty">还没有角色</div>'; return; }
+  document.getElementById('memHomeCount').textContent = charList.filter(function(c){return !c.isGroup;}).length + ' 位角色';
   charList.forEach(function(c) { if (c.isGroup) return;   // 群聊不算
     var n = memCounts(c.id), total = n.precious + n.long + n.short + n.tl;
     var card = document.createElement('div');
     card.className = 'mem-char-card';
+    var avatar = document.createElement('span');
+    avatar.className = 'mem-portrait';
+    avatar.textContent = memCharName(c).slice(0,1);
+    if (c.charAvatar) { avatar.textContent = ''; paintCharAvatar(avatar,c); }
+    card.appendChild(avatar);
+    card.tabIndex = 0;
+    card.setAttribute('role','button');
+    card.onkeydown = function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click();}};
     var name = document.createElement('div');
     name.className = 'mem-char-name';
     name.textContent = memCharName(c);
     var stats = document.createElement('div');
     stats.className = 'mem-char-stats';
-    stats.textContent = total ? '💎 ' + n.precious + ' · 长期 ' + n.long + ' · 短期 ' + n.short + (n.tl ? ' · 时间线 ' + n.tl : '') : '还没有记忆';
+    stats.textContent = total + ' 条记忆';
+    card.title = memCharName(c) + ' · ' + total + ' 条记忆，其中 ' + n.precious + ' 条珍贵';
+    card.setAttribute('aria-label', card.title);
     card.appendChild(name);
     card.appendChild(stats);
     card.addEventListener('click', function() { openMemDetail(c.id); });
@@ -75,8 +118,10 @@ function memSearchTokens(value) {
   return String(value || '').normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean);
 }
 function openMemDetail(id) {
-  if (memLibChar !== id) { memSearch.value = ''; memSearchYear.value = ''; memSearchMonth.value = ''; memLibEmo = ''; memDaysOffset = 30; }
+  if (memLibChar !== id) { memFacet.value = ''; memLibFilter = 'all'; memSearch.value = ''; memSearchYear.value = ''; memSearchMonth.value = ''; memLibEmo = ''; memDaysOffset = 30; }
   memLibChar = id;
+  document.querySelectorAll('#memOverview details').forEach(function(el){el.open = false;});
+  document.querySelector('#appMemory .settings-content').scrollTop = 0;
   document.getElementById('memHome').style.display = 'none';
   document.getElementById('memDetail').style.display = '';
   document.getElementById('memTitle').textContent = memCharName(memCharById(id)) + ' 的记忆';
@@ -94,7 +139,9 @@ function renderMemLib() {
   var n = memCounts(char.id, memories), cfg = memCfgOf(char);
   var stats = document.getElementById('memStats'), untagged = memUntagged(char);
   var fading = (memFading[char.id] || []).length;
-  stats.textContent = '珍贵 ' + n.precious + ' · 长期 ' + n.long + ' · 短期 ' + n.short + ' · 时间线 ' + n.tl +
+  document.getElementById('memChapter').textContent = memories.length + ' 条记忆';
+  document.getElementById('memChapterCounts').textContent = '珍贵 ' + n.precious + '   长期 ' + n.long + '   短期 ' + n.short + '   节点 ' + n.tl;
+  stats.textContent =
     (fading ? '（' + fading + ' 条过期的短期记忆等着合成「几天的小事」）' : '') +
     (cfg.on ? '' : '（这个角色在「扩展」页关掉了记忆库，TA 暂时想不起来）');
   if (untagged.length) {   // 以前记的还没有情绪和线索：点一下让模型照原文补上
@@ -142,7 +189,9 @@ function renderMemResults(char, memories) {
   var book = memDayBook(char);
   memUpdateFilterYears(memories.concat(Object.keys(book.days).map(function(date) { return { when: Date.parse(date + 'T12:00:00') }; })));
   var year = memSearchYear.value, month = memSearchMonth.value;
+  if (memFacet.value) memories = memories.filter(function(m){return memKindOf(m) === memFacet.value;});
   var searching = terms.length > 0 || !!year || !!month;
+  document.getElementById('memFilterRow').hidden = searching;
   var dailyHits = renderMemDays(char, book, searching, terms, year, month);
   box.textContent = '';
   memPage = null;
@@ -156,7 +205,7 @@ function renderMemResults(char, memories) {
     var hits = memories.map(function(m) {
       if (!memMatchesDate(m, year, month)) return null;
       var body = String(m.text || '').normalize('NFKC').toLowerCase();
-      var cues = (m.cues || []).join(' ').normalize('NFKC').toLowerCase();
+      var cues = (m.cues || []).concat(m.links || []).join(' ').normalize('NFKC').toLowerCase();
       if (!terms.every(function(t) { return body.includes(t) || cues.includes(t); })) return null;
       return { memory: m, score: terms.filter(function(t) { return body.includes(t); }).length };
     }).filter(Boolean).sort(function(a, b) {
@@ -166,7 +215,7 @@ function renderMemResults(char, memories) {
     displayMemPage(box, char, hits.map(function(hit) { return hit.memory; }), false);
     return;
   }
-  var all = memories.filter(function(m) { return memLibFilter === 'tl' ? m.tl : (m.type === memLibFilter && !m.tl); });
+  var all = memories.filter(function(m) { return memLibFilter === 'all' || (memLibFilter === 'tl' ? m.tl : (m.type === memLibFilter && !m.tl)); });
   // 按情绪筛：只列这一类里出现过的情绪
   var emos = MEM_EMOS.filter(function(e) { return all.some(function(m) { return m.emo === e; }); });
   if (emos.indexOf(memLibEmo) < 0) memLibEmo = '';
@@ -182,8 +231,8 @@ function renderMemResults(char, memories) {
     return memLibFilter === 'tl' ? (b.when || 0) - (a.when || 0) || b.time - a.time : b.time - a.time;
   });
   if (!list.length) {
-    box.innerHTML = memLibFilter === 'tl' ? '<div class="auto-hint desk-empty">还没有生活节点。搬家、换工作等长期变化可以点右上角「添加」。</div>' :
-      '<div class="auto-hint desk-empty">还没有' + MEM_TYPE_NAME[memLibFilter] + '记忆。聊天时 TA 会自己记下，你也可以点右上角「添加」。</div>';
+    box.innerHTML = memFacet.value ? '<div class="desk-empty auto-hint">当前分区暂无此类记忆，试试选择「全部分区」。</div>' : memLibFilter === 'tl' ? '<div class="auto-hint desk-empty">还没有生活节点。搬家、换工作等长期变化可以点右上角「添加」。</div>' :
+      '<div class="auto-hint desk-empty">还没有' + (MEM_TYPE_NAME[memLibFilter] || '') + '记忆。聊天时 TA 会自己记下，你也可以点右上角「添加」。</div>';
     return;
   }
   displayMemPage(box, char, list, memLibFilter === 'tl');
@@ -230,7 +279,7 @@ function renderMemDays(char, book, searching, terms, year, month) {
   var more = document.getElementById('memDaysMore');
   list.replaceChildren();
   more.hidden = true;
-  section.hidden = !searching && memLibFilter !== 'tl';
+  section.hidden = !!memFacet.value || (!searching && memLibFilter !== 'tl');
   if (section.hidden) return 0;
   var dates = Object.keys(book.days).sort().reverse().filter(function(date) {
     var day = book.days[date], text = (memDayText(day) + ' ' + day.notes.map(function(note) { return note.quote || ''; }).join(' ')).normalize('NFKC').toLowerCase();
@@ -364,7 +413,7 @@ function renderMemCard(char, m) {
   head.className = 'mem-card-head';
   var badge = document.createElement('span');
   badge.className = 'mem-badge ' + (m.tl ? 'tl' : m.type);
-  badge.textContent = m.tl ? '📍 时间线' : (m.type === 'precious' ? '💎 ' : '') + MEM_TYPE_NAME[m.type];
+  badge.textContent = memKinds[memKindOf(m)] + ' · ' + (m.tl ? '时间线' : MEM_TYPE_NAME[m.type]);
   var meta = document.createElement('span');
   meta.className = 'mem-meta';
   meta.textContent = memSourceText(m) + (m.scene === 'drama' ? ' · 剧情空间' : '') +
@@ -397,7 +446,7 @@ function renderMemCard(char, m) {
     acts.appendChild(b);
     return b;
   }
-  if (!m.tl) btn(m.type === 'precious' ? '💎 取消珍贵' : '💎 设为珍贵', m.type === 'precious', function() {
+  if (!m.tl) btn(m.type === 'precious' ? '取消珍贵' : '设为珍贵', m.type === 'precious', function() {
     m.type = m.type === 'precious' ? 'long' : 'precious';
     delete m.expires;
     saveMemStore();
@@ -408,6 +457,49 @@ function renderMemCard(char, m) {
   card.appendChild(head);
   card.appendChild(text);
   if (tags.childNodes.length) card.appendChild(tags);
+  {
+    var detail = document.createElement('details');
+    detail.className = 'mem-associations';
+    var summary = document.createElement('summary');
+    summary.textContent = '记忆细节' + (m.replyHits ? ' · 回想 ' + m.replyHits + ' 次' : '');
+    detail.appendChild(summary);
+    function line(label, value) {
+      var row = document.createElement('div');
+      row.textContent = label + '　' + value;
+      detail.appendChild(row);
+    }
+    var mark = memMarkOf(m);
+    line('分区', memKinds[memKindOf(m)] + (m.kindKey ? ' · 手动' : ' · 自动'));
+    if (mark) line('铭刻', memMarks[mark] + (m.markKey ? ' · 手动' : ' · 自动'));
+    if (m.emo) line('心情', m.emo + ' · ' + (['','淡淡的','印象深刻','很难忘'][m.emoW || 2]));
+    if (m.cues?.length) line('当时的线索', m.cues.join('、'));
+    if (m.links?.length) line('可能联想到', m.links.join('、'));
+    // 仅展开时在当前角色中找共享线索，不写入记忆或增加热度。
+    var related = document.createElement('div');
+    related.className = 'mem-related';
+    detail.addEventListener('toggle', function() {
+      if (!detail.open) return;
+      related.replaceChildren();
+      var words = new Set((m.cues || []).concat(m.links || []).filter(function(w){return w.length > 1;}));
+      if (!words.size) return;
+      var matches = memCurrent(char.id).filter(function(other){
+        return other.id !== m.id && (other.cues || []).concat(other.links || []).some(function(w){return words.has(w);});
+      }).sort(function(a,b){return b.time-a.time;}).slice(0,3);
+      if (!matches.length) return;
+      related.appendChild(document.createTextNode('有相同线索的记忆'));
+      matches.forEach(function(other){
+        var item = document.createElement('div');
+        var shared = (other.cues || []).concat(other.links || []).find(function(w){return words.has(w);});
+        item.textContent = '〔' + shared + '〕' + other.text;
+        related.appendChild(item);
+      });
+    });
+    detail.appendChild(document.createTextNode(m.replyHits ?
+      '作为相关记忆带入成功回复 ' + m.replyHits + ' 次，最近一次在' + memAgo(m.lastReplyAt) + '。' :
+      '还没有作为相关记忆带入成功回复。'));
+    detail.appendChild(related);
+    card.appendChild(detail);
+  }
   card.appendChild(acts);
   return card;
 }
@@ -423,6 +515,7 @@ function refreshMemSearch() {
 }
 memSearch.addEventListener('input', refreshMemSearch);
 memSearchClear.addEventListener('click', function() { memSearch.value = ''; refreshMemSearch(); memSearch.focus(); });
+memFacet.addEventListener('change', function(){ memLibEmo = ''; renderMemLib(); });
 document.querySelectorAll('#memFilterRow .pf-radio-btn').forEach(function(b) {
   b.addEventListener('click', function() { memLibFilter = this.dataset.f; renderMemLib(); });
 });
@@ -593,6 +686,8 @@ function memDocxCharParas(char) {
     list.forEach(function(m) {
       paras.push({ text: (m.when ? memWhenText(m.when, m.whenPrecision) : memDateText(m.time)) + '　·　' + memSourceText(m) +
         (m.type === 'short' && m.expires ? '　·　' + memDateText(m.expires) + ' 忘掉' : ''), size: 18, color: '998888', after: 20 });
+      var mark = memMarks[memMarkOf(m)];
+      paras.push({ text: [memKinds[memKindOf(m)], mark, m.emo, (m.cues || []).join('、'), m.links?.length ? '联想：' + m.links.join('、') : ''].filter(Boolean).join(' · '), size: 18, color: '77678A', after: 30 });
       paras.push({ text: m.text, size: 22, after: 160 });
     });
   });
@@ -650,6 +745,7 @@ memEditPrecision.addEventListener('change', function() {
 });
 var memEditEmo = '';
 function paintMemEditEmo() {
+  document.getElementById('memEditStrength').disabled = !memEditEmo;
   var row = document.getElementById('memEditEmo');
   row.innerHTML = '';
   MEM_EMOS.forEach(function(e) {
@@ -662,8 +758,13 @@ function paintMemEditEmo() {
 }
 function openMemEdit(char, m) {
   memEditing = { char: char, m: m || null };
+  document.getElementById('memKindEdit').value = m?.kindKey || (m ? '' : memFacet.value);
+  document.getElementById('memMarkEdit').value = m?.markKey || '';
+  memEditOverlay.querySelector('.mine-acc-modal').scrollTop = 0;
   document.getElementById('memEditTitle').textContent = m ? '编辑记忆' : '添加记忆';
   document.getElementById('memEditText').value = m ? m.text : '';
+  document.getElementById('memEditLinks').value = (m?.links || []).join('、');
+  document.getElementById('memEditStrength').value = m?.emoW || 2;
   memEditEmo = (m && m.emo) || '';
   paintMemEditEmo();
   document.getElementById('memEditCues').value = ((m && m.cues) || []).join('、');
@@ -671,7 +772,7 @@ function openMemEdit(char, m) {
   memEditPrecision.value = known ? m.whenPrecision || 'day' : 'none';
   syncMemDateInput(known ? memFormatDateInput(known, memEditPrecision.value) : '');
   document.getElementById('memEditDelete').hidden = !m;
-  setMemEditType(m ? (m.tl ? 'tl' : m.type) : memLibFilter);
+  setMemEditType(m ? (m.tl ? 'tl' : m.type) : (memLibFilter === 'all' ? 'long' : memLibFilter));
   memEditOverlay.classList.add('open');
 }
 document.querySelectorAll('#memEditType .pf-radio-btn').forEach(function(b) {
@@ -695,7 +796,23 @@ document.getElementById('memEditSave').addEventListener('click', function() {
   var e = memEditing, precision = memEditPrecision.value;
   var date = precision === 'none' ? null : memParseDate(memEditWhen.value, precision);
   if (precision !== 'none' && !date) { shakeEl(memEditWhen); showToast('请检查发生时间', 'error'); return; }
+  var strength = Number(document.getElementById('memEditStrength').value);
+  var links = memNormCues(document.getElementById('memEditLinks').value);
+  if (links.some(function(word) { return word.length < 2; })) {
+    showToast('联想词至少两个字', 'error');
+    return;
+  }
+  function applyClasses(item, preserve) {
+    var kind = document.getElementById('memKindEdit').value;
+    var mark = document.getElementById('memMarkEdit').value;
+    if (!preserve && (item.kindKey || item.markKey) && !kind && !mark) item.classCleared = true;
+    if (kind || mark) delete item.classCleared;
+    if (kind) item.kindKey = kind; else if (!preserve) delete item.kindKey;
+    if (mark) item.markKey = mark; else if (!preserve) delete item.markKey;
+  }
   if (e.m) {
+    applyClasses(e.m);
+    if (links.length) e.m.links = links; else delete e.m.links;
     if (e.m.text !== text) {
       memList(e.char.id).forEach(function(item) { if (item.updates === e.m.id) delete item.updates; });
       e.m.text = text.slice(0, typeof memTextMax === 'function' ? memTextMax(memEditType === 'short' ? 'short' : 'long') : 300); delete e.m.emb; delete e.m.embModel; delete e.m.organizedTo; delete e.m.organizedIds; delete e.m.organizedIncomplete;
@@ -706,13 +823,14 @@ document.getElementById('memEditSave').addEventListener('click', function() {
     e.m.type = memEditType === 'tl' ? 'long' : memEditType;
     if (e.m.type === 'short') { if (!e.m.expires) e.m.expires = Date.now() + memCfgOf(e.char).shortDays * MEM_DAY; }
     else delete e.m.expires;
-    if (memEditEmo) { if (e.m.emo !== memEditEmo) { e.m.emo = memEditEmo; e.m.emoW = e.m.emoW || 2; } } else { delete e.m.emo; delete e.m.emoW; }
+    if (memEditEmo) { e.m.emo = memEditEmo; e.m.emoW = strength; } else { delete e.m.emo; delete e.m.emoW; }
     var cues = memNormCues(document.getElementById('memEditCues').value);
     if (cues.length) e.m.cues = cues; else delete e.m.cues;
     saveMemStore();
   } else {
-    memAdd(e.char, { type: memEditType === 'tl' ? 'long' : memEditType, text: text, source: 'user', emo: memEditEmo, cues: document.getElementById('memEditCues').value,
+    var added = memAdd(e.char, { type: memEditType === 'tl' ? 'long' : memEditType, text: text, source: 'user', emo: memEditEmo, emoW: strength, links: links, cues: document.getElementById('memEditCues').value,
       tl: memEditType === 'tl', when: date ? memEditWhen.value : '', whenPrecision: precision });
+    if (added) { applyClasses(added, true); saveMemStore(); }
   }
   memEditOverlay.classList.remove('open');
   renderMemLib();

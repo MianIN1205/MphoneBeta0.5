@@ -109,6 +109,7 @@ function hubSnapshot(state, chars, url) {
       if (m.source && m.source !== 'hub') meta.source = m.source;
       if (m.emo) { meta.emo = m.emo; meta.emoW = m.emoW || 2; }   // 情绪和线索放 meta 里，别的小手机、MCP 也拿得到
       if (m.cues && m.cues.length) meta.cues = m.cues;
+      if (m.kindKey || m.markKey || m.classCleared) meta.classification = [m.kindKey || '', m.markKey || ''];
       if (m.tl) meta.timeline = true;
       if (m.when || m.tl) meta.when = m.when || null;
       if (m.whenPrecision) meta.whenPrecision = m.whenPrecision;   // 关于用户的时间线
@@ -128,6 +129,14 @@ function hubRec(it, h) { var r = { h: h, c: it.charId }; if (it.kind === 'core')
 function hubItemHash(it) { return hubHash(it.kind + '|' + it.char + '|' + it.content + '|' + JSON.stringify(it.meta || {})); }
 
 function hubApplyMemoryDate(memory, meta) {
+  if (Array.isArray(meta.classification)) {
+    if (!meta.classification[0] && !meta.classification[1]) memory.classCleared = true; else delete memory.classCleared;
+    var kind = meta.classification[0], mark = meta.classification[1];
+    if (typeof memKinds !== 'undefined' && Object.hasOwn(memKinds, kind)) memory.kindKey = kind;
+    else delete memory.kindKey;
+    if (typeof memMarks !== 'undefined' && Object.hasOwn(memMarks, mark)) memory.markKey = mark;
+    else delete memory.markKey;
+  }
   if (meta.timeline) memory.tl = 1; else delete memory.tl;
   if (Number(meta.when) > 0) memory.when = Number(meta.when);
   else if (memory.tl && !Object.prototype.hasOwnProperty.call(meta, 'when')) memory.when = memory.time;

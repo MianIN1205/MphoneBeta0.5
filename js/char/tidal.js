@@ -9,6 +9,8 @@
 // 偏离中位才向 prompt 注入一小段文字
 
 // ── 常量（待调） ──
+var TIDAL_LONG_LENGTH = 30;
+var TIDAL_BREAK_HOURS = 2;
 var TIDAL_WINDOW = 20;    // 取最近多少条用户消息
 var TIDAL_LOW    = 30;    // 灵摆值 ≤ 此值 → 偏低
 var TIDAL_HIGH   = 70;    // 灵摆值 ≥ 此值 → 偏高
@@ -24,7 +26,10 @@ function twilightUserMessages(hist) {
     var message = hist[i];
     if (message.role !== 'user' || userMsgHiddenFromChar(message)) continue;
     var content = message.transcript || message.content;
-    if (typeof content === 'string' && content.trim()) out.unshift({ content: content.trim(), time: message.time });
+    if (typeof content !== 'string' || !content.trim()) continue;
+    // 离开较久后重新观察，避免昨天的节奏被当成此刻的状态。
+    if (out.length && message.time && out[0].time - message.time >= TIDAL_BREAK_HOURS * 3600000) break;
+    out.unshift({ content: content.trim(), time: message.time });
   }
   return out;
 }
@@ -110,9 +115,33 @@ function _tidalWords(text) {
   return en.concat(cn);
 }
 
+// 按消息条数描述，不把一次连发当作多轮对话。
+function tidalLengthHint(msgs) {
+  var lengths = msgs.map(function(m) { return m.content.length; });
+  var last = lengths[lengths.length - 1];
+  var longer = last >= TIDAL_LONG_LENGTH;
+  var n = 0;
+  for (var i = lengths.length - 1; i >= 0; i--) {
+    if (longer ? lengths[i] < TIDAL_LONG_LENGTH : lengths[i] > 10) break;
+    n++;
+  }
+  if (n >= 3) {
+    var before = lengths.slice(0, -n).slice(-6);
+    var opposite = before.filter(function(len) {
+      return longer ? len <= 10 : len >= TIDAL_LONG_LENGTH;
+    }).length;
+    var change = before.length >= 3 && opposite >= before.length * 0.75;
+    var prefix = change ? (longer ? '此前多是短句，' : '此前多是长消息，') : '';
+    return prefix + '最近连续' + n + '条' + (longer ? '消息较长' : '都是短句');
+  }
+  // 近期刚转向时不沿用旧的长短判断。
+  return '';
+}
+
 // 用当前可见消息重建灵摆，撤回、改字以及重复预览都不会沿用旧判断。
 function tidalPromptText(msgs) {
   if (msgs.length < 2) return '';
+  var lengthHint = tidalLengthHint(msgs);
   var dimensions = [
     [_tidalWands, '近期发消息的间隔较长', '近期发消息的间隔较短'],
     [_tidalCups, '近期多是短句', '近期消息较长'],
@@ -126,6 +155,15 @@ function tidalPromptText(msgs) {
       var now = msgs[i].time || state.updatedAt;
       var opt = Object.assign({ now: now }, TIDAL_PEND_OPTS);
       pendulum(state, dimension[0](msgs.slice(0, i + 1)), opt);
+    }
+    if (dimension[0] === _tidalCups) {
+      if (lengthHint) return lengthHint;
+      var lastLength = msgs[msgs.length - 1].content.length;
+      var tail = msgs.slice(-6);
+      if (state.value <= TIDAL_LOW && tail.filter(function(m) { return m.content.length <= 10; }).length <= tail.length / 2) return "";
+      if (state.value >= TIDAL_HIGH && tail.filter(function(m) { return m.content.length >= TIDAL_LONG_LENGTH; }).length <= tail.length / 2) return "";
+      if (lastLength >= TIDAL_LONG_LENGTH && state.value <= TIDAL_LOW) return '';
+      if (lastLength < TIDAL_LONG_LENGTH && state.value >= TIDAL_HIGH) return '';
     }
     return state.value <= TIDAL_LOW ? dimension[1] : state.value >= TIDAL_HIGH ? dimension[2] : '';
   }).filter(Boolean).join('；');

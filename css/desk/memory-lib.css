@@ -162,3 +162,75 @@
   color: #865163; cursor: pointer; font: 600 12px system-ui, sans-serif;
 }
 .mem-more[hidden] { display: none; }
+
+#memEditOverlay .mine-acc-modal { max-height: 86vh; max-height: 86dvh; overflow-y: auto; }
+#memEditOverlay .mem-edit-label { display: block; color: #765c68; }
+#memEditOverlay .mine-field-input { width: 100%; box-sizing: border-box; margin: 0; }
+#memEditOverlay .mine-acc-actions { position: sticky; bottom: 0; padding: 8px 0; background: inherit; }
+.mem-associations { margin: 8px 0; padding: 8px 10px; border-radius: 12px; background: #8ab4e51a; color: #566c86; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.mem-associations summary { cursor: pointer; }
+
+/* 暮色记忆库 */
+#appMemory .settings-content {background:linear-gradient(165deg,#f3f5ff,#fff6f7 65%,#f6f1fa);padding:14px 15px 40px;}
+.mem-horizon {position:relative;isolation:isolate;overflow:hidden;border-radius:22px;display:grid;align-content:center;gap:4px;padding:0 18px;min-height:110px;margin-bottom:14px;background:linear-gradient(117deg,#635f98,#9a96cc 55%,#f5bdd0);color:white;box-shadow:0 8px 18px #66618b19}
+.mem-sky {position:absolute;width:100%;height:100%;inset:0;z-index:-1}
+.mem-horizon small {font-size:10px;font-weight:600;letter-spacing:2px}
+.mem-horizon strong {font-size:21px;letter-spacing:1px}
+.mem-horizon span {font-size:11px;white-space:pre-wrap}
+#memHome .mem-char-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#memHome .mem-char-card {
+  display:grid;grid-template-columns:42px minmax(0,1fr);grid-template-rows:auto auto;
+  align-content:center;gap:3px 12px;padding:12px 10px 12px 14px;min-height:70px;
+  background:#ffffffde;border:1px solid white;box-shadow:0 4px 12px #7469950e;
+}
+.mem-portrait {
+  grid-row:1 / 3;align-self:center;display:grid;place-items:center;aspect-ratio:1;width:100%;
+  border-radius:50%;overflow:hidden;background:linear-gradient(145deg,#ffe6ec,#d9e3ff) center/cover;
+  color:#766e99;font-size:17px;box-shadow:0 0 0 2px white,0 0 0 3px #ebe3fa;
+}
+#memHome .mem-char-name {align-self:end;color:#524c69;font-size:14px;line-height:1.35}
+#memHome .mem-char-stats {align-self:start;color:#837794;white-space:nowrap;line-height:1.4}
+@media (max-width:355px) {
+  #memHome .mem-char-grid {gap:8px}
+  #memHome .mem-char-card {grid-template-columns:34px minmax(0,1fr);padding:10px 6px 10px 10px;gap:3px 9px;min-height:62px}
+  #memHome .mem-char-stats {font-size:10px}
+}
+#memDetail .mem-search {border:1px solid white;background:#ffffffde;padding:4px 12px;border-radius:14px}
+#memDetail .mem-search>span {font-size:22px;color:#8177a6}
+#memDetail .mem-month-filter {display:flex;gap:6px;margin:9px 0}
+#memDetail .mem-month-filter select {flex:1;min-width:0;width:0;color:#685e86;background:#ffffffc9;border:0;border-radius:10px;min-height:33px;padding:0 5px;font-size:12px}
+#memDetail #memFacet {flex:1.28}
+#memDetail #memFilterRow:not([hidden]) {display:flex;flex-wrap:nowrap;gap:0;padding:4px;background:#e8e5f4;border-radius:14px;margin:11px 0}
+#memDetail #memFilterRow[hidden],#memDetail #memStats:empty,#memDetail #memEmoFilter:empty {display:none}
+#memDetail #memFilterRow button {flex:1;min-width:0;font-size:12px;white-space:nowrap;min-height:32px;padding:0;border:0;background:transparent;color:#706989;border-radius:11px}
+#memDetail #memFilterRow button.selected {background:#fff;color:#655593;box-shadow:0 2px 6px #45396314;font-weight:700}
+#memDetail #memOverview summary {font-size:12px;color:#78658e}
+#memDetail .mem-card {border-radius:19px;background:#ffffffed;border:1px solid white;margin-bottom:12px;padding:14px;box-shadow:0 5px 16px #6845750b;overflow-wrap:anywhere}
+#memDetail .mem-card.type-precious {background:linear-gradient(130deg,#fff8fb,#fff);border-color:#f5dbe6}
+#memDetail .mem-card-head {justify-content:space-between;flex-wrap:wrap}
+#memDetail .mem-badge {font-size:11px;border-radius:8px;padding:4px 8px}
+#memDetail .mem-meta {color:#897e96}
+#memDetail .mem-text {font-size:14px;line-height:1.75;color:#47425a;margin:9px 0}
+#memDetail .mem-associations {color:#70658e;background:#f5f3fc;border-radius:10px;line-height:1.8}
+#memDetail .mem-associations[open] summary {font-weight:600;margin-bottom:5px}
+#memDetail .mem-card .anniv-acts {justify-content:flex-end;gap:8px}
+#memDetail .mem-card .anniv-flag {font-size:12px;padding:5px 10px}
+#memEditOverlay .mem-class-edit {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;text-align:left;color:#716685;font-size:12px;margin:10px 0}
+#memEditOverlay .mem-class-edit select {margin-top:5px;font-size:13px}
+#memEditOverlay .mine-acc-modal {display:block;box-sizing:border-box;overflow-y:auto;background:linear-gradient(#fffaff,#f6f5ff);border-radius:22px}
+#memEditOverlay .mine-acc-actions {background:#f8f6ff}
+#memHome .action-btn,#memDetail .action-btn {color:#695986;background:#f0eafa}
+#memHome .mem-export-all {background:#e8e4f7}
+#memHome .section-label,#memDetail .mem-fill-btn {color:#796595}
+#memDetail .mem-fill-btn {background:#f4eef9}
+#memHome .settings-card {border-radius:16px}
+#memHome .auto-hint {color:#7d768b}
+#memDetail .mem-card .anniv-flag:not(.anniv-del) {color:#70658e;border-color:#e4def3;background:#f9f7fe}
+#memDetail .mem-card .anniv-flag.on {background:#fff1f6;color:#ae5774;border-color:#f6d5e0}
+#memDetail .mem-related:not(:empty) {margin-top:7px;border-top:1px solid #e6dff3;padding-top:6px}
+#memDetail .mem-related div {margin-top:4px;color:#565169}
+#memEditOverlay .mine-acc-btn-add {background:#796ca9}
+#memEditOverlay .mine-acc-modal {width:min(360px,92vw);max-width:92vw}
+#memEditOverlay .mine-field-textarea {height:76px}
+#memDetail #memStats {overflow-wrap:anywhere}
+@media(max-width:350px){.mem-horizon{padding:0 12px}.mem-horizon strong{font-size:18px}.mem-horizon span{font-size:10px}#memDetail .mem-month-filter select{font-size:11px}}
