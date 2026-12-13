@@ -72,7 +72,17 @@ function wbGroups() {
     return wbFolderOrder(a.name) - wbFolderOrder(b.name);
   });
   var groups = folders.map(function(f) {
-    return { id: f.id, name: f.name, entries: wbEntries.filter(function(e) { return e.folderId === f.id; }) };
+    var entries = wbEntries.filter(function(e) { return e.folderId === f.id; });
+    var preset = typeof WB_BUILTIN !== "undefined" && WB_BUILTIN.find(function(group) { return group.name === f.name; });
+    var defaults = preset ? preset.entries : f.id === 'wf-group' && typeof WB_GROUP_ENTRIES !== 'undefined' ? WB_GROUP_ENTRIES :
+      f.id === 'wf-voice' && typeof WB_VOICE_ENTRIES !== 'undefined' ? WB_VOICE_ENTRIES : [];
+    if (defaults.length) {
+      var order = new Map(defaults.map(function(item, i) { return [item.name, i]; }));
+      entries.sort(function(a, b) {
+        return (order.get(a.name) ?? defaults.length) - (order.get(b.name) ?? defaults.length);
+      });
+    }
+    return { id: f.id, name: f.name, entries: entries };
   });
   var known = {};
   wbFolders.forEach(function(f) { known[f.id] = true; });

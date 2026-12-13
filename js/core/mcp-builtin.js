@@ -8,7 +8,7 @@ var MB_SHARED_PLATFORMS = [
   { id: 'netease_music', name: '网易云音乐', icon: '🎧', domains: ['music.163.com', '163cn.tv'], info: '公开歌曲或歌单页面文字' }
 ];
 function mbPlatformPack(platform) {
-  return { id: platform.id, name: platform.name, icon: platform.icon, desc: '读分享链接 · ' + platform.info, tools: [{
+  return { id: platform.id, name: platform.name, icon: platform.icon, domains: platform.domains, desc: '读分享链接 · ' + platform.info, tools: [{
     name: 'read_' + platform.id, title: '读' + platform.name + '链接',
     description: '读取用户提供的' + platform.name + '链接的' + platform.info + '。只读取公开网页文字，不能看视频、听音频或访问账号。',
     parameters: { type: 'object', properties: { url: { type: 'string', description: '用户分享的完整网址' } }, required: ['url'] }

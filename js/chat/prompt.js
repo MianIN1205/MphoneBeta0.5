@@ -83,6 +83,9 @@ function chatFormatRules(char, importantDates) {
   interactions.push('有时候想说一句语音，或者想给对方看一张眼前的照片，才写。平时就用文字聊，不要每轮都用，一轮里语音和照片加起来最多两三条，多数回合一条都不要。' +
     '语音单独一行写 <语音>说出口的那句话</语音>，它会变成一条语音条，对方点气泡能看到这句话。你有这个选择，不要说自己发不了，也不要写「（语音）」「[语音]」「发了条语音」来代替。' +
     '照片单独一行写 <照片>用一两句话描述画面</照片>。');
+  if (typeof imgUse === 'function' && imgUse('chat') === 'gen') {
+    interactions.push('照片标签里的文字直接用于生图。写清主体、动作、背景和取景，和刚说的话一致。自拍写清正面或侧面、景别与环境，除非明确要求，使用单幅画面。');
+  }
   // 星星瓶：偶尔悄悄叠一颗星星（js/desk/starjar.js），一天最多一颗
   if (typeof starRuleFor === 'function') { var starRule = starRuleFor(char); if (starRule) interactions.push(starRule); }
   if (c.patOn) {
@@ -730,6 +733,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   var rawHist = history.slice().reverse().map(function(m, i) {
     // 先为最近发来的图片分配看图记录编号，最终仍按聊天原顺序发送。
     var c = historyVoicePrompt(historyPhotoPrompt(msgContentForAI(m, !callScene && history.length - 1 - i >= richFrom, char), m, historySession, true), m, historySession);
+    if (isDrama && typeof c === 'string') c = dramaTransform(c, m.role, char, 'prompt');
     // 聊天窗口：以前存下的没标点的气泡补个句号再给 TA 看，免得 TA 学着不写标点（小手机靠标点分气泡）
     if (!isDrama && m.role === 'assistant' && typeof c === 'string' && /[\u4e00-\u9fffA-Za-z0-9]$/.test(c)) c += '。';
     if (!isDrama && !callScene && !char.isGroup && m.imgSrc && m.role === 'user' && Array.isArray(c) && history.length - 1 - i >= imageTurnStart) {

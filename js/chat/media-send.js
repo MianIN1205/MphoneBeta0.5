@@ -332,11 +332,19 @@ function resolveMediaParts(msgs, onVoiceNotes) {
       if (part.type !== 'input_audio' || !part._voiceSrc) return;
       jobs.push(voiceToWavBase64(part._voiceSrc).then(function(b64) {
         var audio = { type: 'input_audio', input_audio: { data: b64, format: 'wav' } };
+        var transcript = String(part._transcript || '').trim();
+        var hints = [];
+        if (transcript) {
+          var label = part._transcriptStatus === 'manual' ? '用户填写的语音说明' :
+            part._transcriptStatus === 'partial' ? '部分转写' : '已有转写';
+          hints.push(label + '（原音无法读取时按这段文字理解）：' + transcript);
+        }
         if (part._voiceNoteId && onVoiceNotes) {
           sent.add(part._voiceNoteId);
-          labeled.add(msg);
-          msg.content[i] = [{ type: 'text', text: '下一段原音的转写编号：' + part._voiceNoteId }, audio];
-        } else msg.content[i] = audio;
+          hints.push('下一段原音的转写编号：' + part._voiceNoteId);
+        }
+        if (hints.length) labeled.add(msg);
+        msg.content[i] = hints.length ? [{ type: 'text', text: hints.join('\n') }, audio] : audio;
       }, function() {
         msg.content[i] = { type: 'text', text: voiceTextForAI(part._transcript, part._transcriptStatus) };
       }));

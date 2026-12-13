@@ -49,6 +49,7 @@ function openMsgCtx(bubble, listId, anchor, point) {
   var isLatest = !!m && !ctxTarget.isUser && trailingReplyGroup(histOfList(listId)).msgs.indexOf(m) >= 0;
   var narr = !!(m && m.narr);
   var show = ctxTarget.deleteError ? { select: true, delete: true } : narr ? { edit: true, delete: true, select: true, selBelow: true, fav: true, copy: true } : {
+    imageInfo: !!(m && m.textImg && !m.recalled && m.role === 'assistant'),
     quote:  !!m,
     edit:   !!m && !m.imgSrc && !m.sticker && !m.file && !m.textImg && (!m.privateCard || m.privateCard.kind !== 'tarot'),
     recall: !!m && !m.recalled,
@@ -123,6 +124,7 @@ msgCtxMenu.addEventListener('click', function(e) {
   if (!act || !ctxTarget) return;
   var t = ctxTarget;
   closeMsgCtx();
+  if (act === 'imageInfo') return openPhotoInfo(t.msg, histOfList(t.listId), charList[openingChatCharIdx]);
   if (act === 'fav') {
     if (t.msg && isHtmlChatFile(t.msg.file)) saveHtmlFileFavorite(t.msg, t.source, t.author);
     else addFav({ kind: t.kind, text: t.text, images: t.images, source: t.source, author: t.author, time: Date.now() });

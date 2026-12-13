@@ -13,11 +13,21 @@ function imgUse(scope) {
   return v;
 }
 // 照着一段画面描述生一张图，返回能直接用的 src（dataURL 压到 768 像素以内）
-function genImageFromDesc(desc, look) {
+function photoPrompt(desc, look) {
   var scene = String(desc || '').trim();
   var face = String(look || '').trim();
-  var prompt = face && scene ? face + '\n' + scene : (face || scene);
-  return imageGenerate(prompt.slice(0, 1200)).then(function(src) {
+  var prompt = scene;
+  if (face) {
+    var single = imgCfg.provider === 'novelai' ? 'single scene' : '单张照片，单一画面，避免拼贴和分镜。';
+    prompt = [single, scene, face].filter(Boolean).join('\n');
+  }
+  return prompt;
+}
+function genImageFromDesc(desc, look) {
+  return drawPhoto(photoPrompt(desc, look));
+}
+function drawPhoto(prompt, cfg) {
+  return imageGenerate(prompt, cfg).then(function(src) {
     if (!/^data:/.test(src)) return src;
     return new Promise(function(resolve) { compressImage(src, 768, resolve); });
   });
@@ -59,7 +69,8 @@ function genPendingPhotos(hist, msgs, char) {
   msgs.forEach(function(m) {
     if (!m.textImg || m.imgSrc || m._genning) return;
     m._genning = true;
-    queueImageGen(m.textImg, look).then(function(src) {
+    queueRoomPhoto(m, hist, look).then(function(src) {
+      if (!hist.includes(m) || m.recalled) return;
       m.imgSrc = src;
       saveHistories();
       if (appChatRoom.classList.contains('active') && getActiveHistory(openingChatCharIdx) === hist) {

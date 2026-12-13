@@ -802,6 +802,7 @@ function generateOpenAiImage(prompt, c, isGpt) {
     if (isGpt) body.prompt += '\n避免出现：' + c.negative;
     else body.negative_prompt = c.negative;
   }
+  if (c.capturePrompt) c.capturePrompt(body.prompt, body.negative_prompt || '');
   return mphoneApiFetch(base + '/images/generations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.key },
@@ -852,6 +853,7 @@ function generateNovelAiImage(prompt, c) {
   } else {
     Object.assign(params, { add_original_image: false, noise_schedule: 'native', ucPreset: 3, qualityToggle: false });
   }
+  if (c.capturePrompt) c.capturePrompt(positive, negative);
   return mphoneApiFetch(base + '/ai/generate-image', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.key },

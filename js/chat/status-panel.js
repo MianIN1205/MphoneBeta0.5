@@ -225,7 +225,11 @@ function syncDramaInlineStatus(row, char, prefs, look) {
     trigger.textContent = '状态档案';
     wrap.appendChild(trigger);
   }
-  var sb = statusBodyOf(char, look, m);
+  var wrapped = '<status>' + m.status + '</status>';
+  var result = dramaTransform(wrapped, 'assistant', char, 'display');
+  if (!result) return;
+  var sb = result === wrapped ? statusBodyOf(char, look, m) :
+    {body:statusSafeHtml(result.replace(/^<status>|<\/status>$/g, '')), lined:false};
   var card = document.createElement('div');
   card.className = 'cr-drama-status-body' + (sb.lined ? ' cr-status-lined' : '');
   var root = card.attachShadow({ mode: 'open' });

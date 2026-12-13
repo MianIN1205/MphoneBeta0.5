@@ -111,6 +111,7 @@ function setBubbleText(bubble, content, isAi, isChat) {
     var speaker = roomChar && roomChar.isGroup && crRowSpeaker ? charList[findCharIdx(crRowSpeaker)] : null;
     content = speaker ? fillMacros(content, speaker, roomChar) : fillMacros(content, roomChar);
   }
+  if (!isChat) content = dramaTransform(content, isAi ? 'assistant' : 'user', charList[openingChatCharIdx], 'display');
   if (msgHtmlLike(content)) { bubble.classList.remove('cr-action-only'); setBubbleHtml(bubble, content); return; }
   bubble.classList.remove('cr-html-bubble');
   bubble.classList.add('cr-text-bubble');
@@ -219,7 +220,7 @@ function addDramaHead(row, bubble, m) {
 }
 // 剧情窗口里引号中的对话包成 .cr-dq：文本框风格给它换颜色（像酒馆美化那样一眼分出说话和叙述），气泡格式不加颜色；
 // *动作* 包成 .cr-act（星号留着），仿siya 给它浅紫色。聊天窗口用了仿siya 时也这样包（动作留在气泡里）
-var DRAMA_DQ_RE = new RegExp('(“[^”\\n]*”|「[^」\\n]*」|"[^"\\n]*"|' + ACTION_SRC + ')');
+var DRAMA_DQ_RE = new RegExp('(“[^“”]*”|「[^「」]*」|『[^『』]*』|‘[^‘’]*’|"[^"\\n]*"|' + ACTION_SRC + ')');
 function fillDramaText(el, text) {
   el.textContent = '';
   String(text).split(DRAMA_DQ_RE).forEach(function(part, i) {
@@ -550,7 +551,11 @@ function renderThinkBar(m, list) {
   head.textContent = '💭 思考';
   var body = document.createElement('div');
   body.className = 'cr-think-body';
-  body.textContent = m.think;
+  var wrapped = '<thinking>' + m.think + '</thinking>';
+  var output = list.id === 'dramaMsgList' ? dramaTransform(wrapped, 'assistant', charList[openingChatCharIdx], 'display') : wrapped;
+  if (!output) return null;
+  if (output !== wrapped && msgHtmlLike(output)) setBubbleHtml(body, output);
+  else body.textContent = output === wrapped ? m.think : output.replace(/^<thinking>|<\/thinking>$/g, '');
   head.addEventListener('click', function() { bar.classList.toggle('open'); });
   bar.appendChild(head);
   bar.appendChild(body);

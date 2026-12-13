@@ -219,9 +219,25 @@ function mcpToolsForTurn(tools, question) {
     if (/(?:浮墨|flomo)\s*(?:会不会|会|需要|要不要|能不能)(?:消耗|多花|扣|收费|花钱|花额度|付费)/i.test(line)) return false;
     return /(?:用|打开|去)(?:一下)?(?:浮墨|flomo)|(?:写|存|记|保存|发|放)(?:一下|下来)?(?:到|进|在|入)(?:浮墨|flomo)|(?:查|找|搜|读|翻|看|更新|删除)(?:一下|看)?(?:在|到)?(?:浮墨|flomo)|(?:浮墨|flomo)(?:里|里面|中)?(?:帮我|给我|能不能)?(?:查|搜|找|读|翻|看看|写|存|记录|更新|删除)|(?:浮墨|flomo)(?:里|里面|中)[^，,]{0,20}(?:哪[条篇]|是什么|写了什么|有没有)/i.test(line);
   });
-  return useFlomo ? tools : tools.filter(function(tool) {
+  var text = String(question || '').trim();
+  if (!text || /(?:不要|别|不用|禁止)(?:再|去|使用|调用|用)*\s*(?:MCP|工具|联网)|mcp乱调用/i.test(text)) return [];
+  var intent = {
+    weather: /天气|气温|预报|会下雨|会下雪|需不需要带伞/,
+    clock: /几点|时差|当地时间|几号|星期几|周几|日期/,
+    lyrics: /歌词/,
+    calc: /算一下|计算|帮我算|\d\s*[+×÷*/^%-]\s*\d.*(?:等于|多少|[=?？])/,
+    fun: /骰子|掷骰|抽签|抓阄|随机选/,
+    web: /https?:\/\//i
+  };
+  return tools.filter(function(tool) {
     var hit = mcpToolMap[tool.name];
-    return !(hit && hit.server && hit.server.flomo);
+    if (!hit) return false;
+    if (hit.server && hit.server.flomo) return useFlomo;
+    if (hit.server && hit.server.takeout) return /外卖|点餐|下单|点一份|配送|查订单/.test(text);
+    if (!hit.builtin) return true;
+    var pack = hit.builtin;
+    if (pack.domains) return pack.domains.some(function(domain) { return text.includes(domain); });
+    return !intent[pack.id] || intent[pack.id].test(text);
   });
 }
 

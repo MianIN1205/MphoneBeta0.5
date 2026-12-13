@@ -492,6 +492,7 @@ function renderQuickPop() {
     });
     if (!apiPresets.length) crQuickPop.insertAdjacentHTML('beforeend', '<div class="cr-qb-empty">还没有保存的模型预设，可以到主 API 点「另存为」</div>');
   } else if (crQuickOpen === 'preset') {
+    quickItem('剧情正则', '导入、编辑和测试', false, function() { closeQuickPop(); openDramaScripts(char); });
     var cur = stPresets[stActivePresetIdx];
     var mine = charOwnPromptPreset(char);
     quickItem('跟随全局', cur ? cur.name : '', !mine, function() { setQuickField('promptPresetName', ''); });
