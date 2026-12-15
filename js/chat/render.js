@@ -314,6 +314,7 @@ function renderHistMsgContent(m, list, empty) {
         : appendMsg(role, m.content, false, list, empty);
   crRowSpeaker = null;
   r.row._msg = m;
+  if (m.textImg && r.bubble) photoTools(m,r.bubble);
   r.row._extras = thinkBar ? [thinkBar] : [];
   if (toolLead) r.row._mcpNotes = [toolLead];
   // 群聊：换了一个人说话时，头像旁边写上名字（js/chat/group.js）

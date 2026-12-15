@@ -387,7 +387,7 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   actions.forEach(function(a) { added.push({ role: 'assistant', content: '', action: a, time: now }); });
   calItems.forEach(function(c) { added.push({ role: 'assistant', content: '', cal: c, time: now }); });
   outFiles.forEach(function(f) { added.push({ role: 'assistant', content: '[发了一个文件：《' + f.name + '》]', file: f, time: now }); });
-  if (illus && isDramaHist && typeof imgUse === 'function' && imgUse('drama') === 'gen') added.push({ role: 'assistant', content: '[配图] ' + illus, textImg: illus, illus: true, time: now });
+  if (illus && isDramaHist && typeof imgUse === 'function' && imgUse('drama') === 'gen') added.push({ role: 'assistant', content: '[配图] ' + splitDrawing(illus).desc, textImg: splitDrawing(illus).desc, faceWho:splitDrawing(illus).who, drawTags:splitDrawing(illus).tags, illus: true, time: now });
   var pc = charOfHistory(hist);
   if (patBack && pc && chatHistories[pc.id] === hist && Object.assign({}, DEFAULT_CHAT_CFG, pc.chatCfg || {}).patOn) added.push({ role: 'assistant', content: '', pat: 'user', time: now });
   // ── 第三阶段：写入记录、渲染、触发后续动作 ──

@@ -835,15 +835,15 @@ function generateCharPost(idx) {
     (recent.length ? '参考「最近发布的动态」避免重复，这次换一个话题、换一种说法，开头、句式和配图也要有变化。' : '') +
     '这次可以从「' + angle + '」这个角度想想（只是给你一点灵感，不合适就按你自己的生活来）。' +
     '像真人发朋友圈：内容可以和最近的聊天、生活、心情相关；一两句到几小句，口语，可以分行，一般不超过 100 字；不写动作描写和 *星号*，不加 # 话题标签。' +
-    feedMentionHint() + '想配图的话，在正文后面用 <文字图>画面描述</文字图> 附上 1～3 张「文字图」（用一两句话描述照片里的画面，比如：窗外的晚霞，橘粉色的云）；不配图也可以。' + FEED_TRANSLATION_HINT
+    feedMentionHint() + '想配图的话，在正文后面用 <文字图>画面描述</文字图> 附上 1～3 张「文字图」（用一两句话描述照片里的画面，比如：窗外的晚霞，橘粉色的云）；不配图也可以。' + naiPhotoRule(char,'feed') + FEED_TRANSLATION_HINT
   )]);
   return callApiOnce(msgs, char).then(function(text) {
     text = memExtractTags(char, text, 'feed').replace(actionRe(), '').replace(/#[^#\s]{1,20}#?/g, '').replace(/[ \t]{2,}/g, ' ');   // TA 顺手记下的记忆；动作描写、# 话题标签去掉
-    var textImgs = [];
-    text = text.replace(/<文字图>([\s\S]*?)<\/文字图>/g, function(_, t) { if (t.trim()) textImgs.push(t.trim()); return ''; });
+    var textImgs = [], drawTags = Object.create(null);
+    text = text.replace(/<文字图>([\s\S]*?)<\/文字图>/g, function(_, t) { var d=splitDrawing(t); if(d.desc) { textImgs.push(d.desc); if(d.tags) drawTags[d.desc]=d.tags; } return ''; });
     var translated = feedTakeTranslation(text);
     var post = {
-      id: genFeedId('p'), author: charAuthor(char), text: stripQuotes(translated.source), images: [], textImgs: textImgs.slice(0, 9),
+      id: genFeedId('p'), author: charAuthor(char), text: stripQuotes(translated.source), images: [], drawTags, textImgs: textImgs.slice(0, 9),
       time: Date.now(), likes: [], comments: []
     };
     feedStoreTranslation(post, translated.translation);

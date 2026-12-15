@@ -256,6 +256,7 @@
     mineBioInput.value      = acc ? (acc.bio || '') : '';
     document.getElementById('minePersonaInput').value = acc ? (acc.persona || '') : '';
     document.getElementById('mineBirthInput').value = acc ? (acc.birthday || '') : '';
+    mountFace('faceMine',acc?.faceRef,()=>acc?.avatar,true);
     mineEditOverlay.classList.add('open');
     fitMineEditViewport();
     mineNicknameInput.focus({ preventScroll: true });
@@ -327,6 +328,7 @@
     if (accId === '@') { shakeEl(mineIdInput); return; }
     var data = {
       nickname: nickname, id: accId, bio: mineBioInput.value.trim(),
+      faceRef: document.getElementById('faceMine').readFace(),
       persona: document.getElementById('minePersonaInput').value.trim(),
       birthday: document.getElementById('mineBirthInput').value || ''
     };

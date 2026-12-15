@@ -722,6 +722,8 @@ function fillImgForm() {
     $('naiScale').value = c.scale;
     $('naiSampler').value = c.sampler;
     $('naiQuality').checked = c.quality !== false;
+    faceGlobal(c);
+    $('naiModel').onchange=()=>faceGlobal({model:$('naiModel').value,refStrength:+$('refStrength').value,refFidelity:+$('refFidelity').value});
   } else {
     $('imgModel').value = c.model;
     $('imgModel').placeholder = p === 'gpt' ? 'gpt-image-1' : '中转站提供的模型名';
@@ -729,8 +731,9 @@ function fillImgForm() {
     if (p === 'gpt') $('imgQuality').value = c.quality || 'auto';
   }
   $('imgStyleLabel').textContent = p === 'novelai' ? '画师串 / 正向前缀（英文标签，逗号分隔）' : '画风提示词（自动加在每次生成前）';
-  $('imgStyle').placeholder = p === 'novelai' ? '例：artist:xxx, 1girl, soft lighting' : '例：日系插画，柔和光线，高细节';
+  $('imgStyle').placeholder = p === 'novelai' ? '例：artist:xxx, watercolor' : '例：日系插画，柔和光线，高细节';
   $('imgStyle').value = c.style;
+  $('photoReport').hidden=true;
   $('imgNegative').value = c.negative;
   $('imgNegative').placeholder = p === 'novelai' ? '例：lowres, bad hands' : '例：低画质，多余手指（部分接口支持）';
   ['imgSize', 'imgQuality', 'naiModel', 'naiSize', 'naiSampler'].forEach(imgPickSync);
@@ -760,7 +763,7 @@ function readImgForm() {
       model: $('naiModel').value, size: $('naiSize').value,
       steps: isNaN(steps) ? 28 : Math.max(1, Math.min(50, steps)),
       scale: isNaN(scale) ? 5 : Math.max(0, Math.min(10, scale)),
-      sampler: $('naiSampler').value, quality: $('naiQuality').checked
+      refStrength:+$('refStrength').value, refFidelity:+$('refFidelity').value, sampler: $('naiSampler').value, quality: $('naiQuality').checked
     });
   } else {
     Object.assign(c, { model: $('imgModel').value.trim(), size: $('imgSize').value });
@@ -833,7 +836,7 @@ function generateNovelAiImage(prompt, c) {
   var positive = [c.style, prompt, c.quality !== false ? NAI_QUALITY[modern ? 'v4' : 'v3'] : '']
     .filter(Boolean).join(', ');
   var negative = c.negative || '';
-  var seed = Math.floor(Math.random() * 0xFFFFFFFF);
+  var seed = Number.isInteger(c.photoSeed) ? c.photoSeed : Math.floor(Math.random() * 0xFFFFFFFF);
   var params = {
     width: width, height: height, scale: c.scale, sampler: c.sampler, steps: c.steps,
     seed: seed, n_samples: 1, sm: false, sm_dyn: false,
@@ -853,7 +856,15 @@ function generateNovelAiImage(prompt, c) {
   } else {
     Object.assign(params, { add_original_image: false, noise_schedule: 'native', ucPreset: 3, qualityToggle: false });
   }
-  if (c.capturePrompt) c.capturePrompt(positive, negative);
+  if(c.faceImages?.length && /^nai-diffusion-4-5-/.test(model)){
+    const refs=c.faceImages;
+    params.director_reference_images=refs.map(v=>v.data);
+    params.director_reference_descriptions=refs.map(v=>({caption:{base_caption:v.style?'character&style':'character',char_captions:[]},use_coords:false,use_order:true}));
+    params.director_reference_strength_values=refs.map(v=>v.strength);
+    params.director_reference_secondary_strength_values=refs.map(v=>+(1-v.fidelity).toFixed(3));
+    params.director_reference_information_extracted=refs.map(()=>1);
+  }
+  if (c.capturePrompt) c.capturePrompt(positive, negative, {seed, size:width+"×"+height, steps:c.steps, scale:c.scale, sampler:c.sampler});
   return mphoneApiFetch(base + '/ai/generate-image', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.key },
@@ -1018,6 +1029,7 @@ function mountImgPreset(beforeId, opt) {
         editing = '';
         box.classList.remove('open');
         paint();
+        if(curImgProvider()==='novelai')document.getElementById('photoCheck').click();
         showToast('已套用「' + p.name + '」', 'plain');
       });
       it.appendChild(name);
@@ -1110,4 +1122,131 @@ mountImgPreset('imgStyleLabel', { key: 'mphone_img_style_presets', label: '画�
 mountImgPreset('imgNegLabel', { key: 'mphone_img_neg_presets', label: '负面', field: 'imgNegative', empty: '先写负面提示词', prefix: 'in', images: false });
 
 fillTtsForm();
-fillImgForm();
+onMphoneReady(fillImgForm);
+
+
+function photoImportParts(input, negative) {
+  let text=input.trim().replace(/^(?:正面|正向|正面提示词|正向提示词|positive(?: prompt)?|prompt)[ \t]*(?:[:：]|\r?\n)/i,'').trim();
+  const params=text.match(/(?:^|\n)[ \t]*(?:steps|步数|cfg scale|sampler|采样器|size|尺寸)\s*[:：][\s\S]*$/i);
+  if(params) text=text.slice(0,params.index);
+  let split=text.match(/(?:^|\n)[ \t]*(?:负面提示词|负向提示词|负面|负向|negative(?: prompt)?|undesired content)[ \t]*(?:[:：]|\r?\n)/i);
+  const pos=split?text.slice(0,split.index).trim():text.trim();
+  const neg=split?text.slice(split.index+split[0].length).trim():negative;
+  return {pos,neg,params:params?.[0].trim()||'',split:!!split};
+}
+function inspectPhotoStyle(style, negative, quality) {
+  const groups=new Map(),warnings=[],duplicates=[],positiveKeys=new Set();
+  let fixes=0;
+  function clean(text,positive){
+    let block=false,depth=0,tag='',tokens=[];
+    for(const part of text.split(/(::|[,，\n]|[{}()[\]])/)){
+      if(part==='::')block=!block;
+      if(/^[{[(]$/.test(part))depth++;
+      if(/^[})\]]$/.test(part))depth--;
+      if(!block && !depth && /^[,，\n]$/.test(part)){tokens.push(tag);tag='';continue}
+      tag+=part;
+    }
+    if(block||depth){warnings.push('权重或括号未配对，这一栏保留原文');return [text]}
+    tokens.push(tag);
+    const seen=new Set(),result=[];
+    for(let item of tokens){
+      const val=item.trim().replace(/^(-?\d+)\.\s+(\d+::)/,(_,a,b)=>{fixes++;return a+'.'+b});
+      if(!val)continue;
+      const k=val.toLowerCase(), plain=k.replaceAll('_',' ');
+      if(seen.has(k)||(positive&&quality.includes(k))){duplicates.push(val);continue}
+      seen.add(k);
+      if(positive) positiveKeys.add(k);
+      else if(positiveKeys.has(k)) warnings.push('正负面同时出现 '+val);
+      if(!positive&&/^-\d/.test(k))warnings.push('负面含负权重，请确认方向 '+val);
+      if(positive){
+        let group=/^(solo|[1-9](girls?|boys?|people)|no humans|(?:long|short|straight|black|brown|blue|blonde|white|pink|grey|gray|red) hair|\w+ eyes|school uniform|dress|shirt|jacket)$/.test(plain)?'人物与服装':
+        /^(pedestrian street|sunlight|bench|classroom|bedroom|train station|night|beach|outdoors|indoors|sky|city|white background|street|sunset|park|rain|snow)$/.test(plain)?'场景与光线':
+        /^(from front|intense eye contact|conversational tension|standing|looking at viewer|sitting|full body|upper body|close-up|smile|selfie|from side|from above)$/.test(plain)?'动作与构图':'';
+        if(group){if(!groups.has(group))groups.set(group,[]);groups.get(group).push(val)}
+      }
+      result.push(val);
+    }
+    return result;
+  }
+  const pos=clean(style,true),neg=clean(negative,false);
+  return {pos,neg,groups,duplicates,fixes,warnings};
+}
+(function(){
+  const el=id=>document.getElementById(id), style=el('imgStyle'),neg=el('imgNegative'),box=el('photoReport');
+  const fields=[style,neg,el('naiSteps'),el('naiScale'),el('naiSize'),el('naiSampler')];
+  const snapshot=()=>fields.map(f=>f.value).concat(el('naiQuality').checked,el('naiModel').value,curImgProvider());
+  const same=a=>JSON.stringify(a)===JSON.stringify(snapshot());
+  function review(auto){
+    if(curImgProvider()!=='novelai')return;
+    const before=snapshot(),parts=photoImportParts(style.value,neg.value);
+    const q=el('naiQuality').checked?NAI_QUALITY[/nai-diffusion-4/.test(el('naiModel').value)?'v4':'v3'].split(', '):[];
+    const check=inspectPhotoStyle(parts.pos,parts.neg,q);
+    const {groups,duplicates,fixes,warnings}=check;
+    const count=Array.from(groups.values()).flat().length;
+    if(parts.split)warnings.push('识别到正负面分段。应用后会替换两栏，请核对负面词。');
+    if(parts.params)warnings.push('参数已从画师串分离，只导入下方勾选的项目。');
+    const changed=duplicates.length||fixes||count||warnings.length||parts.pos!==style.value.trim();
+    box.hidden=auto&&!changed;
+    box.replaceChildren();
+    if(box.hidden)return;
+    const make=(tag,text,parent=box)=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node};
+    const button=(name,fn)=>{const b=make('button',name);b.type='button';b.className='pf-radio-btn';b.onclick=fn};
+    const toggle=(name,fn)=>{const label=make('label','');label.style.display='block';const input=make('input','',label);input.type='checkbox';label.append(' '+name);input.onchange=()=>{fn(input.checked);refresh()};return input};
+    make('strong',changed?'本地整理建议 · 原文尚未修改':'未发现常见问题');
+    make('div','可去重 '+duplicates.length+' 项 · 权重空格 '+fixes+' 处');
+    if(duplicates.length)make('div','重复或自动添加的词 '+[...new Set(duplicates)].join('、'));
+    warnings.forEach(w=>make('div',w));
+    const removed=new Set(),settings=new Map();
+    if(count)make('div','以下内容可能影响每张图。只勾选想移出的词。');
+    groups.forEach((items,title)=>{
+      make('strong',title);
+      items.forEach(item=>toggle(item,on=>on?removed.add(item):removed.delete(item)));
+    });
+    if(parts.params){
+      make('div',parts.params);
+      for(const field of parts.params.split(/[,\n，]/)){
+        const pair=field.trim().match(/^([^:：]+)[:：]\s*(.+)$/);
+        if(!pair)continue;
+        let key=pair[1].trim().toLowerCase(),value=pair[2].trim();
+        const i=new Map([['steps',2],['步数',2],['cfg scale',3],['引导强度',3],['size',4],['尺寸',4],['sampler',5],['采样器',5]]).get(key);
+        if(i==null)continue;
+        const f=fields[i];
+        if(i===4)value=value.replace(/\s/g,'').replace(/[×X]/,'x');
+        if(i>=4){
+          const opt=Array.from(f.options).find(o=>o.value===value||o.text.toLowerCase()===value.toLowerCase());
+          if(!opt)continue;
+          value=opt.value;
+        }else if(!/^\d+(\.\d+)?$/.test(value)||+value<+f.min||+value>+f.max||i===2&&!Number.isInteger(+value))continue;
+        toggle('导入 '+field.trim(),on=>on?settings.set(f,value):settings.delete(f));
+      }
+    }
+    const preview=make('details','');make('summary','预览正面与负面',preview);
+    const body=make('div','',preview);
+    const pos=()=>check.pos.filter(t=>!removed.has(t)).join(', ');
+    const refresh=()=>body.textContent='正面\n'+pos()+'\n\n负面\n'+check.neg.join(', ')+'\n\n系统质量词\n'+(q.join(', ')||'无');
+    refresh();
+    button('应用到草稿',()=>{
+      if(!same(before)){review(false);return}
+      style.value=pos();neg.value=check.neg.join(', ');
+      settings.forEach((value,f)=>f.value=value);
+      const after=snapshot();
+      box.replaceChildren();
+      make('div','已整理，请核对后保存设置。已有预设未改动。');
+      button('撤回整理',()=>{
+        if(!same(after)){box.textContent='草稿已有新修改，未覆盖。';return}
+        fields.forEach((f,i)=>f.value=before[i]);review(false);
+      });
+    });
+    button('保留原文',()=>box.hidden=true);
+  }
+  el('photoCheck').onclick=()=>review(false);
+  for(const field of [style,neg]){
+    field.addEventListener('input',e=>{box.hidden=true;if(e.inputType==='insertFromPaste')review(true)});
+    field.addEventListener('paste',()=>setTimeout(()=>review(true),0));
+  }
+  document.querySelectorAll('.img-pre-box [data-act="save"],#imgSaveBtn').forEach(b=>b.addEventListener('click',()=>{
+    if(!box.hidden||curImgProvider()!=='novelai')return;
+    review(true);
+    if(!box.hidden)showToast('发现可整理项，已保留原文，见负面词下方','plain');
+  },true));
+})();

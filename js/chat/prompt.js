@@ -28,7 +28,7 @@ function chatActionInstruction(config, group) {
   var content = instruction ? '动描内容按这项要求写：' + instruction + '\n' : group
     ? '想写动作、神态时，用简短的小字表达。'
     : '动作、神态、心理和环境可以写到气泡外，每处只写一小句。例如看了眼窗外、嘴角翘了一下。';
-  return content + '每处动描用一对半角星号包起来，段内不要再写半角星号。' +
+  return content + '无论对白使用哪种语言、是否开启翻译，动描中的文字一律直接写简体中文，不附外语原文或译文。每处动描用一对半角星号包起来，段内不要再写半角星号。' +
     '提到{{user}}时用第二人称「你」，不要写成她、他，也不要直呼名字。' +
     (group ? '放在对应说话人的同一行。' : '正文使用你说出口的话，剧情篇幅与推进规则只用于剧情。') +
     (count ? '这一轮一共写 ' + count + ' 处动描，配合本轮的话自然放在前后。' : '');
@@ -59,8 +59,8 @@ function chatFormatRules(char, importantDates) {
     rules.push('你的声音是：' + c.voiceDesc + '。说出口的句子顺着这个声音来，不要在话里解释自己的声音。');
   }
   if (c.lang && !/^(中文|汉语|简体中文|chinese)$/i.test(c.lang)) {
-    rules.push('请使用' + c.lang + '回复。');
-    if (c.translate) rules.push('每条消息的外语正文后另起一行，以「〔译〕」开头给出中文翻译。');
+    rules.push('对白使用' + c.lang + '，此语言要求只适用于对白。');
+    if (c.translate) rules.push('每条外语对白后另起一行，以「〔译〕」开头只翻译这条对白，不重复动描。');
   }
   rules.push('发出之前先判断这句话在当下有什么用：是在问事情、分享感受，还是起了个头想继续说。先接住本轮最要紧的一点。只有够明确的线索才轻轻试探；有下文就留个话口。把分析留在准备阶段，直接用口语接话。旧事只有贴合当下才顺手带一句，已经说过的事实也不用再讲一遍。');
   var share = c.shareStyle === 'quiet' ? '多顺着眼前的话聊，少主动转到自己的日常。' :
@@ -84,7 +84,7 @@ function chatFormatRules(char, importantDates) {
     '语音单独一行写 <语音>说出口的那句话</语音>，它会变成一条语音条，对方点气泡能看到这句话。你有这个选择，不要说自己发不了，也不要写「（语音）」「[语音]」「发了条语音」来代替。' +
     '照片单独一行写 <照片>用一两句话描述画面</照片>。');
   if (typeof imgUse === 'function' && imgUse('chat') === 'gen') {
-    interactions.push('照片标签里的文字直接用于生图。写清主体、动作、背景和取景，和刚说的话一致。自拍写清正面或侧面、景别与环境，除非明确要求，使用单幅画面。');
+    interactions.push(naiPhotoRule(char,'chat') || '照片标签里的文字直接用于生图。写清主体、动作、背景和取景，和刚说的话一致。自拍写清正面或侧面、景别与环境，除非明确要求，使用单幅画面。');
   }
   // 星星瓶：偶尔悄悄叠一颗星星（js/desk/starjar.js），一天最多一颗
   if (typeof starRuleFor === 'function') { var starRule = starRuleFor(char); if (starRule) interactions.push(starRule); }
@@ -251,6 +251,7 @@ function dramaFormatRules(char) {
   if (char && char.isGroup && typeof groupDramaRules === 'function') return groupDramaRules(char);   // 群剧情：一幕写完，不按「名字：」拆
   var illus = (typeof imgUse === 'function' && imgUse('drama') === 'gen')
     ? '再另起一行写 <配图>用一两句话描述这一幕的画面（人物外貌和动作、场景、光线、氛围），会照着它画一张配图</配图>，这一行也不会显示出来。' : '';
+  if (illus) illus += naiPhotoRule(char,'drama');
   var st = statusRulesFor(char, true);   // 开了「剧情窗口也写状态栏」才有
   return [{ role: 'system', content: promptBlock('回复格式', '【回复格式】在回复的最后另起一行写 <前情>用一句话概括这一轮发生了什么（30 字以内，第三人称，写清楚谁做了什么）</前情>。这一行不会显示出来，只用来记住剧情。' + illus + (st.length ? '\n' + st.join('\n') : '')) }];
 }

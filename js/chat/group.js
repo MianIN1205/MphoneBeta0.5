@@ -252,6 +252,7 @@ function groupDramaRules(g) {
   var trLine = cc.translate ? '外语对白后另起一行，以「〔译〕」开头给出中文翻译。' : '';
   var illus = (typeof imgUse === 'function' && imgUse('drama') === 'gen')
     ? '再另起一行写 <配图>用一两句话描述这一幕的画面</配图>，这一行也不会显示出来。' : '';
+  if (illus) illus += naiPhotoRule(g,'drama');
   return promptTaggedRules('回复格式', [{ role: 'system', content: groupFill(g,
     '【群剧情的写法】接着这一幕往下写，四百到八百字，有画面。群里是 ' + names.join('、') + '，每人按自己的人设和口吻，可以互相接话，但不是每个人每幕都要开口。对话放在引号里，点明是谁说的。不要用「名字：」这种聊天格式，不要写投票、红包、抽奖、悄悄话、禁言。不替{{user}}说话，不写{{user}}的内心。' + langLine + trLine +
     '在回复的最后另起一行写 <前情>用一句话概括这一幕（30 字以内，第三人称，写清楚谁做了什么）</前情>。这一行不会显示出来。' + illus) }]);
@@ -259,8 +260,8 @@ function groupDramaRules(g) {
 function groupFormatRules(g) {
   var names = groupSpeakers(g).map(function(c) { return groupNick(g, c); });   // 被禁言的不能说话
   var cc = groupChatCfg(g);
-  var langLine = cc.lang ? '这个群里大家用' + cc.lang + '说话。' : '';
-  var trLine = cc.translate ? '每条消息的外语正文后另起一行，以「〔译〕」开头给出中文翻译。' : '';
+  var langLine = cc.lang ? '群里对白使用' + cc.lang + '，此语言要求只适用于对白。' : '';
+  var trLine = cc.translate ? '每条外语对白后另起一行，以「〔译〕」开头只翻译这条对白，不重复动描。' : '';
   return promptTaggedRules('回复格式', [{ role: 'system', content: groupFill(g,
     '【群聊回复格式】接着群里的聊天往下说：不是每个人每次都要开口，谁会接这个话题谁就说，一共 ' + groupReplyN(g) + ' 条，像真的群聊一样有来有回、有人插话。' +
     '每条单独一行，开头写说话人的名字和冒号（名字只能是：' + names.join('、') + '），比如：\n' +

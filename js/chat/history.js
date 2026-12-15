@@ -35,6 +35,7 @@ function stripMsg(m, skipAlts) {
   }
   if (m.replyChanges) o.replyChanges = replyCopy(m.replyChanges);
   if (m.historyRef) o.historyRef = m.historyRef;
+  for (var key of ['faceWho','drawTags','photoVersions','photoError','photoPending','photoReason']) if (m[key]) o[key]=m[key];
   if (m.photoNotes) o.photoNotes = m.photoNotes;
   return o;
 }

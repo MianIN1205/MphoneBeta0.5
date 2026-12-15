@@ -53,6 +53,7 @@ function openMsgCtx(bubble, listId, anchor, point) {
   var isLatest = !!m && !ctxTarget.isUser && trailingReplyGroup(histOfList(listId)).msgs.indexOf(m) >= 0;
   var narr = !!(m && m.narr);
   var show = ctxTarget.deleteError ? { select: true, delete: true } : narr ? { edit: true, delete: true, select: true, selBelow: true, fav: true, copy: true } : {
+    faceRef: !!(m?.imgSrc && !m.recalled && !m.images?.length && !charList[openingChatCharIdx]?.isGroup),
     imageInfo: !!(m && m.textImg && !m.recalled && m.role === 'assistant'),
     quote:  !!m,
     edit:   !!m && !m.forward && !m.imgSrc && !m.sticker && !m.file && !m.textImg && (!m.privateCard || m.privateCard.kind !== 'tarot'),
@@ -128,6 +129,25 @@ msgCtxMenu.addEventListener('click', function(e) {
   if (!act || !ctxTarget) return;
   var t = ctxTarget;
   closeMsgCtx();
+  if (act === 'faceRef') {
+    const char=charList[openingChatCharIdx],src=t.msg.imgSrc;
+    const panel=creativePanel('设为角色外貌参考');
+    faceNode(panel,'div','保存到 '+(char.charAlias||char.charName)+' 的候选图。请在角色扩展中选择并启用。');
+    const img=faceNode(panel,'img');img.src=src;img.style='display:block;max-height:38dvh;max-width:100%;margin:12px auto;border-radius:12px';
+    const b=faceNode(panel,'button','添加到参考图','primary');
+    b.onclick=async()=>{
+      b.disabled=true;
+      try{
+        let data=await faceImage(src);
+        if(!charList.includes(char)||t.msg.recalled||!panel.isConnected)return;
+        let f=(char.chatCfg||={}).faceRef||={pics:[],index:0,mode:'text'};
+        if(f.pics.length>=3)throw Error('已满三张，请先在角色设置中移除一张');
+        if(!f.pics.includes(data))f.pics.push(data);
+        saveCharList();panel.closest('dialog').close();showToast('已加入候选图','success');
+      }catch(e){b.disabled=false;faceNode(panel,'div',e.message)}
+    };
+    return;
+  }
   if (act === 'imageInfo') return openPhotoInfo(t.msg, histOfList(t.listId), charList[openingChatCharIdx]);
   if (act === 'fav') {
     if (t.msg && isHtmlChatFile(t.msg.file)) saveHtmlFileFavorite(t.msg, t.source, t.author);
