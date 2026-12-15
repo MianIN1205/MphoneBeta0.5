@@ -6,8 +6,8 @@
   document.getElementById('dock' + name).addEventListener('click', function() { screen.classList.add('active'); });
   document.getElementById('back' + name).addEventListener('click', function() { screen.classList.remove('active'); });
 });
-// 灯塔和捏崽暂未开放，点击只显示同一条提示。
-['Lighthouse', 'MakePet'].forEach(function(name) {
+// 灯塔暂未开放。
+['Lighthouse'].forEach(function(name) {
   document.getElementById('dock' + name).addEventListener('click', function() { showToast('还在开发中，敬请期待～', 'plain'); });
 });
 

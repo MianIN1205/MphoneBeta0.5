@@ -72,14 +72,20 @@ function hubCharKey(c) {
   var nm = c && hubCharMap()[c.id] && hubCharMap()[c.id].name;   // 连接设置里写的「在记忆库里叫」
   if (nm) return String(nm).trim();
   return c ? (c.builtinAssistant && typeof MIANIN_NAME !== 'undefined' ? MIANIN_NAME : (c.charName || c.charAlias || '').trim()) : ''; }
+function hubCandidates(name, chars) {
+  var key = String(name || '').trim().toLowerCase();
+  if (!key) return [];
+  var map = hubCharMap(), list = chars || charList;
+  var direct = list.filter(function(c) { return hubCharKey(c).toLowerCase() === key; });
+  if (direct.length) return direct;
+  return list.filter(function(c) {
+    if ((map[c.id] || {}).name) return false;
+    return [c.charName, c.charAlias].some(function(n) { return String(n || '').trim().toLowerCase() === key; });
+  });
+}
 function hubFindChar(name, chars) {
-  name = String(name || '').trim();
-  chars = chars || charList;
-  if (!name) return null;
-  var low = name.toLowerCase();
-  return chars.filter(function(c) { return hubCharKey(c) === name; })[0] ||
-    chars.filter(function(c) { return hubCharKey(c).toLowerCase() === low; })[0] ||
-    chars.filter(function(c) { return (c.charAlias || '').trim() === name || (c.charName || '').trim() === name; })[0] || null;
+  var candidates = hubCandidates(name, chars);
+  return candidates.length === 1 ? candidates[0] : null;
 }
 function hubApi(path, opt, target) {
   var cfg = target || hubCfg();   // target：这次连的是哪个记忆库（不写就是默认的）
@@ -230,9 +236,21 @@ function hubSync(manual) {
 }
 // 和一个记忆库同步：t = { url, pass, chars 归它管的角色 }
 function hubSyncOne(t, tot) {
+  // 先核对共享库的名称，再读写或推进同步位置。
+  if (!t.solo) {
+    var keys = new Set();
+    for (var c of t.chars) {
+      var key = hubCharKey(c).trim().toLowerCase();
+      if (key && keys.has(key)) return Promise.reject(new Error('记忆库有同名角色，请在连接设置里分别填写不同的「在记忆库里叫」后重新同步。'));
+      if (key) keys.add(key);
+    }
+  }
   var state = hubState(t.url), changed = {}, pulled = {};
   function pullPage() {
     return hubApi('/api/pull?since=' + (state.since || 0) + '&after=' + encodeURIComponent(state.after || ''), null, t).then(function(j) {
+      if (!t.solo && j.rows.some(function(row) { return hubCandidates(row.char, t.chars).length > 1; })) {
+        throw Error('记录对应多个角色，请在连接设置中指定唯一的记忆库名称后重试。');
+      }
       j.rows.forEach(function(row) {
         // 自己推上去的那个版本（上一轮推的，时间排在拉的位置后面）：手机里已经是这样或者已经又改了 / 删了，不要再拉回来盖掉
         var known = state.items[row.id];

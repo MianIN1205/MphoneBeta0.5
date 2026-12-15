@@ -12,6 +12,10 @@ function snapshotBubble(bubble) {
   var isUser = row && row.classList.contains('user');
   var char = charList[openingChatCharIdx] || {};
   var author = row && row._msg && row._msg.narr ? '旁白' : isUser ? (resolveCharAccount(char).nickname || '我') : (char.charAlias || char.charName || '角色');
+  var m = row && row._msg;
+  if (m && !m.recalled && (m.forward || m.images && m.images.length)) {
+    return { kind: m.forward ? 'text' : 'image', text: m.forward ? m.content : '', images: chatRecordImageSources(m), author: author };
+  }
   var img = bubble.querySelector('img');
   if (img) return { kind: 'image', text: '', images: [img.src], author: author };
   if (bubble.querySelector('.voice-bubble-inner')) {

@@ -25,6 +25,7 @@ function msgPreviewText(m) {
   if (m.cal) return '[' + m.cal.kind + '] ' + m.cal.title;
   if (m.play && typeof playPreview === 'function') return playPreview(m);
   if (m.game && typeof gamePreview === 'function') return gamePreview(m);
+  if (m.forward) return '[聊天记录] ' + (m.forward.title || '');
   if (m.imgSrc) return '[图片]';
   if (m.file) return '[文件] ' + (m.file.name || '');
   if (m.textImg) return '[图片]';

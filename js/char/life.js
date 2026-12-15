@@ -55,14 +55,16 @@ function lifeFormatRules(char) {
   out.push('{{user}}说起之后要发生的事（考试、面试、看病、出远门、截稿、约会、重要的电话……）时，在全部消息最后另起一行写 <待关心 时间="YYYY-MM-DD HH:MM">到时候想问问的事，从你的角度写，比如：她下午考完四级了，问问感觉怎么样</待关心>，时间写那件事结束、适合问的时候（现在是 ' + charNowText(char) + '）。只记真的值得关心的事，不用每次都写。');
   out.push('聊天里你第一次说出关于自己的新细节（喜欢或讨厌的东西、习惯、过去的经历、家里的事……），而人设和下面「你补充过的自己」里都没有时，在全部消息最后另起一行写 <补人设>一句话写清这个细节</补人设>，以后一直和它保持一致。很少用，只记真正新的、具体的细节。');
   // 防复读：最近几条的开头
-  var hist = chatHistories[char.id] || [], heads = [];
-  for (var i = hist.length - 1; i >= 0 && heads.length < 8; i--) {
+  var hist = chatHistories[char.id] || [], heads = [], samples = 0;
+  for (var i = hist.length - 1; i >= 0 && samples < 8; i--) {
     var m = hist[i];
-    if (m.role !== 'assistant' || m.recalled || m.pat || m.note || m.action || !m.content || m.sticker || m.textImg) continue;
+    if (m.role !== 'assistant' || m.recalled || m.pat || m.note || m.action || m.forward || m.callLog || m.file || m.imgSrc || m.privateCard || !m.content || m.sticker || m.textImg) continue;
     var h = String(m.content).replace(actionRe(), '').trim().slice(0, 6);
-    if (h && heads.indexOf(h) < 0) heads.push(h);
+    if (!h) continue;
+    samples++;
+    if (heads.indexOf(h) < 0) heads.push(h);
   }
-  if (heads.length >= 3) out.push('你最近几条是这样开头的：' + heads.map(function(h) { return '「' + h + '…」'; }).join('') + '。这次换个开头和说法，别重复自己的口头禅和句式；语音、表情包、照片、撤回这些偶尔用、换着用，不要总是同一种。');
+  if (samples >= 3) out.push('你最近几条是这样开头的：' + heads.map(function(h) { return '「' + h + '…」'; }).join('') + '。这次换个开头和说法，别重复自己的口头禅和句式；语音、表情包、照片、撤回这些偶尔用、换着用，不要总是同一种。');
   return out;
 }
 

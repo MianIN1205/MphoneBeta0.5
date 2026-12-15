@@ -166,6 +166,7 @@ function memAdd(char, data) {
     return memCos(tv, memTokens(m.text)) > (data.dupAt || 0.85);
   });
   if (dup) {
+    if (data.replyChanges) replyTrackMemory(data.replyChanges, dup, false);
     if (data.updates && dup.source === "self") dup.updates = data.updates;
     if (!data.time && !data.preserveDuplicateTime) dup.time = Date.now();
     if (MEM_TYPE_RANK[type] > MEM_TYPE_RANK[dup.type]) { dup.type = type; delete dup.expires; }
@@ -180,6 +181,7 @@ function memAdd(char, data) {
   if (data.from) m.from = String(data.from).slice(0, 20);
   memSetTags(m, data);
   if (type === 'short') m.expires = Date.now() + cfg.shortDays * MEM_DAY;
+  if (data.replyChanges) replyTrackMemory(data.replyChanges, m, true);
   (memStore[char.id] = memStore[char.id] || []).push(m);
   if (!data.deferSave) saveMemStore();
   if (type !== 'short' && !data.noMilestone) setTimeout(function() { memMaybeMilestone(char); }, 0);
@@ -414,15 +416,24 @@ function memAgo(t) {
   var d = Math.floor((Date.now() - t) / MEM_DAY);
   return d <= 0 ? '今天' : d === 1 ? '昨天' : d < 30 ? d + ' 天前' : Math.floor(d / 30) + ' 个月前';
 }
-function memQueryOf(hist) {
-  var recent = (hist || []).slice(-8).filter(function(m) {
-    return !m.recalled && !m.note && !m.action && !m.cal;
+// 只用本人说的内容联想。通话记录和合并转发仍由聊天上下文完整呈现。
+function memSpeechWindow(hist) {
+  var recent = (hist || []).slice(-8), speech = [];
+  recent.forEach(function(m) {
+    if (m.callLog || m.forward) { speech.length = 0; return; }
+    if (m.recalled || m.note || m.action || m.cal || m.narr || m.pat || m.privateCard ||
+        m.game || m.play || m.file || m.sticker || m.textImg || m.imgSrc) return;
+    var text = m.voice ? m.transcript : m.content;
+    if (typeof text === 'string' && text.trim()) speech.push({ role: m.role, text: text.trim() });
   });
+  return speech;
+}
+function memQueryOf(hist) {
+  var recent = memSpeechWindow(hist);
   var lastUser = recent.map(function(m) { return m.role; }).lastIndexOf('user');
   if (lastUser < 0) return '';
-  var latest = msgTextForAI(recent[lastUser]);
-  // 短句保留前文以理解指代，连续主动消息不参与查询。
-  if (latest.trim().length < 5) return recent.slice(Math.max(0, lastUser - 2), lastUser + 1).map(msgTextForAI).join('\n');
+  var latest = recent[lastUser].text;
+  if (latest.length < 5) return recent.slice(Math.max(0, lastUser - 2), lastUser + 1).map(function(m) { return m.text; }).join('\n');
   return latest;
 }
 
@@ -434,7 +445,7 @@ function memChosen(char, hist) {
   var timeline = memTimeline(char.id).slice(-MEM_TL_MAX);
   var current = memCurrent(char.id);
   var precious = current.filter(function(m) { return m.type === 'precious' && !m.tl; }).sort(function(a, b) { return a.time - b.time; }).slice(-12);
-  var moods = memMoodsOf((hist || []).slice(-4).filter(function(m) { return m.role === 'user'; }).map(function(m) { return typeof m.content === 'string' ? m.content : ''; }).join('\n'));
+  var moods = memMoodsOf(memSpeechWindow((hist || []).slice(-4)).filter(function(m) { return m.role === 'user'; }).map(function(m) { return m.text; }).join('\n'));
   var rec = memRecall(char, memQueryOf(hist), cfg.topK, { skipPrecious: true, moods: moods });
   var changes = current.filter(function(m) { return m.updates && m.type === 'long' && !m.tl && m.scene !== 'drama'; })
     .sort(function(a,b) { return b.time - a.time; }).slice(0, 4);
@@ -551,20 +562,29 @@ function memTagAttrs(s) {
 }
 var MEM_TYPE_BY_NAME = { '短期': 'short', '长期': 'long', '珍贵': 'precious' };
 // scene：'drama' = 在剧情窗口里记下的
-function memExtractTags(char, raw, scene, history) {
+// 可搜索的历史还包括转发内容。只有本人发言能作为长期更正或当日原话的依据。
+function memOwnStatement(m) {
+  if (!m || m.role !== 'user' || m.recalled || m.callLog || m.forward || m.note || m.action ||
+      m.narr || m.cal || m.game || m.play || m.pat || m.privateCard || m.whisperChat ||
+      m.file || m.sticker || m.imgSrc || m.textImg) return '';
+  var text = m.voice ? m.transcript : m.content;
+  if (typeof text !== 'string' || /^\s*【转发聊天记录】/.test(text)) return '';
+  return text.trim();
+}
+function memExtractTags(char, raw, scene, history, changes) {
   var cfg = memCfgOf(char), dailyCount = 0;
   return String(raw || '').replace(MEM_TAG_RE, function(_, attrs, text) {
     var a = memTagAttrs(attrs), tn = String(a['类型'] || '').trim(), tl = tn === '时间线', type = tl ? 'long' : (MEM_TYPE_BY_NAME[tn] || 'long');
     if (!char || !cfg.on || !cfg.write || (scene === 'feed' && !cfg.feed)) return '';
     if (tn === '当天') {
-      if (!char.isGroup && scene === 'chat' && history && dailyCount++ < 2) memDayAddFromReply(char, history, a['时间'], text);
+      if (!char.isGroup && scene === 'chat' && history && dailyCount++ < 2) memDayAddFromReply(char, history, a['时间'], text, changes);
     } else if (cfg.types[type]) {
       var updates = null;
       if (a['更正'] && a['依据'] && scene === 'chat' && !char.isGroup && tn === '长期' && history) {
         var evidence = a['依据'].trim();
         var confirmed = evidence.length >= 3 && history.slice(chatCurrentTurnStart(history)).some(function(m) {
           if (m.role !== 'user' || m.recalled || m.note) return false;
-          var statement = String(m.transcript || m.content || '');
+          var statement = memOwnStatement(m);
           var temporary = /今天|今晚|这次|这一次|暂时|临时|破例|开玩笑|假如|如果/.test(statement);
           var ongoing = /以后|今后|从现在起|从今天起|往后|一直|长期|再也/.test(statement);
           return statement.includes(evidence) && (!temporary || ongoing);
@@ -575,7 +595,7 @@ function memExtractTags(char, raw, scene, history) {
         if (prior && memFactKey(prior.text) !== memFactKey(text)) updates = prior.id;
       }
       if (a['更正'] && !updates) return '';
-      memAdd(char, { type: type, text: text, updates: updates, source: scene === 'feed' ? 'feed' : 'self', scene: scene,
+      memAdd(char, { replyChanges: changes, type: type, text: text, updates: updates, source: scene === 'feed' ? 'feed' : 'self', scene: scene,
         emo: a['情绪'], emoW: a['强度'], cues: a['线索'], links: a['联想'], tl: tl, when: a['时间'], exactOnly: scene === 'chat' || scene === 'drama' });
     }
     return '';

@@ -497,10 +497,13 @@ function switchAlt(m, dir) {
     showToast('图片生成中，请稍后切换版本', 'plain');
     return;
   }
+  var owner = charOfHistory(hist);
+  applyReplyChanges(owner, m, true);
   m.alts[m.altIdx] = cloneGroup(g.msgs);
   var group = cloneGroup(m.alts[to]);
   group[0].alts = m.alts;
   group[0].altIdx = to;
+  applyReplyChanges(owner, group[0], false);
   hist.splice(g.start, g.msgs.length);
   Array.prototype.push.apply(hist, group);
   saveHistories();

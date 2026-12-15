@@ -142,7 +142,7 @@ function historyCorrectingTopic(question) {
 
 function historyPlainText(message) {
   if (message.recalled || message.note || message.whisperChat || message.narr || message.action || message.pat ||
-      message.imgSrc || message.textImg || message.file || message.sticker || message.privateCard || message.play || message.cal) return '';
+      message.callLog || (message.imgSrc && !message.forward) || message.textImg || message.file || message.sticker || message.privateCard || message.play || message.cal) return '';
   return String((message.voice ? message.transcript : message.content) || '').trim();
 }
 
@@ -153,7 +153,7 @@ function chatTextRecall(fullHistory, history) {
   var last = fullHistory.length - 1;
   if (last < 0 || fullHistory[last].role !== 'user') return null;
   var start = last;
-  while (start > 0 && fullHistory[start - 1].role === 'user') start--;
+  while (start > 0 && fullHistory[start - 1].role === 'user' && !fullHistory[start - 1].callLog) start--;
   var turn = fullHistory.slice(start), query = turn.map(historyPlainText).join(' ').trim().slice(-180);
   if (!HISTORY_TEXT_REFERENCE.test(query) || historyCorrectingTopic(query) || historyQueryKind(query) ||
       turn.some(function(m) { return !m.recalled && m.quote && m.quote.ref; })) return null;

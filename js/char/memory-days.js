@@ -30,11 +30,11 @@ function memDayDraft(book, date) {
 
 function memDayRule(char, history) {
   var cfg = memCfgOf(char), last = history[history.length - 1];
-  if (!cfg.on || !cfg.write || !last || last.callLog || last.role !== 'user') return '';
+  if (!cfg.on || !cfg.write || !last || !memOwnStatement(last)) return '';
   return '【相处记录】今天是 ' + memDayKey(Date.now()) + '。用户这轮讲的真实小事或共同经历，可在回复后附最多两条 <记忆 类型="当天" 时间="YYYY-MM-DD">{"记录":"具体人名、物件、经过或感受","原话":"逐字摘录本轮用户消息"}</记忆>。填事情发生日，旧事日期不明不写。略过寒暄、猜测和已记过的细节。';
 }
 
-function memDayAddFromReply(char, history, date, raw) {
+function memDayAddFromReply(char, history, date, raw, changes) {
   if (!memDayValid(date)) return;
   var detail;
   try { detail = JSON.parse(raw); } catch (_) { return; }
@@ -42,13 +42,14 @@ function memDayAddFromReply(char, history, date, raw) {
   var text = detail.记录.trim().slice(0, 360), quote = detail.原话.trim();
   if (!text || quote.length < 2 || quote.length > 220) return;
   var source = null;
-  for (var i = history.length - 1; i >= 0 && history[i].role === 'user'; i--) {
-    if (historyPlainText(history[i]).includes(quote)) { source = history[i]; break; }
+  for (var i = history.length - 1; i >= 0 && history[i].role === 'user' && !history[i].callLog; i--) {
+    if (memOwnStatement(history[i]).includes(quote)) { source = history[i]; break; }
   }
   if (!source) return;
   var book = memDayBook(char), day = memDayDraft(book, date);
   if (day.notes.some(function(note) { return note.text === text || (note.quote === quote && note.ref === source.historyRef); })) return;
   day.notes.push({ text: text, quote: quote, ref: historyMessageRef(source), time: source.time || Date.now() });
+  if (changes) changes.push({kind:'day', date:date, index:day.notes.length - 1, before:null, after:replyCopy(day.notes[day.notes.length - 1])});
   book.days[date] = day;
   saveMemDays(char, book);
 }
@@ -57,8 +58,8 @@ function memDayRecall(char, history, included) {
   var last = history[history.length - 1];
   if (!last || last.callLog || last.role !== 'user') return '';
   var start = history.length - 1;
-  while (start > 0 && history[start - 1].role === 'user') start--;
-  var query = history.slice(start).map(historyPlainText).join(' ').trim().slice(-240);
+  while (start > 0 && history[start - 1].role === 'user' && !history[start - 1].callLog) start--;
+  var query = history.slice(start).map(memOwnStatement).join(' ').trim().slice(-240);
   if (!query || historyCorrectingTopic(query)) return '';
   var explicit = query.match(/(?:(\d{4})[-年])?(\d{1,2})[-月](\d{1,2})(?:日|号)?/);
   var expected = explicit ? (explicit[1] ? explicit[1] + '-' : '') + String(explicit[2]).padStart(2, '0') + '-' + String(explicit[3]).padStart(2, '0') : '';

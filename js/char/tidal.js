@@ -24,8 +24,11 @@ function twilightUserMessages(hist) {
   var out = [];
   for (var i = hist.length - 1; i >= 0 && out.length < TIDAL_WINDOW; i--) {
     var message = hist[i];
-    if (message.role !== 'user' || userMsgHiddenFromChar(message)) continue;
-    var content = message.transcript || message.content;
+    if (message.callLog || message.forward) break;
+    if (message.role !== 'user' || userMsgHiddenFromChar(message) || message.recalled ||
+        message.note || message.action || message.cal || message.narr || message.pat || message.privateCard ||
+        message.game || message.play || message.file || message.sticker || message.textImg || message.imgSrc) continue;
+    var content = message.voice ? message.transcript : message.content;
     if (typeof content !== 'string' || !content.trim()) continue;
     // 离开较久后重新观察，避免昨天的节奏被当成此刻的状态。
     if (out.length && message.time && out[0].time - message.time >= TIDAL_BREAK_HOURS * 3600000) break;

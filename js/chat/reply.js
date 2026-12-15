@@ -44,17 +44,22 @@ function replySeparators(text) {
   return String(text || '').split(/(```[\s\S]*?(?:```|$))/).map(function(part, i) {
     if (i % 2) return part;   // 代码块不动
     part = part.replace(/\x60?(?:\\?[|｜¦][ \t]*){3,}\x60?/g, '|||');
-    // 模型经常只写 || 分条：行首恰好 2 个竖线（后面不紧跟第 3 个）也当分隔符
-    part = part.replace(/(^|\n)[ \t]*(?:\\?[|｜¦]){2}(?![|｜¦])[ \t]*/gm, '$1|||');
-    // 行内漏写一根竖线时，只处理中文对话，保留代码、链接和成对的剧透标记。
+    // 保留代码、链接和成对剧透，识别漏写一根竖线的对话。
     return part.split(/(\x60[^\x60\n]*\x60|https?:\/\/\S+|<[^>]+>)/g).map(function(chunk, j) {
       if (j % 2) return chunk;
-      return chunk.replace(/([^|｜¦\s])(?:[|｜¦]{2})(?=[ \t]*[\u3400-\u9fff\u3040-\u30ff“「])/g, function(all, prev, at) {
-        var line = chunk.slice(chunk.lastIndexOf('\n', at) + 1, at + 1);
-        if (!/[\u3400-\u9fff\u3040-\u30ff]/.test(line)) return all;
-        if (/(?:^|\s)\|\|[^|\n]*$/.test(line)) return all;
-        return prev + '|||';
-      });
+      return chunk.split('\n').map(function(line) {
+        // 两侧都有正文、两处分隔符内外都有空格时，按连续三段对话处理。
+        var multi = /\S[ \t]+[|｜¦]{2}[ \t]+[^|｜¦\n]*\S[ \t]+[|｜¦]{2}[ \t]+\S/.test(line);
+        if (!multi && /(?:^|\s)[|｜¦]{2}[^|｜¦\n]+[|｜¦]{2}(?=\s|$|[，。！？])/.test(line)) return line;
+        if (/^\s*(?:\\?[|｜¦]){2}(?![|｜¦])/.test(line)) return line.replace(/^\s*(?:\\?[|｜¦]){2}\s*/, '|||');
+        if (/[=;{}]|&&|\b(?:if|return|while|const|let|var)\b/.test(line)) return line;
+        return line.replace(/([^|｜¦\s])([ \t]*)[|｜¦]{2}(?![|｜¦])([ \t]*)(?=\S)/g, function(all, prev, before, after, pos) {
+          var left = line.slice(0, pos + 1), right = line.slice(pos + all.length);
+          if (!/[\u3400-\u9fff\u3040-\u30ff]/.test(line) &&
+              !(/[A-Za-z]{2,}[.!?]?$/.test(left) && /^[A-Z][a-z]/.test(right))) return all;
+          return prev + '|||';
+        });
+      }).join('\n');
     }).join('');
   }).join('');
 }
@@ -109,8 +114,122 @@ function splitReplyParts(text) {
   });
   return parts.map(function(part) { return part.trim(); }).filter(Boolean);
 }
+// 每个回复版本只保存这次写入的差异。旧消息没有差异时不推测、不清理。
+function replyCopy(value) {
+  return value == null ? null : JSON.parse(JSON.stringify(value));
+}
+function replySame(a, b) {
+  return JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
+}
+function replyMemoryValue(m) {
+  if (!m) return null;
+  var record = Object.assign({}, m);
+  // 向量可重建，读取次数与同步标记独立于回复内容。
+  ['emb', 'embModel', 'replyHits', 'lastReplyAt'].forEach(function(k) { delete record[k]; });
+  return replyCopy(record);
+}
+function replyTrackMemory(changes, m, isNew) {
+  if (!changes || changes.some(function(d) { return d.kind === 'memory' && d.id === m.id; })) return;
+  changes.push({kind:'memory', id:m.id, before:isNew ? null : replyMemoryValue(m)});
+}
+function replyStateStart(char) {
+  return replyCopy({emoState:char.emoState, intimacy:char.intimacy, selfFacts:char.selfFacts || [], followUps:char.followUps || []});
+}
+function replyStateFinish(char, before, changes) {
+  changes.forEach(function(d) {
+    if (d.kind === 'memory') d.after = replyMemoryValue((memStore[char.id] || []).find(function(m) { return m.id === d.id; }));
+  });
+  ['emoState', 'intimacy'].forEach(function(k) {
+    if (!replySame(before[k], char[k])) changes.push({kind:k, before:before[k] || null, after:replyCopy(char[k])});
+  });
+  ['selfFacts', 'followUps'].forEach(function(k) {
+    var prev = before[k], next = char[k] || [];
+    function key(v) { return k === 'selfFacts' ? v : v.id; }
+    prev.forEach(function(v, i) {
+      if (!next.some(function(x) { return key(v) === key(x); })) changes.push({kind:k, before:v, after:null, index:i});
+    });
+    next.forEach(function(v, i) {
+      if (!prev.some(function(x) { return key(v) === key(x); })) changes.push({kind:k, before:null, after:replyCopy(v), index:i});
+    });
+  });
+}
+// 只在当前值仍等于版本写入值时切换，保留后续手动编辑。
+function applyReplyChanges(char, message, undo, temporary) {
+  if (!char || !message || !Array.isArray(message.replyChanges)) return;
+  var changes = message.replyChanges.slice();
+  if (undo) changes.reverse();
+  changes.forEach(function(d) {
+    if (d.detached) return;
+    var from = undo ? d.after : d.before, to = undo ? d.before : d.after;
+    var k = d.kind, list, at;
+    function conflict() { if (!temporary) d.detached = true; }
+    if (k === 'emoState' || k === 'intimacy') {
+      if (!replySame(char[k], from)) return conflict();
+      if (to) char[k] = replyCopy(to);
+      else delete char[k];
+      return;
+    }
+    if (k === 'memory') {
+      list = memStore[char.id] || (memStore[char.id] = []);
+      at = list.findIndex(function(m) { return m.id === d.id; });
+      if (!replySame(replyMemoryValue(list[at]), from)) return conflict();
+      if (!to) { if (at >= 0) list.splice(at, 1); }
+      else if (at >= 0) {
+        var old = list[at], restored = replyCopy(to);
+        ['emb','embModel','replyHits','lastReplyAt'].forEach(function(key) {
+          if (old[key] !== undefined) restored[key] = old[key];
+        });
+        list[at] = restored;
+      } else if (!list.some(function(m) { return m.text === to.text && m.scene === to.scene && !!m.tl === !!to.tl; })) list.push(replyCopy(to));
+      else return conflict();
+      return;
+    }
+    if (k === 'day') {
+      if (!memDayValid(d.date)) return;
+      var book = memDays[char.id] || (memDays[char.id] = { days:{}, periods:[] });
+      var day = book.days[d.date] || (book.days[d.date] = {notes:[]});
+      list = day.notes;
+      at = list.findIndex(function(n) { return replySame(n, d.after); });
+      if (at >= 0 && at < (day.reviewed || 0)) return conflict();
+    } else if (k === 'selfFacts' || k === 'followUps') {
+      list = char[k] || (char[k] = []);
+      var value = from || to;
+      at = list.findIndex(function(x) { return k === 'selfFacts' ? x === value : x.id === value.id; });
+    } else return;
+    if (!replySame(list[at], from)) return conflict();
+    if (to) list.splice(d.index, 0, replyCopy(to));
+    else if (at >= 0) list.splice(at, 1);
+  });
+  if (!temporary) {
+    if (changes.some(function(d) { return d.kind === 'memory'; })) saveMemStore();
+    if (changes.some(function(d) { return d.kind === 'day'; })) saveMemDays(char, memDayBook(char));
+    saveCharList();
+  }
+}
+
+// 重抽请求期间旧版仍在存档中。只在同步拼接提示词时临时移开旧版的变化。
+function buildReplyContext(idx, hist, session) {
+  var pending = pendingRegenerations.get(hist), first = pending && pending.messages[0];
+  if (!first || !first.replyChanges) return buildMsgs(idx, hist, session);
+  var char = charList[idx], id = char.id, memories = memStore[id], days = memDays[id];
+  var fields = ['selfFacts','followUps','emoState','intimacy'], original = {};
+  memList(id);
+  memories = memStore[id];
+  try {
+    fields.forEach(function(k) { original[k] = char[k]; if (Array.isArray(char[k])) char[k] = char[k].slice(); });
+    memStore[id] = (memories || []).slice();
+    if (days) memDays[id] = replyCopy(days);
+    applyReplyChanges(char, first, true, true);
+    return buildMsgs(idx, hist, session);
+  } finally {
+    fields.forEach(function(k) { if (original[k] === undefined) delete char[k]; else char[k] = original[k]; });
+    if (memories) memStore[id] = memories; else delete memStore[id];
+    if (days) memDays[id] = days; else delete memDays[id];
+  }
+}
+
 function replyTakeTags(char, text) {
-  REPLY_TAGS.forEach(function(t) { if (t.take && typeof window[t.take] === 'function') text = window[t.take](char, text); });
+  REPLY_TAGS.forEach(function(t) { if (t.take && t.take !== 'lifeTakeTags' && typeof window[t.take] === 'function') text = window[t.take](char, text); });
   return text;
 }
 
@@ -160,22 +279,17 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   // 内置助手的操作块（添加世界书、改样式…）单独成为确认卡片
   var actions = [];
   if (typeof extractAssistantActions === 'function') raw = extractAssistantActions(hist, raw, actions);
-  // 角色悄悄记下的记忆：存进记忆库，不显示
+  // 先分离标签，待确认本次有可交付消息后再执行。
+  var memories = [], life = [], emotions = [];
+  if (sc) raw = raw.replace(/<(待关心|已关心|补人设)(?:\s[^>]*)?>([\s\S]*?)(?:<\/\1>|$)/g, function(tag) { life.push(tag); return ''; });
   if (typeof memExtractTags === 'function') {
-    var hc = charOfHistory(hist);
-    raw = memExtractTags(hc, raw, hc && dramaHistories[hc.id] === hist ? 'drama' : 'chat', hist);
+    raw = raw.replace(MEM_TAG_RE, function(tag) { memories.push(tag); return ''; });
   }
-  // v0.5 暮色感知：从回复中提取情绪标签 → 推动情绪状态机
   var twilightPrivate = sc && !sc.builtinAssistant && !sc.isGroup && chatHistories[sc.id] === hist;
   if (twilightPrivate && typeof emoExtractTag === 'function') {
-    var plainReply = emoExtractTag(sc, raw);
-    // 没写情绪标签时，保留已有的正文回退。
-    if (plainReply === raw) {
-      var guessedEmotion = emoGuessFromText(plainReply);
-      if (guessedEmotion) emoMerge(sc, guessedEmotion, 2);
-    }
-    raw = plainReply;
+    raw = raw.replace(EMO_TAG_RE, function(tag) { emotions.push(tag); return ''; });
   }
+  var moodText = raw;
   // 聊天窗口关了动描：新回复里 *星号* 包住的动作描写直接去掉（已经存下的消息不动）
   var rc = charOfHistory(hist);
   if (rc && headStatus && chatHistories[rc.id] === hist) {
@@ -229,6 +343,21 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   var pc = charOfHistory(hist);
   if (patBack && pc && chatHistories[pc.id] === hist && Object.assign({}, DEFAULT_CHAT_CFG, pc.chatCfg || {}).patOn) added.push({ role: 'assistant', content: '', pat: 'user', time: now });
   // ── 第三阶段：写入记录、渲染、触发后续动作 ──
+  var changes = [], stateBefore = null;
+  if (added.length && sc) {
+    var pending = pendingRegenerations.get(hist);
+    if (pending) applyReplyChanges(sc, pending.messages[0], true);
+    stateBefore = replyStateStart(sc);
+    if (life.length) lifeTakeTags(sc, life.join('\n'));
+    if (memories.length) memExtractTags(sc, memories.join('\n'), sDrama ? 'drama' : 'chat', hist, changes);
+    if (twilightPrivate && typeof emoExtractTag === 'function') {
+      if (emotions.length) emoExtractTag(sc, emotions.join('\n'));
+      else {
+        var guessedEmotion = emoGuessFromText(moodText);
+        if (guessedEmotion) emoMerge(sc, guessedEmotion, 2);
+      }
+    }
+  }
   if (firstMeta && added[0]) Object.assign(added[0], firstMeta);
   added.forEach(function(m) {
     hist.push(m);
@@ -246,6 +375,10 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
       lastStatusMsg.statusLined = false;
     }
     saveCharList();
+  }
+  if (stateBefore) {
+    replyStateFinish(sc, stateBefore, changes);
+    if (changes.length) added[0].replyChanges = changes;
   }
   if ((status || (systemStatus && added.length)) && typeof refreshStatusPanel === 'function') refreshStatusPanel();
   // 照片、配图：生图模式下排队画出来（画好前先是文字图片）
@@ -687,7 +820,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     if (typeof cotModeFor === 'function') cfg.cot = cotModeFor(replyChar, !isChatView);   // 这个角色这个窗口的思考方式（llm.js 的 llmThinkOff 看它）
     // 群聊开了「成员各用自己的模型」：一个个人单独问一遍，拼成一段再按「名字：」拆（js/chat/group.js）
     if (isGrp && isChatView && typeof groupSoloOn === 'function' && groupSoloOn(replyChar)) return groupSoloText(replyChar, hist, ctrl.signal, webPage);
-    var msgs = buildMsgs(replyCharIdx, hist, historySession);
+    var msgs = buildReplyContext(replyCharIdx, hist, historySession);
     if (webPage) msgs.push.apply(msgs, webPage);
     var currentTurn = hist.slice(chatCurrentTurnStart(hist));
     var records = historyQuotes(hist, currentTurn);
@@ -808,8 +941,7 @@ function regenerateLast() {
     return;
   }
   var first = g.msgs[0];
-  var alts = first.alts ? first.alts.slice() : [cloneGroup(g.msgs)];
-  if (first.alts) alts[first.altIdx] = cloneGroup(g.msgs);
+  var alts = first.alts ? first.alts.slice() : [];
   var oldGroup = g.msgs;
   var preceding = hist[g.start - 1];
   pendingRegenerations.set(hist, {start:g.start, previous:preceding, messages:oldGroup});
@@ -828,6 +960,7 @@ function regenerateLast() {
     if (!added.length) {
       restoreOriginal();
     } else {
+      alts[first.alts ? first.altIdx : 0] = cloneGroup(oldGroup);
       alts.push(cloneGroup(added));
       added[0].alts = alts;
       added[0].altIdx = alts.length - 1;

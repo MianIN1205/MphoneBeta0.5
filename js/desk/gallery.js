@@ -61,7 +61,7 @@ function galleryItems() {
       (x[0] || []).forEach(function(m) {
         if (m.imgSrc && !m.recalled) (m.images && m.images.length ? m.images : [{ src: m.imgSrc }]).forEach(function(photo, pi) {
           items.push({ src: photo.src, who: c.id, time: m.time || 0, label: '与 ' + name + ' 的' + x[1],
-            kind: x[1] === '剧情' ? 'drama' : 'chat', charId: c.id, refId: 'g:' + c.id + ':' + (m.time || 0) + ':' + pi });
+            owner: m, pi: pi, kind: x[1] === '剧情' ? 'drama' : 'chat', charId: c.id, refId: 'g:' + c.id + ':' + (m.time || 0) + ':' + pi });
         });
       });
     });
@@ -70,14 +70,14 @@ function galleryItems() {
     var a = p.author || {};
     var who = a.type === 'char' ? a.id : 'me';
     var label = (a.name || '') + ' 的动态';
-    (p.images || []).forEach(function(src, pi) { items.push({ src: src, who: who, time: p.time || 0, label: label, kind: 'feed', postId: p.id, refId: 'g:feed:' + p.id + ':' + pi }); });
+    (p.images || []).forEach(function(src, pi) { items.push({ src: src, who: who, time: p.time || 0, label: label, owner: p, pi: pi, kind: 'feed', postId: p.id, refId: 'g:feed:' + p.id + ':' + pi }); });
     (p.textImgs || []).forEach(function(t) { items.push({ text: t, who: who, time: p.time || 0, label: label }); });
   });
   loadFavs().forEach(function(f) {
     var au = typeof f.author === 'string' ? f.author : (f.author && f.author.name) || '';
     var who = byName[au] || '';
     if (!who && f.source) Object.keys(byName).some(function(n) { if (f.source.indexOf(n) >= 0) { who = byName[n]; return true; } });
-    (f.images || []).forEach(function(src) { items.push({ src: src, who: who, fav: true, time: f.savedAt || f.time || 0, label: '收藏' + (f.source ? ' · ' + f.source : ''), kind: 'fav', favId: f.id, refId: f.refId || ('g:fav:' + f.id) }); });
+    (f.images || []).forEach(function(src, pi) { items.push({ pi: pi, onlyFav: f.images.length === 1 && !f.text && !f.file, src: src, who: who, fav: true, time: f.savedAt || f.time || 0, label: '收藏' + (f.source ? ' · ' + f.source : ''), kind: 'fav', favId: f.id, refId: f.refId || ('g:fav:' + f.id) }); });
   });
   return items.sort(function(a, b) { return b.time - a.time; });
 }
@@ -105,20 +105,52 @@ function galleryAuthor(it) {
   return c ? (c.charAlias || c.charName || '') : '';
 }
 function galleryRemove(it) {
-  if (it.kind === 'fav') { if (typeof removeFav === 'function') removeFav(it.favId); return; }
+  var idx = it.pi;
+  function stale() { showToast('图片或分组已变化，已保留原记录，请重新查看。', 'plain'); }
+  if (!Number.isInteger(idx) || idx < 0 || !it.src) return stale();
+  if (it.kind === 'fav') {
+    var favs = loadFavs(), matches = favs.filter(function(f) { return f.id === it.favId; });
+    var fav = matches[0];
+    if (!it.favId || matches.length !== 1 || !fav.images || fav.images[idx] !== it.src) return stale();
+    if (fav.images.length === 1 && !fav.text && !fav.file) {
+      if (!it.onlyFav) return stale();
+      favs.splice(favs.indexOf(fav), 1);
+    } else fav.images.splice(idx, 1);
+    saveFavs(favs);
+    refreshMineEntries();
+    return;
+  }
   if (it.kind === 'feed') {
-    var post = feedPosts.filter(function(p) { return p.id === it.postId; })[0];
-    if (post) { post.images = (post.images || []).filter(function(s) { return s !== it.src; }); saveFeed(); if (typeof renderFeed === 'function') renderFeed(); }
+    var post = it.owner;
+    if (!post || !feedPosts.includes(post) || !post.images || post.images[idx] !== it.src) return stale();
+    post.images.splice(idx, 1);
+    saveFeed();
+    if (typeof renderFeed === 'function') renderFeed();
     return;
   }
   var hist = it.kind === 'drama' ? dramaHistories[it.charId] : chatHistories[it.charId];
-  if (!hist) return;
+  if (!hist || !hist.includes(it.owner)) return stale();
   for (var i = 0; i < hist.length; i++) {
     var m = hist[i];
-    if ((m.time || 0) !== it.time) continue;
-    var photos = typeof chatMessagePhotos === 'function' ? chatMessagePhotos(m) : (m.imgSrc ? [{ src: m.imgSrc }] : []);
-    if (!photos.some(function(ph) { return ph.src === it.src; })) continue;
-    var left = photos.filter(function(ph) { return ph.src !== it.src; });
+    if (m !== it.owner) continue;
+    var photos = chatMessagePhotos(m);
+    if (m.recalled || !photos[idx] || photos[idx].src !== it.src) return stale();
+    var left = photos.slice();
+    left.splice(idx, 1);
+    if (m.forward) {
+      var counts = m.forward.counts, lines = m.forward.lines, total = 0, group = -1;
+      if (!Array.isArray(counts) || !Array.isArray(lines) || counts.length !== lines.length) return stale();
+      for (var j = 0; j < counts.length; j++) {
+        if (!Number.isSafeInteger(counts[j]) || counts[j] < 0 || typeof lines[j] !== 'string') return stale();
+        total += counts[j];
+        if (group < 0 && idx < total) group = j;
+      }
+      if (total !== photos.length || group < 0) return stale();
+      var n = --counts[group];
+      lines[group] = lines[group].replace(/\[图片(?: · \d+ 张)?\]$/, n > 1 ? '[图片 · ' + n + ' 张]' : n ? '[图片]' : '[图片已删除]');
+      m.content = '【转发聊天记录】\n' + (m.forward.title || '') + '\n' + lines.join('\n');
+    }
+    if (Array.isArray(m.photoNotes)) m.photoNotes.splice(idx, 1);
     if (!left.length) {
       if (!m.content || /^\[图片消息/.test(m.content)) hist.splice(i, 1);
       else { delete m.imgSrc; delete m.images; }
@@ -151,7 +183,7 @@ function renderGallery() {
       cell.className = 'gallery-cell';
       cell.style.backgroundImage = 'url(' + it.src + ')';
       cell.addEventListener('click', function() {
-        openImgViewer(it.src, { source: it.label, author: galleryAuthor(it), noFav: it.fav, refId: it.refId, onDelete: function() { galleryRemove(it); renderGallery(); } });
+        openImgViewer(it.src, { source: it.label, author: galleryAuthor(it), noFav: it.fav, delText: it.onlyFav ? "这是这条收藏的唯一内容，删除图片会同时移除这条收藏。确定删除？" : "", refId: it.refId, onDelete: function() { galleryRemove(it); renderGallery(); } });
       });
     }
     cell.title = it.label + (it.time ? ' · ' + deskDateText(it.time) : '');

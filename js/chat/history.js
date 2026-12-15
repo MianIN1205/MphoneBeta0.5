@@ -11,7 +11,7 @@ function getDramaHistory(idx) { var k = charKey(idx); if (!dramaHistories[k]) dr
 var lastChatRequestMedia = new WeakMap();
 function chatCurrentTurnStart(history) {
   var start = history.length;
-  while (start > 0 && history[start - 1].role === 'user') start--;
+  while (start > 0 && history[start - 1].role === 'user' && !history[start - 1].callLog) start--;
   return start;
 }
 function chatMessagePhotos(message) {
@@ -33,6 +33,7 @@ function stripMsg(m, skipAlts) {
     });
     o.altIdx = m.altIdx;
   }
+  if (m.replyChanges) o.replyChanges = replyCopy(m.replyChanges);
   if (m.historyRef) o.historyRef = m.historyRef;
   if (m.photoNotes) o.photoNotes = m.photoNotes;
   return o;
