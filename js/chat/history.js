@@ -49,7 +49,11 @@ function saveHistories() {
       var history = all[k];
       var pending = pendingRegenerations.get(history);
       var snapshot = history.map(function(m) { return stripMsg(m); });
-      if (pending && history[pending.start - 1] === pending.previous) {
+      if (pending && pending.fromHistory) {
+        var pos = pending.previous ? history.indexOf(pending.previous) + 1 : 0;
+        if (!pos && pending.previous) pos = Math.min(pending.start, snapshot.length);
+        snapshot = snapshot.slice(0, pos).concat(pending.messages.map(function(m) { return stripMsg(m); }), pending.delivering ? [] : snapshot.slice(pos));
+      } else if (pending && history[pending.start - 1] === pending.previous) {
         snapshot.splice(pending.start, 0, ...pending.messages.map(function(m) { return stripMsg(m); }));
       }
       out[k] = snapshot;

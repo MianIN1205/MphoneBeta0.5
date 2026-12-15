@@ -24,17 +24,52 @@ function deleteRound(listId, m) {
   });
 }
 
-// 从这里重新生成：删掉这一轮回复和之后的所有消息，再请 TA 重新回复这一轮
+// 从这里重新生成：等待时存档仍保留原分支，提交新回复才替换。
 function regenerateFrom(listId, m) {
   if (genHere()) { showToast('正在回复中', 'error'); return; }
-  var hist = histOfList(listId), g = replyGroupOf(hist, m);
-  if (!g) return;
-  var after = hist.length - g.start;
-  openConfirm('从这一轮重新生成？这一轮回复和之后的 ' + after + ' 条消息都会删掉', function() {
-    hist.splice(g.start);
-    saveHistories();
-    renderRoomLists(openingChatCharIdx);
-    sendMsg('', true);
+  var hist = histOfList(listId), g = replyGroupOf(hist, m), owner = charOfHistory(hist);
+  if (!g || !owner || m.role !== 'assistant') return;
+  var tail = hist.slice(g.start);
+  openConfirm('从这一轮重新生成？成功后会替换从这轮开始的 ' + tail.length + ' 条消息，并撤销其中可追溯的记忆变化。失败或停止会保留原记录。', function() {
+    if (genHere() || pendingRegenerations.has(hist) || getActiveHistory(openingChatCharIdx) !== hist ||
+        charOfHistory(hist) !== owner || hist.length !== g.start + tail.length ||
+        tail.some(function(item, i) { return hist[g.start + i] !== item || item._genning; })) {
+      showToast('记录有变化或仍在生成，请稍后重新选择', 'plain');
+      return;
+    }
+    var pending = { fromHistory:true, start:g.start, previous:hist[g.start - 1], messages:tail };
+    if (hist === chatHistories[owner.id]) {
+      // 手改过或没有校验信息的旧总结保留。自动总结中包含被替换轮次的部分不再引用。
+      pending.completeRounds = Math.max(0, splitRounds(hist.slice(0, g.start + 1)).length - 1);
+    }
+    pendingRegenerations.set(hist, pending);
+    hist.length = g.start;
+    function finish(ok, err, cfg) {
+      if (pendingRegenerations.get(hist) !== pending) return;
+      pendingRegenerations.delete(hist);
+      if (charOfHistory(hist) !== owner) return;
+      if (!ok) {
+        var pos = pending.previous ? hist.indexOf(pending.previous) + 1 : 0;
+        if (!pos && pending.previous) pos = Math.min(hist.length, g.start);
+        var more = hist.splice(pos);
+        tail.forEach(function(item) { hist.push(item); });
+        more.forEach(function(item) { hist.push(item); });
+      }
+      saveHistories();
+      if (err && err.name !== 'AbortError') {
+        errRemember(hist, err, cfg, { anchor:tail[tail.length - 1], operation:'regenerate' });
+        showToast('未能重新生成，已保留原记录', 'error');
+      }
+      if (charList[openingChatCharIdx] === owner) renderRoomLists(openingChatCharIdx);
+      renderChatCharList();
+    }
+    try {
+      renderRoomLists(openingChatCharIdx);
+      sendMsg('', true, function(added) { finish(added.length > 0); },
+        function(err, cfg) { finish(false, err, cfg); });
+    } catch (err) {
+      finish(false, err, getApiCfg(owner));
+    }
   });
 }
 

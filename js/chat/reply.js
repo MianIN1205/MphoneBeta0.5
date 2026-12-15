@@ -207,9 +207,57 @@ function applyReplyChanges(char, message, undo, temporary) {
   }
 }
 
+// 逆序撤销旧分支的变化。只在同步构造请求、提交完整回复期间使用副本。
+function withHistoryRewind(char, hist, pending, run, commit) {
+  var id = char.id;
+  memList(id);
+  var memories = memStore[id], days = memDays[id], original = {};
+  var keys = ['selfFacts','followUps','emoState','intimacy','memory'];
+  keys.forEach(function(k) { original[k] = char[k]; });
+  var kept = false;
+  try {
+    keys.forEach(function(k) {
+      if (char[k]) char[k] = k === 'memory' ? Object.assign({}, char[k]) : replyCopy(char[k]);
+    });
+    memStore[id] = (memories || []).map(function(m) { return Object.assign({}, m); });
+    if (days) memDays[id] = replyCopy(days);
+    for (var i = pending.messages.length - 1; i >= 0; i--) {
+      var item = pending.messages[i];
+      if (item.role === 'assistant' && item.replyChanges) applyReplyChanges(char, item, true, true);
+    }
+    var mem = char.memory;
+    if (mem && Array.isArray(mem.summaries) && Number.isInteger(pending.completeRounds)) {
+      mem.summaries = mem.summaries.filter(function(s) {
+        if (!s.sourceHash || !Number.isInteger(s.to) || s.to <= pending.completeRounds) return true;
+        mem.upTo = Math.min(mem.upTo || 0, s.from || 0);
+        return false;
+      });
+      mem.upTo = Math.min(mem.upTo || 0, pending.completeRounds);
+    }
+    var result = run();
+    kept = commit && result && result.length > 0;
+    return result;
+  } finally {
+    if (!kept) {
+      keys.forEach(function(k) { if (original[k] === undefined) delete char[k]; else char[k] = original[k]; });
+      if (memories) memStore[id] = memories; else delete memStore[id];
+      if (days) memDays[id] = days; else delete memDays[id];
+      if (commit) hist.length = pending.start;
+    }
+    if (commit) {
+      saveMemStore();
+      if (memDays[id] || days) saveMemDays(char, memDayBook(char));
+      saveCharList();
+    }
+  }
+}
+
 // 重抽请求期间旧版仍在存档中。只在同步拼接提示词时临时移开旧版的变化。
 function buildReplyContext(idx, hist, session) {
   var pending = pendingRegenerations.get(hist), first = pending && pending.messages[0];
+  if (pending && pending.fromHistory) {
+    return withHistoryRewind(charList[idx], hist, pending, function() { return buildMsgs(idx, hist, session); }, false);
+  }
   if (!first || !first.replyChanges) return buildMsgs(idx, hist, session);
   var char = charList[idx], id = char.id, memories = memStore[id], days = memDays[id];
   var fields = ['selfFacts','followUps','emoState','intimacy'], original = {};
@@ -346,7 +394,7 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   var changes = [], stateBefore = null;
   if (added.length && sc) {
     var pending = pendingRegenerations.get(hist);
-    if (pending) applyReplyChanges(sc, pending.messages[0], true);
+    if (pending && !pending.fromHistory) applyReplyChanges(sc, pending.messages[0], true);
     stateBefore = replyStateStart(sc);
     if (life.length) lifeTakeTags(sc, life.join('\n'));
     if (memories.length) memExtractTags(sc, memories.join('\n'), sDrama ? 'drama' : 'chat', hist, changes);
@@ -627,6 +675,8 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
   var hist = getActiveHistory(openingChatCharIdx);
   var replyCharIdx = openingChatCharIdx;
   var replyChar = charList[replyCharIdx];
+  var rewind = pendingRegenerations.get(hist);
+  if (!rewind || !rewind.fromHistory) rewind = null;
   var isGrp = !!(replyChar && replyChar.isGroup);   // 群聊：一次写全群，按「名字：」拆给每个成员（js/chat/group.js）
   var isChatView = hist === getChatHistory(replyCharIdx);
   var gKey = genKey(replyChar, isChatView);
@@ -721,6 +771,10 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     var lead = !toolAnchor && toolRun.entries.length ? toolRun : null;
     var added = (isGrp && isChatView) ? groupCommitReply(replyChar, hist, processVisible(takeThink(text).text), list)
       : commitAssistantReply(hist, text, list, null, lead ? { mcpLead: lead } : null, processVisible);
+    if (rewind && historySession.recalledMemories) {
+      var activeMemories = new Map((memStore[replyChar.id] || []).map(function(m) { return [m.id, m]; }));
+      historySession.recalledMemories = historySession.recalledMemories.map(function(m) { return activeMemories.get(m.id); }).filter(Boolean);
+    }
     if (added.length) memRecordTurn(historySession);
     if (dateChanges && added.length) saveImportantDates(replyChar, importantDates, dateChanges);
     if (lead && added.length && generation.toolNotice) {
@@ -799,10 +853,17 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
   function finishStream() {
     endGen();
     if (!aiText.trim()) throw new Error('未收到回复内容');
-    var added = deliver(aiText);
+    if (rewind && (ctrl.signal.aborted || charOfHistory(hist) !== replyChar ||
+        hist.length !== rewind.start || hist[rewind.start - 1] !== rewind.previous)) {
+      throw new DOMException('记录已变化或已停止', 'AbortError');
+    }
+    var added = rewind ? withHistoryRewind(replyChar, hist, rewind, function() {
+      rewind.delivering = true;
+      return deliver(aiText);
+    }, true) : deliver(aiText);
     if (!added.length) throw new Error('模型返回了内容，但没有可显示的回复');
-    if (isChatView) maybeAutoSummarize(replyCharIdx);
     if (onDone) onDone(added);
+    if (isChatView) maybeAutoSummarize(replyCharIdx);
   }
   // 开了 MCP 时把工具交给模型；用工具的过程显示在打字气泡里
   var mcpTools = (!isGrp && typeof mcpActiveTools === 'function') ? mcpActiveTools() : [];
@@ -911,7 +972,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
   })
   .catch(function(err) {
     endGen();
-    if (onFailure && err.name !== 'AbortError') {
+    if (onFailure && (rewind || err.name !== 'AbortError')) {
       typing.row.remove();
       clearPreview();
       onFailure(err, cfg);
