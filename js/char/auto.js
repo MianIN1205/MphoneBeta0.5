@@ -75,6 +75,7 @@ function autoPostAllowed(char) {
 function unrepliedUserMsgs(hist) {
   var out = [];
   for (var i = hist.length - 1; i >= 0 && hist[i].role === 'user'; i--) {
+    if (hist[i].callLog) break;
     if (!hist[i].recalled) out.unshift(hist[i]);
   }
   return out;
@@ -95,6 +96,7 @@ function unansweredAutoRounds(hist) {
   var count = 0;
   for (var i = hist.length - 1; i >= 0; i--) {
     var item = hist[i];
+    if (item.callLog) break;
     if (item.recalled || item.note || item.narr) continue;
     if (item.role === 'user') break;
     if (item.role === 'assistant' && Number.isFinite(item.autoPrevAt)) count++;
@@ -316,7 +318,7 @@ function autoTick() {
       }
       if (!messageDue) { console.warn('[Mphone] 自主活动失败:', err); return; }
       var explanation = explainError(err);
-      var retry = autoRetryable(err, explanation.id) && retryCount < AUTO_RETRY_MINUTES.length;
+      var retry = !llmThinkingError(err) && autoRetryable(err, explanation.id) && retryCount < AUTO_RETRY_MINUTES.length;
       var next = autoMessagePlan(a, Date.now(), interval);
       if (retry) {
         next.at = Date.now() + AUTO_RETRY_MINUTES[retryCount] * 60000;

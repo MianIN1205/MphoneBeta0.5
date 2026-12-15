@@ -46,9 +46,39 @@ function replySeparators(text) {
     part = part.replace(/\x60?(?:\\?[|｜¦][ \t]*){3,}\x60?/g, '|||');
     // 模型经常只写 || 分条：行首恰好 2 个竖线（后面不紧跟第 3 个）也当分隔符
     part = part.replace(/(^|\n)[ \t]*(?:\\?[|｜¦]){2}(?![|｜¦])[ \t]*/gm, '$1|||');
-    return part;
+    // 行内漏写一根竖线时，只处理中文对话，保留代码、链接和成对的剧透标记。
+    return part.split(/(\x60[^\x60\n]*\x60|https?:\/\/\S+|<[^>]+>)/g).map(function(chunk, j) {
+      if (j % 2) return chunk;
+      return chunk.replace(/([^|｜¦\s])(?:[|｜¦]{2})(?=[ \t]*[\u3400-\u9fff\u3040-\u30ff“「])/g, function(all, prev, at) {
+        var line = chunk.slice(chunk.lastIndexOf('\n', at) + 1, at + 1);
+        if (!/[\u3400-\u9fff\u3040-\u30ff]/.test(line)) return all;
+        if (/(?:^|\s)\|\|[^|\n]*$/.test(line)) return all;
+        return prev + '|||';
+      });
+    }).join('');
   }).join('');
 }
+// 一段漏写分隔符时，用下一条译标前的换行或动作恢复原文边界。
+function chatTranslationPairs(text) {
+  if (typeof text !== 'string' || !text.includes('〔译〕') || text.includes('\x60\x60\x60') || msgHtmlLike(text)) return [text];
+  var groups = text.split('〔译〕'), main = groups.shift().trim(), result = [];
+  for (var i = 0; i < groups.length; i++) {
+    var tr = groups[i].trim(), next = '';
+    if (i < groups.length - 1) {
+      var boundary = tr.search(/\s*\*[^*\n]+\*\s*\S/);
+      if (boundary < 0) boundary = tr.indexOf('\n');
+      if (boundary < 0) boundary = tr.search(/(?<=[。！？!?])\s*(?=[ぁ-んァ-ンA-Za-z])/);
+      if (boundary < 0) return [text];
+      next = tr.slice(boundary).trim();
+      tr = tr.slice(0,boundary).trim();
+      if (!tr || !next) return [text];
+    }
+    result.push((main ? main + '\n' : '') + '〔译〕' + tr);
+    main = next;
+  }
+  return result;
+}
+
 function splitPrivateChatParts(text) {
   var normal = replySeparators(text);
   var result = [];
@@ -57,7 +87,14 @@ function splitPrivateChatParts(text) {
       var html = /^\x60{3}html[ \t]*\r?\n([\s\S]*?)\x60{3}$/i.exec(part);
       result.push(html && msgHtmlLike(html[1]) ? html[1].trim() : part);
     } else {
-      result.push.apply(result, splitReplyParts(part));
+      splitReplyParts(part).forEach(function(chunk) {
+        chatTranslationPairs(chunk).forEach(function(pair) {
+          var last = result[result.length - 1];
+          if (/^〔译〕/.test(pair) && last && !last.includes('〔译〕') && !msgHtmlLike(last) && !last.startsWith('\x60\x60\x60')) {
+            result[result.length - 1] += '\n' + pair;
+          } else result.push(pair);
+        });
+      });
     }
   });
   return result;
@@ -293,6 +330,10 @@ function chatSplitLines(parts, privateChat) {
     lines = lines.filter(function(l) { return !CHAT_MARK_RE.test(l); }).map(function(l) {
       return /\*\s*[\u4e00-\u9fff][^*]*$/.test(l.replace(actionRe(), '')) ? l + '*' : l;   // 动作只写了前半个星号（忘了收尾）的补上；颜文字里的星号不管
     });
+    if (p.indexOf('〔译〕') !== p.lastIndexOf('〔译〕') && !p.trim().startsWith('〔译〕')) {
+      chatTranslationPairs(p).forEach(function(pair) { out.push(pair); });
+      return;
+    }
     var hasTr = lines.some(function(l) { return /^〔译〕/.test(l); });
     // 没说完的行接上下一行
     var segs = [], buf = '';

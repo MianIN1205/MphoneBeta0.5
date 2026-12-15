@@ -30,7 +30,7 @@ function memDayDraft(book, date) {
 
 function memDayRule(char, history) {
   var cfg = memCfgOf(char), last = history[history.length - 1];
-  if (!cfg.on || !cfg.write || !last || last.role !== 'user') return '';
+  if (!cfg.on || !cfg.write || !last || last.callLog || last.role !== 'user') return '';
   return '【相处记录】今天是 ' + memDayKey(Date.now()) + '。用户这轮讲的真实小事或共同经历，可在回复后附最多两条 <记忆 类型="当天" 时间="YYYY-MM-DD">{"记录":"具体人名、物件、经过或感受","原话":"逐字摘录本轮用户消息"}</记忆>。填事情发生日，旧事日期不明不写。略过寒暄、猜测和已记过的细节。';
 }
 
@@ -55,7 +55,7 @@ function memDayAddFromReply(char, history, date, raw) {
 
 function memDayRecall(char, history, included) {
   var last = history[history.length - 1];
-  if (!last || last.role !== 'user') return '';
+  if (!last || last.callLog || last.role !== 'user') return '';
   var start = history.length - 1;
   while (start > 0 && history[start - 1].role === 'user') start--;
   var query = history.slice(start).map(historyPlainText).join(' ').trim().slice(-240);

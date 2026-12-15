@@ -51,7 +51,7 @@ function openMsgCtx(bubble, listId, anchor, point) {
   var show = ctxTarget.deleteError ? { select: true, delete: true } : narr ? { edit: true, delete: true, select: true, selBelow: true, fav: true, copy: true } : {
     imageInfo: !!(m && m.textImg && !m.recalled && m.role === 'assistant'),
     quote:  !!m,
-    edit:   !!m && !m.imgSrc && !m.sticker && !m.file && !m.textImg && (!m.privateCard || m.privateCard.kind !== 'tarot'),
+    edit:   !!m && !m.forward && !m.imgSrc && !m.sticker && !m.file && !m.textImg && (!m.privateCard || m.privateCard.kind !== 'tarot'),
     recall: !!m && !m.recalled,
     // 重新生成：最新一组回复直接重新生成（旧版本留着切换）；更早的回复要先删掉后面的消息
     regen:     !!m && !genHere() && isLatest,
@@ -132,7 +132,7 @@ msgCtxMenu.addEventListener('click', function(e) {
     var text = t.text || (t.images[0] || '');
     if (navigator.clipboard) navigator.clipboard.writeText(text).then(function() { showToast('✓ 已复制', 'success'); }, function() { showToast('✗ 复制失败', 'error'); });
   } else if (act === 'quote') {
-    var qt = t.msg.imgSrc ? '[图片]' : String(t.msg.content || '').replace(/〔译〕[\s\S]*$/, '').trim();
+    var qt = t.msg.forward ? '[聊天记录] ' + t.msg.forward.title : t.msg.imgSrc ? '[图片]' : String(t.msg.content || '').replace(/〔译〕[\s\S]*$/, '').trim();
     // 角色消息里的 {{user}} / {{char}} 和气泡上显示的一样换成名字
     if (!t.isUser) qt = fillMacros(qt, charList[openingChatCharIdx]);
     setQuote({ author: t.author, text: qt.length > 60 ? qt.slice(0, 60) + '…' : qt, ref: historyMessageRef(t.msg) });

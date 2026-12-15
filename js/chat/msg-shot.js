@@ -172,7 +172,16 @@ function shotNotesH(notes) {
 }
 
 // 一条消息画成什么：{ kind: 'bubble' | 'center', mine, text, img, imgSrc, color, fg }
-function shotItemOf(el, char) {
+// 多图消息的 imgSrc 只是首图，保留原顺序和有意重复的照片。
+function chatRecordImageSources(m) {
+  if (m.recalled) return [];
+  var sources = Array.isArray(m.images) ? m.images.map(function(pic) {
+    return typeof pic === 'string' ? pic : pic && pic.src;
+  }).filter(Boolean) : [];
+  return sources.length ? sources : (m.imgSrc ? [m.imgSrc] : []);
+}
+
+function shotItemOf(el, char, photos) {
   var m = el._msg, bubble = el.querySelector('.chat-msg-bubble');
   var cs = bubble ? getComputedStyle(bubble) : null;
   var bg = cs && cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' ? cs.backgroundColor : (m.role === 'user' ? 'rgba(238,186,202,0.95)' : 'rgba(186,206,222,0.95)');
@@ -189,7 +198,8 @@ function shotItemOf(el, char) {
   it.speaker = m.speaker || '';
   it.color = bg;
   it.fg = fg;
-  if (m.imgSrc) { it.imgSrc = m.imgSrc; it.alt = '[图片]'; }
+  if (m.forward) { it.text = forwardPreview(m).join('\n'); }
+  else if (photos.length) { it.imgSrc = photos[0]; it.alt = '[图片]'; }
   else if (m.sticker) { it.imgSrc = (typeof m.sticker === 'object' ? m.sticker.url : '') || (el.querySelector('img') || {}).src; it.alt = '[表情包] ' + ((m.sticker && m.sticker.name) || ''); it.sticker = true; }
   else if (m.textImg) it.textImg = m.textImg;
   else if (m.file) {
@@ -210,8 +220,35 @@ function shotItemOf(el, char) {
   return it;
 }
 
+// 静态截图不能点开 +N，保留所有格子，但只画一次头像。
+function shotAlbum(images) {
+  var wide = images.length === 3 && images.every(function(i) { return i && i.width > i.height; });
+  var tall = images.length === 3 && images.every(function(i) { return i && i.width < i.height; });
+  var cols = wide ? 1 : tall ? 3 : 2, w = wide ? 182 : 200;
+  var cw = (w + 3) / cols - 3, ch = wide ? 91 : tall ? cw * 5 / 3 : cw;
+  var canvas = document.createElement('canvas');
+  canvas.width = w * SHOT_S;
+  canvas.height = Math.round((Math.ceil(images.length / cols) * (ch + 3) - 3) * SHOT_S);
+  var g = canvas.getContext('2d');
+  g.scale(SHOT_S, SHOT_S);
+  images.forEach(function(im, i) {
+    var x = i % cols * (cw + 3), y = Math.floor(i / cols) * (ch + 3);
+    if (!im) { g.fillStyle = '#eee'; g.fillRect(x,y,cw,ch); g.fillStyle = '#777'; g.fillText('[图片]',x+6,y+18); return; }
+    var scale = Math.max(cw / im.width, ch / im.height);
+    var sw = cw / scale, sh = ch / scale;
+    g.drawImage(im,(im.width-sw)/2,(im.height-sh)/2,sw,sh,x,y,cw,ch);
+  });
+  return canvas;
+}
+
 function makeMsgShot(els, char, title, drama) {
-  var items = els.map(function(el) { return shotItemOf(el, char); });
+  var items = [];
+  els.forEach(function(el) {
+    var photos = chatRecordImageSources(el._msg);
+    var item = shotItemOf(el, char, photos);
+    if (item.imgSrc && photos.length > 1) item.album = photos;
+    items.push(item);
+  });
   var acc = (typeof resolveCharAccount === 'function' ? resolveCharAccount(char) : null) || {};
   // 跟这个窗口自己的背景走：聊天用聊天的，剧情用剧情的。设了图就铺图，没设图用底色；仿 siya 没设图时是那块灰
   var part = (typeof viewLookPart === 'function') ? (viewLookPart(char, !!drama) || {})
@@ -228,7 +265,7 @@ function makeMsgShot(els, char, title, drama) {
   }
   var media = items.map(function(it) {
     var member = char.isGroup && it.speaker ? charList[findCharIdx(it.speaker)] : null;
-    return Promise.all([load(it.imgSrc), load(member && member.charAvatar)]).then(function(images) {
+    return Promise.all([it.album ? Promise.all(it.album.map(load)).then(shotAlbum) : load(it.imgSrc), load(member && member.charAvatar)]).then(function(images) {
       it.img = images[0];
       it.avatar = images[1];
     });
@@ -270,7 +307,7 @@ function makeMsgShot(els, char, title, drama) {
       it.afterN = shotMeasureNotes(ctx, it.after, maxBW);
       var block = 0;
       if (it.img && !it.sticker) {
-        var k = Math.min(1, 170 / it.img.width, 220 / it.img.height);
+        var k = it.album ? 1 / SHOT_S : Math.min(1, 170 / it.img.width, 220 / it.img.height);
         it.iw = Math.max(1, Math.round(it.img.width * k)); it.ih = Math.max(1, Math.round(it.img.height * k));
         it.bw = it.iw; it.bh = it.ih;
       } else if (it.img && it.sticker) { it.iw = it.ih = 96; it.bw = it.bh = 96; }

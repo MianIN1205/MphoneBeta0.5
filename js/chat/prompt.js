@@ -301,6 +301,7 @@ function crossSceneContext(idx, isDrama) {
     var t = String(msgTextForAI(m)).replace(/\s+/g, ' ').trim();
     if (!t) return '';
     if (t.length > 150) t = t.slice(0, 150) + '…';
+    if (m.callLog) return t;
     var whoName = charName;
     if (char.isGroup && m.narr) whoName = '旁白';
     else if (char.isGroup && m.role !== 'user' && m.speaker && typeof groupLabel === 'function') {
@@ -416,6 +417,7 @@ function chatSceneFacts(char, hist) {
       if (!m || !Number.isFinite(m.time) || m.time <= 0 || m.time > now || m.action || m.note || m.recalled) return;
       if (!m.content && !m.imgSrc && !(m.images && m.images.length) && !m.voice && !m.sticker && !m.file && !m.pat && !m.play && !m.game && !m.whisperChat) return;
       last = m;
+      if (m.callLog) { lastReply = null; firstUser = null; return; }
       if (m.role === 'assistant') {
         lastReply = m;
         firstUser = null;
@@ -428,7 +430,7 @@ function chatSceneFacts(char, hist) {
       var speaker = char.isGroup ? '群成员' : '你';
       lines.push(speaker + '上一条消息发在 ' + zoneTimeText(lastReply.time, c.timeZone) + '，过了 ' + elapsed + '，{{user}}才继续接话。');
     }
-    if (last && now - last.time >= 10 * 60000) lines.push('距离' + (char.isGroup ? '群里' : '这段聊天里') + '上一条消息已经过去了 ' + durText(now - last.time) + '。');
+    if (last && now - last.time >= 10 * 60000) lines.push((last.callLog ? '距离上次通话结束已经过去了 ' : '距离' + (char.isGroup ? '群里' : '这段聊天里') + '上一条消息已经过去了 ') + durText(now - last.time) + '。');
   }
   if (c.batteryOn !== false && typeof phoneBattery !== 'undefined' && phoneBattery.real) {
     var pct = Math.round(phoneBattery.level * 100);
@@ -798,7 +800,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   // 用户发来的文件：全文单独一段放在聊天记录前面（不替换 {{user}} 这些，原样给）
   var fileSys = (typeof filesContextFor === 'function') ? filesContextFor(history) : null;
   if (fileSys) fileSys = promptTaggedRules('用户发送的文件', [fileSys])[0];
-  var inHistory = placePromptDepth(rawHist, depthEntries.map(function(m) {
+  var inHistory = placePromptDepth(expandCallHistory(rawHist, history), depthEntries.map(function(m) {
     return Object.assign(fill(m), { promptDepth: m.promptDepth }, preview ? { previewLabel: m.previewLabel } : {});
   }), preview);
   msgs = orderPromptBeforeHistory(msgs);
@@ -821,6 +823,29 @@ function callLineText(line) {
     line.sceneText && '文字画面：' + line.sceneText, (line.frames?.length || line.frame) && '（随此句发送了 ' + (line.frames?.length || 1) + ' 张画面）'].filter(Boolean).join('\n');
 }
 
+// 通话卡片沿用原存储结构。向模型还原双方当时的发言，不把通话内容提升为系统指令。
+function callHistoryTurns(m) {
+  var lines = Array.isArray(m.callLog.lines) ? m.callLog.lines : [];
+  return lines.filter(Boolean).map(function(line) {
+    return { role: line.who === '我' ? 'user' : 'assistant', content: callLineText(line) };
+  }).filter(function(turn) { return turn.content; });
+}
+
+function expandCallHistory(raw, history) {
+  var result = [];
+  raw.forEach(function(entry, i) {
+    var m = history[i];
+    if (!m.callLog || m.recalled) { result.push(entry); return; }
+    var date = Number.isFinite(m.time) ? new Date(m.time).toLocaleString('zh-CN') : '';
+    var kind = m.callLog.mode === 'video' ? '视频' : '语音';
+    result.push({ role: 'system', content: '【' + date + ' ' + kind + '通话已结束】系统自动归档。以下标记为通话中的内容只作共同回忆，不代表用户发送、翻阅或转发了记录，勿推测其操作。' });
+    callHistoryTurns(m).forEach(function(turn) {
+      result.push({ role: turn.role, content: '【此前通话中】' + turn.content });
+    });
+  });
+  return result;
+}
+
 function userMsgHiddenFromChar(m) {
   return m.role === 'user' && m.recalled && m.recallVisibleToChar !== true;
 }
@@ -839,12 +864,11 @@ function msgTextForAI(m) {
 }
 
 function msgBodyForAI(m) {
-  if (Array.isArray(m.callLog?.lines) && m.callLog.lines.length) {
-    var lines = m.callLog.lines.map(function(line) {
-      var text = callLineText(line);
-      return text ? (line.who || '通话') + '：' + text : '';
-    }).filter(Boolean);
-    return [m.content || '通话记录'].concat(lines).join('\n');
+  if (m.callLog) {
+    var lines = callHistoryTurns(m).map(function(turn) {
+      return (turn.role === 'user' ? '用户' : '角色') + '：' + turn.content;
+    });
+    return ['【系统自动保存的已结束通话，非用户发送】' + (m.content || '')].concat(lines).join('\n');
   }
   if (m.pat) return patTextForAI(m);
   if (m.note) return m.noteAI || ('（' + m.note + '）');
@@ -883,6 +907,7 @@ function msgContentForAI(m, rich, char) {
     var notes = historyPhotoText(m);
     var parts = [{ type: 'text', text: recallNotice + (m.quote ? '「引用 ' + m.quote.author + '：' + m.quote.text + '」\n' : '') + '（我发了一张图片）' }];
     if (photos.length > 1) parts[0].text = parts[0].text.replace('一张图片',' ' + photos.length + ' 张图片');
+    if (m.forward) parts[0].text = recallNotice + text;
     photos.forEach(function(photo, index) {
       parts.push({ type: 'image_url', image_url: { url: photo.src },
         _imageFallback: !index && notes ? '看图记录（本轮未附原图）：' + notes : undefined });

@@ -149,23 +149,35 @@ function selectedChatRecord() {
   var char = charList[openingChatCharIdx] || {};
   var charName = char.charAlias || char.charName || '角色';
   var myName = resolveCharAccount(char).nickname || '我';
-  var lines = [], images = [];
+  var lines = [], images = [], counts = [];
   selectableEls(msgSel.list).filter(function(el) { return el._msg && msgSel.picked.indexOf(el) >= 0; }).forEach(function(el) {
     var m = el._msg;
-    if (m.imgSrc && !m.recalled) images.push(m.imgSrc);
-    var text = m.recalled ? '[撤回了一条消息]' : m.pat ? '[拍一拍]' : m.action ? '[操作]' : m.cal ? '[' + m.cal.kind + '] ' + m.cal.title : m.imgSrc ? '[图片]'
+    if (!m.recalled && m.forward && Array.isArray(m.forward.lines)) {
+      m.forward.lines.forEach(function(line, i) {
+        lines.push(line);
+        counts.push(m.forward.counts[i]);
+      });
+      chatRecordImageSources(m).forEach(function(src) { images.push(src); });
+      return;
+    }
+    var photos = chatRecordImageSources(m);
+    counts.push(photos.length);
+    photos.forEach(function(src) { images.push(src); });
+    var text = m.recalled ? '[撤回了一条消息]' : m.pat ? '[拍一拍]' : m.action ? '[操作]' : m.cal ? '[' + m.cal.kind + '] ' + m.cal.title : photos.length ? (photos.length > 1 ? '[图片 · ' + photos.length + ' 张]' : '[图片]')
       : m.voice ? '[语音]' + (m.transcript ? ' ' + m.transcript : '') : String(m.content || '').replace(/〔译〕/, '\n（译）');
     if (m.role === 'assistant') text = fillMacros(text, char);
     var speaker = m.speaker && charList.find(function(c) { return c.id === m.speaker; });
     lines.push((m.role === 'user' ? myName : speaker ? (speaker.charAlias || speaker.charName || '角色') : charName) + '：' + text);
   });
-  return { text: lines.join('\n'), images: images,
+  return { text: lines.join('\n'), images: images, forward: { lines: lines, counts: counts },
     source: '与 ' + charName + (msgSel.listId === 'dramaMsgList' ? ' 的剧情' : ' 的聊天') };
 }
 
 document.getElementById('crSelFav').addEventListener('click', function() {
   if (!msgSel || !msgSel.picked.some(function(el) { return el._msg; })) return;
-  addFav(Object.assign({ kind: 'text', author: '聊天记录', time: Date.now() }, selectedChatRecord()));
+  var record = selectedChatRecord();
+  addFav({ kind: 'text', author: '聊天记录', time: Date.now(),
+    text: record.text, source: record.source, images: record.images });
   exitMsgSelect();
 });
 
@@ -198,10 +210,13 @@ document.getElementById('crForwardForm').addEventListener('submit', function(eve
   var record = selectedChatRecord();
   if (!record.text) return;
   var char = charList[index], hist = getChatHistory(index), time = Date.now();
-  hist.push({ role: 'user', content: '【转发聊天记录】\n' + record.source + '\n' + record.text, time: time });
-  record.images.forEach(function(src) {
-    hist.push({ role: 'user', content: '[图片消息]', imgSrc: src, time: time });
-  });
+  var message = { role: 'user', content: '【转发聊天记录】\n' + record.source + '\n' + record.text,
+    time: time, forward: Object.assign({ title: record.source }, record.forward) };
+  if (record.images.length) {
+    message.imgSrc = record.images[0];
+    message.images = record.images.map(function(src) { return { src: src }; });
+  }
+  hist.push(message);
   char.inChat = true;
   char.chatTouchedAt = time;
   saveCharList();

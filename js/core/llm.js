@@ -15,9 +15,6 @@ var RE_NO_IMAGE = /deepseek(?!.*vl)|o1-mini|o3-mini|qwq|(^|[-\/])r1\b|kimi-k2|-t
 var RE_NO_AUDIO = /claude|deepseek|grok|(^|[-\/])o[1-4]\b|kimi|glm|llama|qwen(?!.*omni)|gpt-(4|5)(?!.*audio)|mistral(?!.*voxtral)/;
 var RE_STRICT_MODEL = /claude|deepseek-reasoner|deepseek-r1/;
 var RE_NO_TEMP_MODEL = /(^|[-\/])(o[1-9]|gpt-5)/;
-var RE_GEMINI = /gemini/;
-var RE_GPT5 = /gpt-5/;
-var RE_O_SERIES = /(^|[-\/])o[1-9]\b/;
 var RE_CLAUDE_FALLBACK = /^claude-(fable-5-1|opus-5-5|opus-5|sonnet-5-5)$/;
 var RE_STREAM_TOOL_ERR = /stream(?:ing)?|tool.call|function.call|流式|工具调用/;
 
@@ -95,15 +92,16 @@ function llmRejectedMedia(err, msgs, caps) {
 // 尽量关掉模型自带的思考（眠花糖机的思维链是自己写的，见 js/chat/prompt.js；关掉思维链时也不要模型自己想）
 // Claude 官方接口默认就不思考；OpenAI 兼容接口里 Gemini、GPT-5、o 系列可以用 reasoning_effort 调低。
 // 只在聊天窗口选了具体思维链时才关：剧情窗口 cfg.cot='off'，不发 reasoning_effort（剧情预设自带思考）
-// 中转或模型不认这个参数报错时，自动去掉再发一次，并记住这个模型（mphone_think_block）
+// 保留旧版已知不兼容记录。只对明确匹配的名称附加参数，不因参数失败重发。
 var llmThinkBlock = mphoneStore.load('mphone_think_block', {});
 function llmThinkOff(cfg) {
   if (!cfg.cot || cfg.cot === 'off' || cfg.cot === 'native') return null;   // 剧情窗口(off)、模型自带(native)、未设置：都不关
   if (llmProvider(cfg) === 'anthropic' || llmThinkBlock[cfg.model]) return null;
   var m = llmModelName(cfg);
-  if (RE_GEMINI.test(m)) return { reasoning_effort: 'none' };
-  if (RE_GPT5.test(m)) return { reasoning_effort: 'minimal' };
-  if (RE_O_SERIES.test(m)) return { reasoning_effort: 'low' };
+  // 仅识别完整名称，不修改中转的路由 ID。价签、渠道别名和自带思考档位均交给服务端。
+  if (/^(?:google\/|models\/)?gemini-2\.5-flash(?:-lite)?$/.test(m)) return { reasoning_effort: 'none' };
+  if (/^(?:openai\/)?gpt-5(?:-mini|-nano)?(?:-\d{4}-\d{2}-\d{2})?$/.test(m)) return { reasoning_effort: 'minimal' };
+  if (/^(?:openai\/)?(?:o1|o3|o3-mini|o4-mini)(?:-\d{4}-\d{2}-\d{2})?$/.test(m)) return { reasoning_effort: 'low' };
   return null;
 }
 // 需要「系统提示合并成一条、用户和角色交替、最后一条是用户」的接口
@@ -426,6 +424,10 @@ function llmDescribeNewChatImages(msgs, cfg, opts) {
   }));
 }
 
+function llmThinkingError(err) {
+  return /reasoning[_\s-]?effort|thinking[_\s-]?(?:configuration|config|budget)/i.test(String(err && err.message));
+}
+
 function llmRequest(msgs, opts) {
   if (mphoneIsSleeping()) return Promise.reject(mphoneSleepError());
   opts = opts || {};
@@ -447,7 +449,7 @@ function llmRequest(msgs, opts) {
     } });
     return llmToolChat(msgs, toolOptions).catch(function(err) {
       if (err && err.name === 'AbortError') throw err;
-      if (toolStarted) throw err;
+      if (toolStarted || llmThinkingError(err)) throw err;
       var rejected = llmRejectedMedia(err, msgs, caps);
       if (!opts.keepMedia && Object.keys(rejected).length) return attemptWithoutMedia(rejected);
       var em = String(err && err.message);
@@ -463,29 +465,13 @@ function llmRequest(msgs, opts) {
     var provider = llmProvider(cfg);
     var thinkOff = useThinkingOverride ? llmThinkOff(cfg) : null;
     var prepared = llmPrepare(source || msgs, cfg, media);
-    // 兼容性重试沿用同一次音频转换和已发送编号。
-    var resolved = resolveMediaParts(prepared.messages, opts.onVoiceNotes);
-    var once = function(off) {
-      return resolved.then(function() {
-        var req = llmBuild(prepared, cfg, Object.assign({}, opts, { thinkOff: off }));
-        if (!opts.signal || !opts.signal.aborted) llmReportRequestMedia(prepared.messages, opts.onRequestMedia);
-        return mphoneApiFetch(req.url, req.init);
-      }).then(function(res) {
-        if (!res.ok) return apiError(res);
-        return llmRead(res, provider, opts.onText);
-      });
-    };
-    if (!thinkOff) return once(null);
-    // 只在响应明确点名思考参数时移除该参数，避免把附件错误或一般 400 再发一遍。
-    // 大锅饭场景：meal-hub 会透传涉及参数名（如「涉及参数：reasoning_effort」），也视为匹配。
-    return once(thinkOff).catch(function(err) {
-      if ((err && err.name === 'AbortError') || !err || !(err.status === 400 || err.status === 422)) throw err;
-      if (!/reasoning[_\s-]effort/i.test(String(err.message))) throw err;
-      return once(null).then(function(t) {
-        llmThinkBlock[cfg.model] = true;
-        mphoneStore.save('mphone_think_block', llmThinkBlock);
-        return t;
-      });
+    return resolveMediaParts(prepared.messages, opts.onVoiceNotes).then(function() {
+      var req = llmBuild(prepared, cfg, Object.assign({}, opts, { thinkOff: thinkOff }));
+      if (!opts.signal || !opts.signal.aborted) llmReportRequestMedia(prepared.messages, opts.onRequestMedia);
+      return mphoneApiFetch(req.url, req.init);
+    }).then(function(res) {
+      if (!res.ok) return apiError(res);
+      return llmRead(res, provider, opts.onText);
     });
   }
   function attemptWithoutMedia(rejected) {
@@ -498,6 +484,7 @@ function llmRequest(msgs, opts) {
     });
   }
   return attempt(caps, true).catch(function(err) {
+    if (llmThinkingError(err)) throw err;
     var rejected = llmRejectedMedia(err, msgs, caps);
     if (opts.keepMedia || !Object.keys(rejected).length) throw err;
     return attemptWithoutMedia(rejected);

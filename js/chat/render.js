@@ -115,6 +115,23 @@ function setBubbleText(bubble, content, isAi, isChat) {
   if (msgHtmlLike(content)) { bubble.classList.remove('cr-action-only'); setBubbleHtml(bubble, content); return; }
   bubble.classList.remove('cr-html-bubble');
   bubble.classList.add('cr-text-bubble');
+  if (isAi && isChat && content.includes('〔译〕')) {
+    var pairs = chatTranslationPairs(content);
+    if (pairs.length > 1) {
+      bubble.replaceChildren();
+      bubble._actions = { before: [], after: [] };
+      pairs.forEach(function(pair) {
+        var block = document.createElement('div');
+        block.textContent = pair.split('〔译〕')[0].trim();
+        var translation = document.createElement('span');
+        translation.className = 'cr-translation';
+        translation.textContent = pair.split('〔译〕')[1].trim();
+        block.appendChild(translation);
+        bubble.appendChild(block);
+      });
+      return;
+    }
+  }
   var i = isAi ? content.indexOf('〔译〕') : -1;
   var main = i < 0 ? content : content.slice(0, i).trim();
   var big = isAi && isChat && typeof charBigBubble === 'function' && charBigBubble(charList[openingChatCharIdx]);   // 仿siya：动作留在气泡里
@@ -287,7 +304,7 @@ function renderHistMsgContent(m, list, empty) {
   }
   var role = m.role === 'user' ? 'user' : 'ai';
   crRowSpeaker = role === 'ai' ? m.speaker || null : null;
-  var r = m.privateCard ? appendPrivatePlusCard(role, m, list, empty) : (m.game && typeof appendGameMsg === 'function') ? appendGameMsg(role, m, list, empty)
+  var r = m.forward && !m.recalled ? appendForwardCard(role, m, list, empty) : m.privateCard ? appendPrivatePlusCard(role, m, list, empty) : (m.game && typeof appendGameMsg === 'function') ? appendGameMsg(role, m, list, empty)
         : (m.play && typeof appendPlayMsg === 'function') ? appendPlayMsg(role, m, list, empty)   // 群里的投票 / 抽奖 / 红包（js/chat/group-play.js）
         : (m.file && typeof appendFileMsg === 'function') ? appendFileMsg(role, m, list, empty)
         : (m.textImg && !m.imgSrc && typeof appendTextImgMsg === 'function') ? appendTextImgMsg(role, m, list, empty)
@@ -653,6 +670,77 @@ function appendQuoteBlock(list, quote, role) {
   q.textContent = quote.author + '：' + fillMacros(quote.text, charList[openingChatCharIdx]);   // 以前存下的引用可能还带着 {{user}}
   list.appendChild(q);
   return q;
+}
+
+function forwardPreview(m) {
+  var f = m.forward;
+  return [f.title + '记录'].concat(f.lines.slice(0, 3).map(function(line) {
+    var text = line.split('\n')[0];
+    return text.length > 26 ? text.slice(0, 25) + '…' : text;
+  }), ['聊天记录 · ' + f.lines.length + ' 条' + (m.images ? ' · ' + m.images.length + ' 张图片' : '')]);
+}
+
+function appendForwardCard(role, m, list, empty) {
+  var row = appendMsg(role, '', false, list, empty);
+  var card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'cr-record-card';
+  var lines = forwardPreview(m);
+  lines.forEach(function(line, i) {
+    var node = document.createElement(i === 0 ? 'strong' : i === lines.length - 1 ? 'small' : 'span');
+    node.textContent = line;
+    card.appendChild(node);
+  });
+  card.onclick = function() {
+    if (!msgSelecting()) openForwardRecord(m);
+  };
+  row.bubble.appendChild(card);
+  return row;
+}
+
+function openForwardRecord(m) {
+  var panel = document.createElement('div'), box = document.createElement('section');
+  panel.className = 'cr-record-overlay';
+  panel.setAttribute('role','dialog');
+  panel.setAttribute('aria-label',m.forward.title + '记录');
+  panel.appendChild(box);
+  var head = document.createElement('header'), close = document.createElement('button');
+  close.textContent = '关闭';
+  close.type = 'button';
+  head.textContent = m.forward.title + '记录';
+  head.appendChild(close);
+  box.appendChild(head);
+  function dismiss() { panel.remove(); }
+  close.onclick = dismiss;
+  panel.onclick = function(e) { if (e.target === panel) dismiss(); };
+  panel.onkeydown = function(e) { if (e.key === 'Escape') dismiss(); };
+  var photos = chatRecordImageSources(m), cursor = 0;
+  m.forward.lines.forEach(function(line, i) {
+    var part = document.createElement('article');
+    var label = document.createElement('b'), body = document.createElement('div');
+    var at = line.indexOf('：');
+    label.textContent = at < 0 ? '' : line.slice(0,at);
+    body.textContent = line.slice(at+1);
+    part.appendChild(label);
+    part.appendChild(body);
+    var count = m.forward.counts[i], start = cursor;
+    if (count) {
+      var grid = document.createElement('div');
+      grid.className = 'cr-record-grid';
+      photos.slice(start,start+count).forEach(function(src,j) {
+        var image = document.createElement('img');
+        image.src = src;
+        image.alt = '图片 ' + (j+1);
+        image.onclick = function() { openImgViewer(src,{photos:photos,index:start+j,source:m.forward.title}); };
+        grid.appendChild(image);
+      });
+      part.replaceChild(grid,body);
+      cursor += count;
+    }
+    box.appendChild(part);
+  });
+  document.body.appendChild(panel);
+  close.focus();
 }
 
 function appendImgMsg(role, imgSrc, targetListEl, targetEmptyEl, images) {
