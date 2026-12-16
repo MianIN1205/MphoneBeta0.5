@@ -198,7 +198,11 @@ function improvePhotoPrompt(m, hist, prompt) {
   });
 }
 
-function queueRoomPhoto(m, hist, look, edited) {
+function roomPhotoPrompt(m, look) {
+  if (imgCfg.provider === 'novelai' && m.drawTags) return m.drawTags;
+  return photoPrompt(m.textImg, look);
+}
+async function queueRoomPhoto(m, hist, look, edited) {
   var owner = charOfHistory(hist);
   function ensureCurrent() {
     if (!owner || charOfHistory(hist) !== owner || !hist.includes(m) || m.recalled) throw Error('消息已经移除');
@@ -207,7 +211,7 @@ function queueRoomPhoto(m, hist, look, edited) {
   var provider = imgCfg.provider;
   var config = Object.assign({}, imgCfg[provider]);
   var info = {provider, model:config.model, look:look || '', style:config.style || '',
-    negative:config.negative || '', prompt:photoInput(m, look)};
+    negative:config.negative || '', prompt:roomPhotoPrompt(m, look)};
   var auto = !edited && photoAssist.checked;
   if (edited) {
     info.prompt = edited.prompt;
@@ -232,12 +236,12 @@ function queueRoomPhoto(m, hist, look, edited) {
   var job = imgGenQueue.then(async function() {
     ensureCurrent();
     if (auto) {
-      m._photoStage="正在优化提示词…"; updatePhotoStatus(m);
+      m._photoStage="正在优化提示词…"; if (typeof updatePhotoStatus === 'function') updatePhotoStatus(m);
       try { info.prompt = await improvePhotoPrompt(m, hist, info.prompt); }
       catch (err) { info.fallback = true; }
     }
     ensureCurrent();
-    m._photoStage="正在生图…"; updatePhotoStatus(m);
+    m._photoStage="正在生图…"; if (typeof updatePhotoStatus === 'function') updatePhotoStatus(m);
     let request=info.prompt;
     if(plan){
       const words=plan.words.filter(w=>!request.includes(w)&&!(provider==='novelai'&&m.drawTags&&who===m.faceWho&&/[一-龥]/.test(w)));
@@ -258,10 +262,10 @@ function queueRoomPhoto(m, hist, look, edited) {
 }
 
 function openPhotoInfo(m, hist, char) {
-  var panel = creativePanel('生图详情');
   var config = imgCfg[imgCfg.provider] || {};
-  var look = selectedLook(char);
-  var info = m.imageInfo || {look, style:config.style, negative:config.negative, prompt:photoInput(m,look)};
+  var look = typeof selectedLook === 'function' ? selectedLook(char) : char?.chatCfg?.lookPrompt;
+  var info = m.imageInfo || {look, style:config.style, negative:config.negative, prompt:roomPhotoPrompt(m,look)};
+  var panel = creativePanel('生图详情');
   panel.innerHTML = `<small></small><details><summary>原始描述与外貌参考</summary><output></output></details>
     <details><summary>上次实际发送的提示词</summary><output></output></details>
     <label>重绘提示词（含外貌，可直接修改）<textarea rows="4"></textarea></label>
@@ -284,7 +288,7 @@ function openPhotoInfo(m, hist, char) {
   negative.value = info.negative || '';
   var [improve,redraw] = panel.querySelectorAll('button');
   if(m._genning){improve.disabled=redraw.disabled=true;status.textContent='正在生成，请稍后重新打开';return;}
-  var readFaces=char.isGroup ? ()=>({}) : faceRedraw(panel,m,char,info);
+  var readFaces=char.isGroup || typeof faceRedraw !== 'function' ? ()=>({}) : faceRedraw(panel,m,char,info);
   var controls=[];
   function picker(field,key,title,current) {
     var items=mphoneStore.load(key,[])||[];
@@ -368,7 +372,7 @@ function openPhotoInfo(m, hist, char) {
     if (m._genning) { status.textContent = '图片正在生成，请稍候'; return; }
     if (!prompt.value.trim() || !imgGenReady()) { status.textContent = '请检查提示词和生图 API 配置'; return; }
     busy(true);
-    m._genning = true; m._photoStage='正在生图…'; updatePhotoStatus(m);
+    m._genning = true; m._photoStage='正在生图…'; if (typeof updatePhotoStatus === 'function') updatePhotoStatus(m);
     status.textContent = '正在重绘…';
     try {
       var src = await queueRoomPhoto(m, hist, look, {...readFaces(),prompt:prompt.value,style:style.value,negative:negative.value,look:info.look,seed:lock.checked ? info.seed : null});
@@ -380,7 +384,7 @@ function openPhotoInfo(m, hist, char) {
       panel.closest('dialog')?.close();
       showToast('已重绘', 'success');
     } catch (err) { status.textContent = err.message; }
-    finally { delete m._genning; delete m._photoStage; delete m.photoPending; busy(false); updatePhotoStatus(m); }
+    finally { delete m._genning; delete m._photoStage; delete m.photoPending; busy(false); if (typeof updatePhotoStatus === 'function') updatePhotoStatus(m); }
   };
 };
 

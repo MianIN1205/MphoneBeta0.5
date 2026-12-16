@@ -722,8 +722,10 @@ function fillImgForm() {
     $('naiScale').value = c.scale;
     $('naiSampler').value = c.sampler;
     $('naiQuality').checked = c.quality !== false;
-    faceGlobal(c);
-    $('naiModel').onchange=()=>faceGlobal({model:$('naiModel').value,refStrength:+$('refStrength').value,refFidelity:+$('refFidelity').value});
+    if (typeof faceGlobal === 'function' && $('refStrength') && $('refFidelity')) {
+      faceGlobal(c);
+      $('naiModel').onchange=()=>faceGlobal({model:$('naiModel').value,refStrength:+$('refStrength').value,refFidelity:+$('refFidelity').value});
+    }
   } else {
     $('imgModel').value = c.model;
     $('imgModel').placeholder = p === 'gpt' ? 'gpt-image-1' : '中转站提供的模型名';

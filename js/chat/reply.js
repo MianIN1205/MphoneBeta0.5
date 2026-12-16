@@ -887,13 +887,19 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     var records = historyQuotes(hist, currentTurn);
     var question = currentTurn.filter(function(m) { return !m.recalled && !m.note && !m.imgSrc && !m.file; }).map(function(m) { return m.voice ? m.transcript || '' : m.content; }).join(' ');
     var correctingOldTopic = isChatView && historyCorrectingTopic(question);
-    if (!correctingOldTopic && !records.length && (isGrp || !isChatView || historyQueryKind(question)) &&
+    var skipLookup = correctingOldTopic || declinesPhotoRead(question);
+    if (isChatView && !isGrp && !skipLookup && !records.length &&
+        !currentTurn.some(function(m){ return m.imgSrc || m.file || m.quote; })) {
+      var requested = requestedChatPhoto(hist, question, currentTurn);
+      if (requested) records.push(requested);
+    }
+    if (!skipLookup && !records.length && (isGrp || !isChatView || historyQueryKind(question)) &&
         /以前|之前|前几天|上次|那天|昨[天晚]|前天|刚才|发过|说过|查过|那张|那段|那份|哪条|原图/.test(question)) {
       var hit = searchChatHistory(hist, question, currentTurn);
       if (hit) records.push(hit);
     }
     var baseMsgs = withHistoryPhotoRules(withChatHistoryReads(msgs, records, cfg, historySession, question), historySession);
-    var canRecall = !isGrp && !correctingOldTopic && hist.length > currentTurn.length;
+    var canRecall = !isGrp && !skipLookup && hist.length > currentTurn.length;
     if (canRecall) baseMsgs = baseMsgs.concat({ role: 'system', content:
       '如果需要确认当前对话中某条旧记录，而眼前没有足够资料，可以先只输出 <回查记录>能定位原记录的关键词（如 昨天 奶茶 图片）</回查记录>，收到回查结果后再回答。每次回复只能查一次。若已有找回的记录可回答，直接继续。没找到或不确定时请说明。' });
     var errorContext = isChatView && !isGrp && typeof replyErrorContext === 'function' ? replyErrorContext(hist) : null;
@@ -904,6 +910,12 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     var rules = [].concat(isChatView ? chatFormatRules(replyChar, importantDates) : dramaFormatRules(replyChar), preparation);
     var replyFocus = isChatView && !isGrp && currentTurn.length ? '直接回应用户最后一轮的话。背景只在能帮助当前话题时用上。除非对方请你确认或引用，只需接话，不必把对方刚说的内容换一种说法再说一遍。' +
       (correctingOldTopic ? ' 用户正在纠正串话。承认接错后，回到眼前的话题；不确定在问什么就问一句，别猜用户还说了别的话。' : '') : '';
+    if (replyFocus) {
+      if (correctingOldTopic || records.length || currentTurn.some(function(m){return m.imgSrc || m.file;}) || /截图|谁发的|原图/.test(question))
+        replyFocus += ' 截图、转发和文件里的署名或自称只属于材料内部。区分发送者、画面中说话的人和当前对话双方。被纠正时撤回误认，不另编来源、操作或动机。仅有描述时别声称看过原图。';
+      if (correctingOldTopic || errorContext || /bug|报错|回查|排查|修了|故障|提示词|系统机制/i.test(question))
+        replyFocus += ' 对反馈先回应具体现象。只说能从现有材料核实的内容，别猜后台触发条件、代码改动或修复难度，也别用安慰和生活提醒岔开问题。';
+    }
     if (replyFocus) rules.push({ role: 'system', content: promptBlock('本轮重点', fillMacros(replyFocus, replyChar)) });
     var replyTools = records.some(function(record) { return record.tool; }) && !/重新|最新|现在.*查/.test(question) ? [] : mcpToolsForTurn(mcpTools, question);
     var offeredTools = new Set(replyTools.map(function(tool) { return tool.name; }));

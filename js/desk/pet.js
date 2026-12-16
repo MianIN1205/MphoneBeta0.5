@@ -429,9 +429,11 @@ var homePets = new PetGroup(document.getElementById('petHome'), { size: 60, top:
 var appPet = document.getElementById('appPet');
 // 桌宠认人：关联的角色发来了还没看的消息，桌宠头上冒一个小信封（点一下打开聊天）
 function petMailSync(group) {
+  var active = typeof appChatRoom !== 'undefined' && appChatRoom.classList.contains('active') &&
+    typeof charList !== 'undefined' && typeof openingChatCharIdx !== 'undefined' && charList[openingChatCharIdx];
   Object.keys(group.map).forEach(function(id) {
     var pet = group.map[id], cid = pet.data.charId;
-    pet.el.classList.toggle('has-mail', !!(cid && typeof chatUnread !== 'undefined' && chatUnread[cid]));
+    pet.el.classList.toggle('has-mail', !!(cid && (!active || String(active.id) !== String(cid)) && typeof chatUnread !== 'undefined' && chatUnread[cid]));
   });
 }
 function petRefresh() {
