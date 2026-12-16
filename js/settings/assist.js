@@ -6,8 +6,7 @@
 // 后台保活：循环播放一段听不见的声音，让手机不那么快暂停这个网页。
 // 只在应用还在后台运行时有效；彻底关掉后收不到（那需要推送服务器）。
 // =============================================
-var assistCfg = Object.assign({ notify: false, keepAlive: false, fakeStream: true }, mphoneStore.load('mphone_assist', {}));   // 假流式默认开（用户要的，能手动关）
-if (!mphoneStore.load('mphone_fakestream_on', false)) { assistCfg.fakeStream = true; mphoneStore.save('mphone_assist', assistCfg); mphoneStore.save('mphone_fakestream_on', true); }   // 以前存过「关」的也打开一次
+var assistCfg = Object.assign({ notify: false, keepAlive: false, fakeStream: true }, mphoneStore.load('mphone_assist', {}));
 function saveAssistCfg() { mphoneStore.save('mphone_assist', assistCfg); }
 
 var apiSleepInput = document.getElementById('apiSleepOn');
@@ -212,11 +211,41 @@ msgSoundCustomFile.addEventListener('change', function() {
   reader.readAsDataURL(file);
 });
 
-// 回复一条条蹦出来（假流式，用户要的开关，默认关）：js/chat/reply.js 的 previewStream / crRevealOneByOne 看这个
+// 原来关闭逐条显示时，沿用不补间隔的习惯。
 (function() {
-  var t = document.getElementById('fakeStreamOn');
-  t.checked = !!assistCfg.fakeStream;
-  t.addEventListener('change', function() { assistCfg.fakeStream = t.checked; saveAssistCfg(); });
+  var hints = {
+    auto: '边收到边显示。私聊一次收到多条时，逐条显示。',
+    live: '私聊写完一条就显示，剧情边写边显示，不加间隔。',
+    full: '等回复全部写完，再一次显示。'
+  };
+  if (!Object.prototype.hasOwnProperty.call(hints, assistCfg.chatPace)) {
+    assistCfg.chatPace = assistCfg.fakeStream === false ? 'live' : 'auto';
+  }
+  var buttons = document.querySelectorAll('#chatPace button');
+  function paint() {
+    buttons.forEach(function(b) {
+      var on = b.dataset.pace === assistCfg.chatPace;
+      b.classList.toggle('selected', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    var hint = document.getElementById('chatPaceHint');
+    if (hint) hint.textContent = hints[assistCfg.chatPace];
+  }
+  function select(mode) {
+    assistCfg.chatPace = mode;
+    assistCfg.fakeStream = mode === 'auto';
+    saveAssistCfg();
+    paint();
+  }
+  buttons.forEach(function(b) {
+    b.addEventListener('click', function() { select(b.dataset.pace); });
+  });
+  var legacy = document.getElementById('fakeStreamOn');
+  if (legacy && !buttons.length) {
+    legacy.checked = assistCfg.fakeStream;
+    legacy.addEventListener('change', function() { select(legacy.checked ? 'auto' : 'live'); });
+  }
+  paint();
 })();
 var notifyNameInput = document.getElementById('notifyName');
 notifyNameInput.value = assistCfg.notifyName || '';

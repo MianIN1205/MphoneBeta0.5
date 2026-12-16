@@ -314,7 +314,8 @@ function msgsHavePart(msgs, type) {
   return msgs.some(function(m) { return Array.isArray(m.content) && m.content.some(function(p) { return p.type === type; }); });
 }
 
-function llmReportRequestMedia(messages, report) {
+// 在发送前按最终角色统计估算值，只留数字。独立统计工具定义，不计入图片或音频编码。
+function llmReportRequestMedia(messages, report, system, tools, actual) {
   if (!report) return;
   var counts = { images: 0, audio: 0 };
   messages.forEach(function(message) {
@@ -324,6 +325,20 @@ function llmReportRequestMedia(messages, report) {
       if (part.type === 'input_audio' && part.input_audio && part.input_audio.data) counts.audio++;
     });
   });
+  if (typeof estTokens === 'function') {
+    var byRole = {system:system ? estTokens(system) : 0, user:0, assistant:0, tool:0};
+    (actual || messages).forEach(function(m) {
+      var role = ['system','user','assistant'].includes(m.role) ? m.role : 'tool';
+      if (typeof m.content === 'string') byRole[role] += estTokens(m.content);
+      else if (Array.isArray(m.content)) m.content.forEach(function(part) {
+        if (typeof part?.text === 'string') byRole[role] += estTokens(part.text);
+        else if (part?.type === 'tool_result' && typeof part.content === 'string') byRole.tool += estTokens(part.content);
+      });
+      if (m.tool_calls) byRole.tool += estTokens(JSON.stringify(m.tool_calls));
+    });
+    if (tools?.length) byRole.tool += estTokens(JSON.stringify(tools));
+    counts.estimatedText = byRole;
+  }
   report(counts);
 }
 
@@ -350,7 +365,7 @@ function llmToolChat(msgs, opts) {
     var round = 0;
     function send() {
       if (opts.signal && opts.signal.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
-      llmReportRequestMedia(prepared.messages, opts.onRequestMedia);
+      llmReportRequestMedia(prepared.messages, opts.onRequestMedia, body.system, body.tools, body.messages);
       return mphoneApiFetch(base.url, Object.assign({}, base.init, { body: JSON.stringify(body) })).then(function(res) {
         if (!res.ok) return apiError(res);
         return readReplyBody(res.json());
@@ -467,7 +482,7 @@ function llmRequest(msgs, opts) {
     var prepared = llmPrepare(source || msgs, cfg, media);
     return resolveMediaParts(prepared.messages, opts.onVoiceNotes).then(function() {
       var req = llmBuild(prepared, cfg, Object.assign({}, opts, { thinkOff: thinkOff }));
-      if (!opts.signal || !opts.signal.aborted) llmReportRequestMedia(prepared.messages, opts.onRequestMedia);
+      if (!opts.signal || !opts.signal.aborted) llmReportRequestMedia(prepared.messages, opts.onRequestMedia, prepared.system);
       return mphoneApiFetch(req.url, req.init);
     }).then(function(res) {
       if (!res.ok) return apiError(res);

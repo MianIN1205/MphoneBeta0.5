@@ -66,7 +66,7 @@ function groupFill(g, text) {
   });
 }
 // 【场景规则 · 群聊】群成员、各自人设与称呼、群世界书和聊天历史。
-function buildGroupMsgs(g, history, preview) {
+function buildGroupMsgs(g, history, preview, session) {
   var isDrama = !!(history && typeof dramaHistories !== 'undefined' && dramaHistories[g.id] === history);
   var members = groupMembers(g), acc = resolveCharAccount(g);
   var sys = typeof skeletonGlobalText === 'function' ? skeletonGlobalText(isDrama ? '剧情' : '群聊', true) : getSystemPrompt();
@@ -168,24 +168,25 @@ function buildGroupMsgs(g, history, preview) {
   }
   if (rounds.length > cc.attention) msgs.push({ role: 'system', content: promptBlock('本轮重点', groupFill(g, '【注意力】下面的记录里，重点看最近 ' + cc.attention + ' 个回合；更早的只作背景。')) });
   var hist = [].concat.apply([], rounds);
+  var fileBodies = typeof withChatFileBody === 'function' ? filesContextFor(hist, session) : null;
   var richFrom = Math.max(0, hist.length - 20), out = [];
   hist.forEach(function(m, i) {
     if (m.role === 'assistant') {
       var who = m.speaker ? charList[findCharIdx(m.speaker)] : null;
       var line = m.whisperChat ? msgTextForAI(m) : (isDrama && !who ? msgTextForAI(m) : (who ? groupNick(g, who) : names[0] || '群友') + '：' + msgTextForAI(m));
+      if (fileBodies) line = withChatFileBody(line, m, fileBodies);
       var last = out[out.length - 1];
       var media = preview && !m.recalled ? promptPreviewMedia(m) : null;
       if (last && last.role === 'assistant' && !media && !last.previewMedia) last.content += '\n' + line;
       else out.push({ role: 'assistant', content: line, previewMedia: media });
     } else {
-      var entry = { role: 'user', content: msgContentForAI(m, i >= richFrom, g) };
+      var entry = { role: 'user', content: fileBodies ? withChatFileBody(msgContentForAI(m, i >= richFrom, g), m, fileBodies) : msgContentForAI(m, i >= richFrom, g) };
       if (preview && !m.recalled) entry.previewMedia = promptPreviewMedia(m);
       out.push(entry);
     }
   });
-  var fileSys = typeof filesContextFor === 'function' ? filesContextFor(hist) : null;
   if (preview) wbAfter.forEach(function(m) { m.previewZone = 'after'; });
-  return orderPromptBeforeHistory(msgs).concat(fileSys ? promptTaggedRules('用户发送的文件', [fileSys]) : [], placePromptDepth(out, depthEntries, preview), wbAfter);
+  return orderPromptBeforeHistory(msgs).concat(placePromptDepth(out, depthEntries, preview), wbAfter);
 }
 function groupReplyN(g) { var n = GROUP_REPLY_N[groupCfgOf(g).replyN] || GROUP_REPLY_N.mid; return n[0] + '～' + n[1]; }
 function groupActionOn(g) { return !!(g.chatCfg && g.chatCfg.actionOn); }

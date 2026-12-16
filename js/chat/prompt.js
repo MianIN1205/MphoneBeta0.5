@@ -593,7 +593,7 @@ function buildCharExtra(char) {
 // 【本轮组装】按场景和开关选取共用规则、资料、记忆、世界书、剧情预设与历史，保持发送顺序。
 function buildMsgs(idx, histOverride, historySession, preview, callScene, callHistory = []) {
   var char = charList[idx] || {};
-  if (char.isGroup && typeof buildGroupMsgs === 'function') return buildGroupMsgs(char, histOverride || getActiveHistory(idx), preview);   // 群聊（js/chat/group.js）
+  if (char.isGroup && typeof buildGroupMsgs === 'function') return buildGroupMsgs(char, histOverride || getActiveHistory(idx), preview, historySession);   // 群聊（js/chat/group.js）
   // v0.5 骨架：全局共用段落按场景选取，角色资料独立成段
   var isDramaBuild = (histOverride || getActiveHistory(idx)) === getDramaHistory(idx);
   var sceneKey = isDramaBuild ? '剧情' : '私聊';
@@ -734,6 +734,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
 
   // ── buildMsgs 第五段：历史消息格式化（媒体、日期标记、语音） ──
   var imageTurnStart = chatCurrentTurnStart(history);
+  var fileBodies = typeof withChatFileBody === 'function' ? filesContextFor(history, historySession) : null;
   var rawHist = history.slice().reverse().map(function(m, i) {
     // 先为最近发来的图片分配看图记录编号，最终仍按聊天原顺序发送。
     var c = historyVoicePrompt(historyPhotoPrompt(msgContentForAI(m, !callScene && history.length - 1 - i >= richFrom, char), m, historySession, true), m, historySession);
@@ -743,7 +744,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
     if (!isDrama && !callScene && !char.isGroup && m.imgSrc && m.role === 'user' && Array.isArray(c) && history.length - 1 - i >= imageTurnStart) {
       c.forEach(function(part) { if (part.type === 'image_url') part._newChatImage = true; });
     }
-    var entry = { role: m.role, content: c };
+    var entry = { role: m.role, content: fileBodies ? withChatFileBody(c, m, fileBodies) : c };
     if (preview && !m.recalled) entry.previewMedia = promptPreviewMedia(m);
     return entry;
   }).reverse();
@@ -798,9 +799,6 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   if (attentionNote) msgs.push(promptTaggedRules('本轮重点', [attentionNote])[0]);
   // ── buildMsgs 第六段：最终组装（宏替换、文件、深度条目、返回） ──
   var fill = function(m) { return typeof m.content === 'string' ? { role: m.role, content: fillMacros(m.content, char) } : m; };
-  // 用户发来的文件：全文单独一段放在聊天记录前面（不替换 {{user}} 这些，原样给）
-  var fileSys = (typeof filesContextFor === 'function') ? filesContextFor(history) : null;
-  if (fileSys) fileSys = promptTaggedRules('用户发送的文件', [fileSys])[0];
   var inHistory = placePromptDepth(expandCallHistory(rawHist, history), depthEntries.map(function(m) {
     return Object.assign(fill(m), { promptDepth: m.promptDepth }, preview ? { previewLabel: m.previewLabel } : {});
   }), preview);
@@ -808,13 +806,13 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   if (preview) {
     function section(parts, zone) {
       return parts.map(function(part) {
-        return Object.assign({}, zone === 'history' || part === fileSys ? part : fill(part), { previewZone: zone, previewLabel: part.previewLabel }, part.previewNote ? { previewNote: part.previewNote } : {});
+        return Object.assign({}, zone === 'history' ? part : fill(part), { previewZone: zone, previewLabel: part.previewLabel }, part.previewNote ? { previewNote: part.previewNote } : {});
       });
     }
-    return section(msgs.concat(fileSys ? [fileSys] : []), 'before').concat(
+    return section(msgs, 'before').concat(
       inHistory, section(promptTaggedRules('世界书', wbByPos.after).concat(presetAfter), 'after'));
   }
-  return msgs.map(fill).concat(fileSys ? [fileSys] : [], inHistory, promptTaggedRules('世界书', wbByPos.after).map(fill), presetAfter.map(fill));
+  return msgs.map(fill).concat(inHistory, promptTaggedRules('世界书', wbByPos.after).map(fill), presetAfter.map(fill));
 }
 
 // 发给 AI / 用于总结的消息文字：撤回的只告诉它「撤回了一条消息」，引用的附上引用内容

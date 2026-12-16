@@ -464,6 +464,14 @@ function crRevealOneByOne(list, mark, shown) {
     if (i >= groups.length || !dots.parentNode) { dots.remove(); return; }
     var gr = groups[i];
     setTimeout(function() {
+      // 切换角色或重绘列表后，旧计时器不可再往当前列表插入打字气泡。
+      if (dots.parentNode !== list || gr.some(function(e) { return e.parentNode !== list; })) {
+        groups.slice(i).forEach(function(group) {
+          group.forEach(function(e) { if (e.parentNode === list) e.style.display = ''; });
+        });
+        dots.remove();
+        return;
+      }
       gr.forEach(function(e) { e.style.display = ''; });
       list.insertBefore(dots, gr[gr.length - 1].nextSibling);
       if (list._away && typeof crPillPaint === 'function') { (list._newRows = list._newRows || []).push(gr[0]); crPillPaint(list); }
@@ -788,7 +796,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     if (isChatView && !isGrp && added.length && typeof peekCaughtDone === 'function') peekCaughtDone(replyChar);   // 发现查手机的事已经提过了
     // 假流式（用户要的）：回复是一次性整段到的（接口不是边写边出、没冒过预览气泡），聊天窗口里也一条一条蹦出来
     if (list && isGrp && isChatView && added.length > 1) crRevealOneByOne(list, mark, shownCount);   // 群聊天里大家一条条说
-    else if (list && isChatView && bubbleStream && typeof assistCfg !== 'undefined' && assistCfg.fakeStream && added.length > Math.max(1, shownCount)) crRevealOneByOne(list, mark, shownCount);
+    else if (list && isChatView && bubbleStream && !liveBubbles && chatPace === 'auto' && added.length > Math.max(1, shownCount)) crRevealOneByOne(list, mark, shownCount);
     else if (list) crStick(list);
     if (!showing && added.length && replyChar) {
       chatUnread[replyChar.id] = (chatUnread[replyChar.id] || 0) + added.length;
@@ -806,10 +814,25 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
   // 这些气泡只是预览，回复完整收到后换成正式的消息（拆法和 commitAssistantReply 一样，看起来不会跳）
   // ── sendMsg 预览流：边生成边冒气泡（聊天窗口） ──
   var rcCfg = Object.assign({}, DEFAULT_CHAT_CFG, (replyChar && replyChar.chatCfg) || {});
+  // 发起时固定本次显示节奏，不改变接口请求。
+  var chatPace = typeof assistCfg === 'undefined' ? 'auto' : assistCfg.chatPace || (assistCfg.fakeStream ? 'auto' : 'live');
   var bubbleStream = !isGrp && isChatView && rcCfg.replyMax > 1 && !(typeof charBigBubble === 'function' && charBigBubble(replyChar));   // 仿siya 不一句句冒出来
-  var previewRows = [], previewParts = [], previewTimer = 0, previewAt = 0;
+  // 只按浏览器实际能显示的进度判断。整段返回在下一帧前就会交付，无须先画临时气泡。
+  var previewRows = [], previewParts = [], previewFrame = 0;
+  var pendingPreview = '', paintedText = '', liveBubbles = false;
+  function schedulePreview(text) {
+    pendingPreview = text;
+    if (paintedText && text !== paintedText) liveBubbles = true;
+    if (previewFrame || !text) return;
+    previewFrame = requestAnimationFrame(function() {
+      previewFrame = 0;
+      if (ctrl.signal.aborted || !typing.row.parentNode || !roomOpen()) return;
+      paintedText = pendingPreview;
+      previewStream(pendingPreview);
+    });
+  }
   function clearPreview() {
-    clearTimeout(previewTimer);
+    cancelAnimationFrame(previewFrame); previewFrame = 0;
     previewRows.forEach(function(r) { (r._actionNotes || []).forEach(function(x) { x.remove(); }); r.remove(); });
     previewRows = []; previewParts = [];
   }
@@ -830,22 +853,17 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     if (!same) clearPreview();
     var list = typing.row.parentNode;
     if (!list) return;
-    // 一次只冒一条，和上一条隔一会儿（接口一下子给了好几句时也一条条出来，用户要的「假流式」）；没轮到的过一会儿再来
-    // 设置里开了「回复一条条蹦出来」才这样，关着时写好一句就出一句（以前的样子）
-    var fake = typeof assistCfg !== 'undefined' && assistCfg.fakeStream;
-    clearTimeout(previewTimer);
-    var wait = fake && previewParts.length ? crBubbleGap(previewParts[previewParts.length - 1]) - (Date.now() - previewAt) : 0;
-    if (wait > 0) { previewTimer = setTimeout(function() { previewStream(shown); }, wait); return; }
-    for (var i = previewParts.length, upto = fake ? previewParts.length + 1 : parts.length; i < parts.length && i < upto; i++) {
+    // 一次收到多条时先显示首条，后续内容确实跨帧到达时立即跟上。
+    var pace = !liveBubbles && chatPace === 'auto';
+    var upto = pace ? Math.min(1, parts.length) : parts.length;
+    for (var i = previewParts.length; i < upto; i++) {
       previewParts.push(parts[i]);
       if (typeof parts[i] !== 'string' || !parts[i]) continue;
       var r = appendMsg('ai', parts[i], false, list);
       r.row.classList.add('cr-stream-preview');
       previewRows.push(r.row);
       list.appendChild(typing.row);   // 「正在输入」一直在最下面
-      previewAt = Date.now();
     }
-    if (parts.length > previewParts.length) previewTimer = setTimeout(function() { previewStream(shown); }, crBubbleGap(previewParts[previewParts.length - 1]));
   }
 
   // ── sendMsg 请求发起：组装消息、调用 llmRequest、回查重试 ──
@@ -893,7 +911,20 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       var requested = requestedChatPhoto(hist, question, currentTurn);
       if (requested) records.push(requested);
     }
-    if (!skipLookup && !records.length && (isGrp || !isChatView || historyQueryKind(question)) &&
+    var attached = historySession.fileBodies;
+    var blockedFile = typeof declinesFileRead === 'function' && declinesFileRead(question);
+    var namedFile = typeof chatFileNamed === 'function' && chatFileNamed(question);
+    if (blockedFile && (namedFile || historyQueryKind(question) === 'file' || records.some(r => r.message.file))) {
+      records = records.filter(r => !r.message.file);
+      skipLookup = true;
+    }
+    if (!skipLookup && !records.length && !blockedFile && typeof chatRequestedFiles === 'function' && question && !currentTurn.some(m => m.quote || m.file || m.imgSrc)) {
+      var olderFiles = chatRequestedFiles(hist.slice(0,hist.length-currentTurn.length),
+        currentTurn.filter(m => !m.recalled && !m.note && !m.whisperChat));
+      olderFiles.filter(m => !attached?.has(m)).slice(-3).forEach(m => records.push({message:m,query:question}));
+    }
+    if (namedFile && !records.length && !attached?.size) skipLookup = true;
+    if (!skipLookup && !namedFile && !records.length && !(attached?.size && historyQueryKind(question)==='file') && (isGrp || !isChatView || historyQueryKind(question)) &&
         /以前|之前|前几天|上次|那天|昨[天晚]|前天|刚才|发过|说过|查过|那张|那段|那份|哪条|原图/.test(question)) {
       var hit = searchChatHistory(hist, question, currentTurn);
       if (hit) records.push(hit);
@@ -941,6 +972,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       aiText = full;
       typing.bubble.classList.remove('cr-tool-status');
       if (isGrp && isChatView) { scrollLive(); return; }   // 群聊天：收完再一条条出来，中间只显示「正在输入」；群剧情整段流出来
+      if (!isGrp && chatPace === 'full') return;
       // 导入的酒馆状态栏那段不在聊天里冒出来
       var live = takeThink(aiText, true);
       // 有回复前准备时，先等分隔标签或最终正文，免得缺开头的思考在流式气泡里闪出来。
@@ -951,7 +983,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       if (bubbleStream && shown.indexOf('⚙️') < 0) {
         // 聊天窗口：写完的句子一个一个冒出来，打字气泡保持小点
         if (started) { typing.bubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>'; started = false; }
-        previewStream(hidden);
+        schedulePreview(hidden);
       } else {
         if (!started) { typing.bubble.innerHTML = ''; started = true; }
         typing.bubble.textContent = splitReplyParts(shown).join('\n');
@@ -973,6 +1005,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       if (errorContext) reread.push(errorContext);
       if (archiveContext) reread.push(archiveContext);
       aiText = '';
+      paintedText = pendingPreview = ''; liveBubbles = false;
       clearPreview();
       typing.bubble.textContent = '正在回看聊天记录…';
       return llmRequest(reread.concat(requestRules()), Object.assign({}, options, { tools: null, callTool: null }));
