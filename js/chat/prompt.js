@@ -406,6 +406,15 @@ function favContextLine(char) {
 }
 
 // 聊天窗口共用同一个时钟与间隔口径，剧情使用它自己的时间线。
+function chatGapText(ms) {
+  var minutes = Math.max(0, Math.floor(ms / 60000));
+  if (!minutes) return '不到 1 分钟';
+  var parts = [];
+  if (minutes >= 1440) parts.push(Math.floor(minutes / 1440) + ' 天');
+  if (minutes % 1440 >= 60) parts.push(Math.floor(minutes / 60) % 24 + ' 小时');
+  if (minutes % 60) parts.push(minutes % 60 + ' 分钟');
+  return parts.join(' ');
+}
 function chatSceneFacts(char, hist) {
   var c = Object.assign({}, DEFAULT_CHAT_CFG, char.chatCfg || {});
   var lines = [], now = Date.now();
@@ -425,13 +434,11 @@ function chatSceneFacts(char, hist) {
       } else if (m.role === 'user' && lastReply && !firstUser) firstUser = m;
     });
     if (firstUser && firstUser.time - lastReply.time >= 30 * 60000) {
-      var minutes = Math.floor((firstUser.time - lastReply.time) / 60000);
-      var hours = Math.floor(minutes / 60), remainder = minutes % 60;
-      var elapsed = (hours ? hours + ' 小时' : '') + (remainder || !hours ? (hours ? ' ' : '') + remainder + ' 分钟' : '');
+      var elapsed = chatGapText(firstUser.time - lastReply.time);
       var speaker = char.isGroup ? '群成员' : '你';
       lines.push(speaker + '上一条消息发在 ' + zoneTimeText(lastReply.time, c.timeZone) + '，过了 ' + elapsed + '，{{user}}才继续接话。');
     }
-    if (last && now - last.time >= 10 * 60000) lines.push((last.callLog ? '距离上次通话结束已经过去了 ' : '距离' + (char.isGroup ? '群里' : '这段聊天里') + '上一条消息已经过去了 ') + durText(now - last.time) + '。');
+    if (last && now - last.time >= 10 * 60000) lines.push((last.callLog ? '距离上次通话结束已经过去了 ' : '距离' + (char.isGroup ? '群里' : '这段聊天里') + '上一条消息已经过去了 ') + chatGapText(now - last.time) + '。');
   }
   if (c.batteryOn !== false && typeof phoneBattery !== 'undefined' && phoneBattery.real) {
     var pct = Math.round(phoneBattery.level * 100);

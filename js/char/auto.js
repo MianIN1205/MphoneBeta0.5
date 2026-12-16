@@ -74,9 +74,12 @@ function autoPostAllowed(char) {
 // 记录最后几条对方发了但还没被回复的消息（只发出去、没按 ❄️ 请求回复的文字、图片、语音、拍一拍）
 function unrepliedUserMsgs(hist) {
   var out = [];
-  for (var i = hist.length - 1; i >= 0 && hist[i].role === 'user'; i--) {
-    if (hist[i].callLog) break;
-    if (!hist[i].recalled) out.unshift(hist[i]);
+  for (var i = hist.length - 1; i >= 0; i--) {
+    var m = hist[i];
+    if (m.callLog) break;
+    if (m.recalled || m.note || m.narr || m.action || m.cal) continue;
+    if (m.role !== 'user') break;
+    out.unshift(m);
   }
   return out;
 }
@@ -97,7 +100,7 @@ function unansweredAutoRounds(hist) {
   for (var i = hist.length - 1; i >= 0; i--) {
     var item = hist[i];
     if (item.callLog) break;
-    if (item.recalled || item.note || item.narr) continue;
+    if (item.recalled || item.note || item.narr || item.action || item.cal) continue;
     if (item.role === 'user') break;
     if (item.role === 'assistant' && Number.isFinite(item.autoPrevAt)) count++;
   }
@@ -109,27 +112,30 @@ function autoSendMessage(idx) {
   var hist = getChatHistory(idx);
   var last = hist[hist.length - 1];
   var pending = unrepliedUserMsgs(hist);
-  var gap = '';
-  // 优先用最后一条消息的时间（旧记录没有时间时退回本次打开后的记录）
-  var lastAt = (last && last.time) || char._lastChatAt;
-  if (lastAt) {
-    var mins = Math.round((Date.now() - lastAt) / 60000);
-    var ago = mins >= 60 ? Math.round(mins / 60) + ' 小时' : mins + ' 分钟';
-    gap = pending.length ? '对方最后一条消息是大约 ' + ago + '前发来的。' : '距离你们上次聊天大约过去了 ' + ago + '。';
+  // 最后一条有效消息决定话题间隔，系统提示和撤回不能冒充用户回复。
+  var recent = null, lastUser = null;
+  for (var k = hist.length - 1; k >= 0; k--) {
+    var item = hist[k];
+    if (item.recalled || item.note || item.narr || item.action || item.cal) continue;
+    if (!recent) recent = item;
+    if (item.callLog) break;
+    if (item.role === 'user') { lastUser = item; break; }
   }
-  // 你还没回 TA 的时候：把 TA 自己最近发出的几条摆出来，说清楚这些已经发过了，接着往下说，不要重说一遍、不要重新回答之前的话
-  var mine = [];
-  if (!pending.length) {
-    for (var i = hist.length - 1; i >= 0 && hist[i].role === 'assistant' && mine.length < 6; i--) {
-      if (!hist[i].recalled && !hist[i].cal && !hist[i].action && !hist[i].pat) mine.unshift(msgTextForAI(hist[i]));
-    }
+  var now = Date.now(), lastAt = recent?.time || char._lastChatAt;
+  var gap = '';
+  if (lastAt && lastAt <= now) {
+    var elapsed = typeof chatGapText === 'function' ? chatGapText(now - lastAt) : durText(now - lastAt);
+    gap = (recent?.callLog ? '距离上次通话结束已过去 ' : '距离上一条消息已过去 ') + elapsed + '。';
+  }
+  var mineLast = recent && !recent.callLog && recent.role === 'assistant';
+  if (mineLast && lastUser?.time && lastUser.time < lastAt && lastAt <= now && typeof chatGapText === 'function') {
+    gap += '对方上次发消息距今 ' + chatGapText(now - lastUser.time) + '。';
   }
   var ask = pending.length
     ? '对方发来的 ' + pending.length + ' 条消息你还没有回复（就是聊天记录最后那几条，拍一拍也算）。请你以「' + charAuthor(char).name + '」的身份' +
       '先自然地回应这些消息；回应完如果还想继续聊，再决定要不要开启新的话题。自然简短，符合人设与当前关系。只输出消息内容本身。'
-    : mine.length
-    ? '「已发未回的消息」是你之前已经发出的内容，对方到现在还没回。' +
-      '这些已经发出去了。请你以「' + charAuthor(char).name + '」的身份，像真人隔了一会儿再发微信那样接着往下说：' +
+    : mineLast
+    ? '上一条是你发的，对方还没回。请你以「' + charAuthor(char).name + '」的身份，像真人隔了一会儿再发微信那样接着往下说：' +
       '可以追一句、问问对方在忙什么、分享你这会儿在做的事、或者自然地换个话题。' +
       '不要把上面的话重说一遍或者换个说法再说，也不要重新回答对方更早说过的话。自然简短，符合人设与当前关系。只输出消息内容本身。'
     : '请你以「' + charAuthor(char).name + '」的身份主动给对方发一条消息，' +
@@ -146,9 +152,8 @@ function autoSendMessage(idx) {
   var importantDates = importantDateContext(char, hist);
   var unanswered = unansweredAutoRounds(hist);
   if (unanswered) gap += '你已连续主动联系 ' + unanswered + ' 次，对方还没回复。别把多个气泡算成多次联系，也不要催促或揣测原因。';
-  var sentData = mine.length ? [{ role: 'user', content: '【已发未回的消息】\n' + mine.join('\n') }] : [];
-  var msgs = charContextMsgs(idx).concat(chatFormatRules(char, importantDates), sentData, [activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + [moodHint, tone, concern, ask].filter(Boolean).join(' ') +
-    '\n不要写 (1h)、(read)、（已读）这类标时间或已读的记号，隔了多久小手机自己会显示。')]);
+  var msgs = charContextMsgs(idx).concat(chatFormatRules(char, importantDates), [activityAsk('【主动消息】现在是 ' + nowText(char) + '。' + gap + [moodHint, tone, concern, ask].filter(Boolean).join(' ') +
+    '\n之前的动作和环境只代表当时。结合间隔判断，别默认仍在持续，也别断定已结束。可以问后续，保留约定和长期偏好。不要模拟时间、已读或输入状态。')]);
   // TA 正在写的时候算这个聊天窗口「正在回复」：点开能看到正在输入、❄️ 变 ⏹（点了就打断），不会再叫一次回复撞在一起
   var gk = typeof genKey === 'function' ? genKey(char, true) : '', ctrl = new AbortController();
   var gen = { ctrl: ctrl, char: char, auto: true, typing: null, previews: function() { return []; } };
@@ -166,6 +171,8 @@ function autoSendMessage(idx) {
     genDone();
     if (outdated()) return;
     text = stripQuotes(text);
+    // 只有状态标记时静默结束，不制造空消息或触发失败重试。
+    if (text && !splitPrivateChatParts(text).length) return;
     var viewing = appChatRoom.classList.contains('active') && charList[openingChatCharIdx] === char;
     var foreground = document.visibilityState === 'visible';
     var showNow = viewing;   // 聊天室开着就画进聊天列表（停在剧情那边时也画，切回来就看得到），另一边的按钮冒小红点

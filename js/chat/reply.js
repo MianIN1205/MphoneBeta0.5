@@ -93,6 +93,8 @@ function splitPrivateChatParts(text) {
       result.push(html && msgHtmlLike(html[1]) ? html[1].trim() : part);
     } else {
       splitReplyParts(part).forEach(function(chunk) {
+        chunk = cleanChatMarks(chunk);
+        if (!chunk) return;
         chatTranslationPairs(chunk).forEach(function(pair) {
           var last = result[result.length - 1];
           if (/^〔译〕/.test(pair) && last && !last.includes('〔译〕') && !msgHtmlLike(last) && !last.startsWith('\x60\x60\x60')) {
@@ -512,7 +514,7 @@ function splitChatActions(text) {
 function chatSplitLines(parts, privateChat) {
   var out = [];
   parts.forEach(function(p) {
-    if (typeof p !== 'string' || msgHtmlLike(p)) { out.push(p); return; }   // 带 HTML 的整条不拆，免得拆坏
+    if (typeof p !== 'string' || msgHtmlLike(p) || p.includes('\x60\x60\x60')) { out.push(p); return; }   // 带 HTML 的整条不拆，免得拆坏
     p = p.replace(new RegExp(ACTION_SRC_ML, 'g'), function(a) { return a.replace(/\s*\n+\s*/g, ' '); });   // *动作* 中间换了行的接回一行
     var lines = p.split(/\n+/).map(function(l) { return l.trim(); }).filter(Boolean);
     // 只有 (1h)、(read)、（已读）这种记号的行不要：角色偶尔学着标时间 / 已读，小手机自己会显示隔了多久
@@ -554,7 +556,19 @@ function chatSplitLines(parts, privateChat) {
 // 再把太碎的小段拼回去，每条尽量不超过 CHAT_BUBBLE_MAX 字。引号、括号里面不断开；有链接、表情包、翻译的不动
 var CHAT_BUBBLE_SPLIT = 30;   // 超过这么多字才帮着拆
 var CHAT_BUBBLE_MAX = 20;     // 拆开后每条尽量不超过这么多字
-var CHAT_MARK_RE = /^(?:[(（\[【]\s*(?:read|已读|未读|\d+\s*(?:h|hr|hrs|hours?|min|mins|m|s|d|天|小时|分钟|分|秒)(?:\s*later)?)\s*[)）\]】]\s*)+$/i;
+var CHAT_MARK_RE = /^(?:[(（\[【]\s*(?:(?:typing|stopped(?:\s+typing)?|正在输入(?:中)?|停止输入|已停止输入|输入中|read|已读|未读)[.。…]*|\d+\s*(?:h|hr|hrs|hours?|min|mins|m|s|d|天|小时|分钟|分|秒)(?:\s*later)?)\s*[)）\]】]\s*)+$/i;
+// 只清理独占一行的状态。正文里的括号、代码和 HTML 原样保留。
+function cleanChatMarks(text, live) {
+  if (msgHtmlLike(text) || text.includes('\x60\x60\x60')) return text;
+  var lines = text.split('\n');
+  return lines.filter(function(line, i) {
+    var s = line.trim();
+    if (CHAT_MARK_RE.test(s) || (live && CHAT_MARK_RE.test(s.replace(/[|｜¦]{1,2}$/, '')))) return false;
+    // 单气泡预览可能收到半个状态，等括号闭合或确认是普通文字再显示。
+    if (live && i === lines.length - 1 && /^[(（\[【][^）)\]】]{0,28}$/.test(s)) return false;
+    return true;
+  }).join('\n').trim();
+}
 function chatSplitLong(p) {
   var m = p.match(new RegExp('^((?:' + ACTION_SRC + '\\s*)*)([\\s\\S]*)$')), lead = m[1], body = m[2].trim();
   if (body.length <= CHAT_BUBBLE_SPLIT || !/[\u4e00-\u9fff]/.test(body) || /https?:|\[表情包|〔译〕|<\/?[a-z撤日]/i.test(body)) return [p];
@@ -986,7 +1000,9 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
         schedulePreview(hidden);
       } else {
         if (!started) { typing.bubble.innerHTML = ''; started = true; }
-        typing.bubble.textContent = splitReplyParts(shown).join('\n');
+        var visible = splitReplyParts(shown);
+        if (isChatView) visible = visible.map(function(part) { return cleanChatMarks(part, true); }).filter(Boolean);
+        typing.bubble.textContent = visible.join('\n');
       }
       scrollLive();
     }
