@@ -472,6 +472,30 @@
 .auto-row .pf-radio-btn, .sb-row .pf-radio-btn { flex: none; padding: 4px 10px; line-height: 1.35; border-radius: 8px; white-space: nowrap; }
 
 /* 注入预览（js/prompt/scene.js） */
+
+/* 最近三轮 */
+.prompt-preview-list.pt-list { overflow:hidden; min-height:0; gap:9px; }
+.pt-field,.pt-btn { font:inherit; font-size:12px; color:inherit; border:0; background:transparent; min-width:0; }
+.pt-field { flex:none; box-sizing:border-box; width:100%; padding:8px 10px; background:#fff9fb; border:1px solid #efdee4; border-radius:11px; color:#614b56; }
+.pt-tabs,.pt-switch { display:flex; flex:none; align-items:center; background:#f6edf1; border-radius:10px; padding:3px; }
+.pt-btn { padding:7px; color:#93546b; cursor:pointer; }
+.pt-tabs .pt-btn { flex:1; white-space:nowrap; padding:8px 0; }
+.pt-tabs [aria-pressed=true] { background:white; border-radius:8px; box-shadow:0 1px 5px #70405916; font-weight:600; }
+.pt-stage { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.pt-switch { background:none; justify-content:space-between; color:#826575; font-size:11px; }
+.pt-switch .pt-btn { background:#faeef2; border-radius:8px; }
+.pt-note,.pt-item { font-size:12px; line-height:1.55; color:#69525e; overflow-wrap:anywhere; margin:4px 0; padding:7px 10px; }
+.pt-note { white-space:pre-wrap; }
+.pt-item { border-radius:10px; background:#f8f3f5; border-left:3px solid #decdd5; }
+.pt-item summary { cursor:pointer; font-weight:600; }
+.pt-user { background:#eef5ff; border-color:#aec9e9; }
+.pt-ai { background:#eff9f3; border-color:#a6d8bc; }
+.pt-depth,.pt-memory { background:#f4efff; border-color:#bca2df; }
+.pt-clip { display:block; font-size:11px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pt-item[open] .pt-clip { display:none; }
+.pt-item .prompt-preview-text { position:relative; max-height:220px; overflow-wrap:anywhere; }
+
+
 .prompt-preview-modal { width: min(330px, calc(100% - 24px)); height: 82%; max-height: 82%; }
 .prompt-preview-modal.pp-overview { height: auto; }
 .prompt-preview-modal > .mine-acc-title, .prompt-preview-modal > .mine-acc-actions { flex-shrink: 0; }

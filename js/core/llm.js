@@ -339,7 +339,7 @@ function llmReportRequestMedia(messages, report, system, tools, actual) {
     if (tools?.length) byRole.tool += estTokens(JSON.stringify(tools));
     counts.estimatedText = byRole;
   }
-  report(counts);
+  report(counts, actual || messages, system);
 }
 
 // =============================================

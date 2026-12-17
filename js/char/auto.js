@@ -139,7 +139,8 @@ function autoSendMessage(idx) {
   var importantDates = importantDateContext(char, hist);
   var unanswered = unansweredAutoRounds(hist);
   if (unanswered) gap += '你已连续主动联系 ' + unanswered + ' 次，对方还没回复。';
-  var msgs = charContextMsgs(idx).concat(chatFormatRules(char, importantDates), [activityAsk(
+  var trace = {};
+  var msgs = buildMsgs(idx, hist, null, false, null, [], trace).concat(chatFormatRules(char, importantDates), [activityAsk(
     '【主动消息】这是你主动发给对方的消息。现在是 ' + nowText(char) + '。' + gap + ask +
     '结合双方最后的状态和实际过去的时间，判断现在的情况。' + [moodHint, tone, concern].filter(Boolean).join(' '))]);
   // TA 正在写的时候算这个聊天窗口「正在回复」：点开能看到正在输入、❄️ 变 ⏹（点了就打断），不会再叫一次回复撞在一起
@@ -155,7 +156,10 @@ function autoSendMessage(idx) {
     return ctrl.signal.aborted || chatHistories[char.id] !== hist || !charList.includes(char) ||
       !char.auto?.msgOn || hist[hist.length - 1] !== last || (last && last.content !== lastContent);
   }
-  return callApiOnce(msgs, char, ctrl.signal, true).then(function(text) {
+  return callApiOnce(msgs, char, ctrl.signal, true, function(counts, sent, system) {
+    ppCapture(hist, trace, "主动", counts, msgs, sent, system);
+  }).then(function(text) {
+    var original = text;
     genDone();
     if (outdated()) return;
     text = stripQuotes(text);
@@ -179,6 +183,7 @@ function autoSendMessage(idx) {
     var added = commitAssistantReply(hist, text,
       showNow ? document.getElementById('chatMsgList') : null,
       showNow ? document.getElementById('chatRoomEmpty') : null, { autoPrevAt: autoPrevAt });
+    ppFinish(trace, original, added);
     if (!added.length) throw new Error('模型返回了内容，但没有可显示的回复');
     saveImportantDates(char, importantDates, dateChanges);
     if (typeof peekCaughtDone === 'function') peekCaughtDone(char);

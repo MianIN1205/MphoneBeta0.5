@@ -755,10 +755,10 @@ feedCommentInput.addEventListener('keydown', function(e) {
 
 // ---------- AI 调用（非流式，返回完整文本） ----------
 // char：用这个角色自己的模型（便捷拓展栏选过模型预设时），和 TA 聊天用的是同一个
-function callApiOnce(messages, char, signal, keepStatus) {
+function callApiOnce(messages, char, signal, keepStatus, report) {
   // 按接口类型自动适配（见 js/core/llm.js）；signal 可以中途停掉（主动消息被 ⏹ 打断时用）
   // 发动态、评论、写日记这些活动里，TA 有时照世界书 / 状态栏规则顺手写了状态栏（整段 HTML 代码），这里去掉；主动消息要状态栏，传 keepStatus
-  return llmRequest(messages, { stream: false, cfg: char ? getApiCfg(char) : undefined, signal: signal }).then(function(text) {
+  return llmRequest(messages, { stream: false, cfg: char ? getApiCfg(char) : undefined, signal: signal, onRequestMedia: report }).then(function(text) {
     text = typeof takeThink === 'function' ? takeThink(text).text : String(text || '');
     if (!keepStatus) text = stripStatusJunk(text, char);
     if (!text) throw new Error('未收到回复内容');

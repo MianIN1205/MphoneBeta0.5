@@ -793,6 +793,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     var lead = !toolAnchor && toolRun.entries.length ? toolRun : null;
     var added = (isGrp && isChatView) ? groupCommitReply(replyChar, hist, processVisible(takeThink(text).text), list)
       : commitAssistantReply(hist, text, list, null, lead ? { mcpLead: lead } : null, processVisible);
+    ppFinish(historySession, text, added);
     if (rewind && historySession.recalledMemories) {
       var activeMemories = new Map((memStore[replyChar.id] || []).map(function(m) { return [m.id, m]; }));
       historySession.recalledMemories = historySession.recalledMemories.map(function(m) { return activeMemories.get(m.id); }).filter(Boolean);
@@ -969,7 +970,10 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     imageFallback: isChatView && !isGrp,
     signal: ctrl.signal,
     onVoiceNotes: function(sent) { historySession.sentVoices = sent; },
-    onRequestMedia: function(counts) { lastChatRequestMedia.set(hist, { time: Date.now(), counts: counts }); },
+    onRequestMedia: function(counts, sent, system) {
+      lastChatRequestMedia.set(hist, { time: Date.now(), counts: counts });
+      ppCapture(hist, historySession, isChatView ? "聊天" : "剧情", counts, traceSource, sent, system);
+    },
     cfg: cfg,
     tools: replyTools,
     callTool: replyTools.length ? function(name, args) {
@@ -1010,7 +1014,8 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     function requestRules() {
       return historySession.voices.length ? rules.concat({ role: 'system', content: '只对带转写编号且真的听清的原音，在正常回复末尾附 <语音记录>{"v1":"实际听到的原话"}</语音记录>。用原音旁的编号，尽量逐字转写；听不清就省略，不能根据上下文补写。' }) : rules;
     }
-    return llmRequest(baseMsgs.concat(requestRules()), options).then(function(text) {
+    var traceSource = baseMsgs.concat(requestRules());
+    return llmRequest(traceSource, options).then(function(text) {
       var lookup = canRecall && takeThink(text).text.match(/<回查记录>([\s\S]*?)<\/回查记录>/);
       if (!lookup) return text;
       var hit = searchChatHistory(hist, lookup[1], currentTurn);
@@ -1024,7 +1029,9 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       paintedText = pendingPreview = ''; liveBubbles = false;
       clearPreview();
       typing.bubble.textContent = '正在回看聊天记录…';
-      return llmRequest(reread.concat(requestRules()), Object.assign({}, options, { tools: null, callTool: null }));
+      if (historySession.ppRound) historySession.ppRound.steps.push(hit ? "已回查旧记录" : "回查无唯一结果");
+      traceSource = reread.concat(requestRules());
+      return llmRequest(traceSource, Object.assign({}, options, { tools: null, callTool: null }));
     });
   })
   .then(function(full) {
@@ -1032,6 +1039,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     finishStream();
   })
   .catch(function(err) {
+    if (historySession.ppRound) historySession.ppRound.failed = true;
     endGen();
     if (onFailure && (rewind || err.name !== 'AbortError')) {
       typing.row.remove();

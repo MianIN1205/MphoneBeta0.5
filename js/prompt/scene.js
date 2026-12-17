@@ -75,6 +75,7 @@ function scenePrompt(isDrama) {
 
 var promptPreviewList = document.getElementById('promptPreviewList');
 function sizePromptPreviewSections() {
+  if (promptPreviewList.classList.contains("pt-list")) return;
   var sections = Array.from(promptPreviewList.children);
   var expanded = sections.filter(function(section) { return section.open; }).length;
   promptPreviewList.parentElement.classList.toggle('pp-overview', !expanded);
@@ -157,7 +158,7 @@ function renderPromptPreviewItem(item) {
   var m = item.message, text = item.text, media = m.previewMedia;
   var inHist = m.previewZone === 'history', insert = item.insert;
   var badgeText = item.badgeText, tokens = item.tokens;
-  var name = insert ? ('插在这里 · ' + (m.previewLabel || ppName(m, text))) : (inHist ? '' : ppName(m, text));
+  var name = insert ? ('深度 ' + m.promptDepth + ' · ' + (m.previewLabel || ppName(m, text))) : (inHist ? '' : ppName(m, text));
   var shown = inHist && !insert ? text : ppStripHead(name, media && media.detail ? media.detail : text);
   if (media && media.detail && !inHist) shown = media.detail;
   var lines = String(shown || '').split('\n').map(function(s) { return s.trim(); }).filter(Boolean);
@@ -223,14 +224,235 @@ function renderPromptPreviewItem(item) {
   }
   return box;
 }
-function renderPromptPreview(idx, char, drama) {
+
+// 每段会话的请求记录仅在本页存活。保留文字，不复制配置、请求头、工具参数或二进制附件。
+var ppRounds = new WeakMap();
+function ppCapture(hist, session, kind, counts, source, sent, system) {
+  try {
+    if (!source || !sent) return;
+    var rounds = ppRounds.get(hist) || [], prev = rounds[0], row = session.ppRound;
+    if (!row) {
+      row = session.ppRound = { kind:kind, attempts:0, steps:[], data:session.ppMemory };
+      rounds = [row].concat(rounds.slice(0,2));
+    }
+    var old = prev?.assembled || [], budget = 3000000;
+    function lines(items, earlier) {
+      return items.map(function(m,i) {
+        var text = m.role === 'tool' ? '〔工具结果〕' : partsText(m.content);
+        if (Array.isArray(m.content)) {
+          var files = m.content.filter(function(a) { return a.type !== 'text'; }).map(function(a) {
+            return /image/.test(a.type) ? '〔图片〕' : /audio/.test(a.type) ? '〔音频〕' : '〔工具数据〕';
+          });
+          if (files.length) text += '\n' + files.join(' ');
+        }
+        if (text.length > budget) {
+          text = text.slice(0,Math.max(0,budget)) + '…〔截取〕';
+          row.clipped = true;
+        }
+        budget -= text.length;
+        var prior = earlier[i];
+        if (prior && prior.role === m.role && prior.text === text && prior.depth === m.promptDepth) return prior;
+        return { role:m.role, text:text, depth:m.promptDepth };
+      });
+    }
+    row.time = Date.now();
+    row.attempts++;
+    row.counts = counts;
+    row.clipped = false;
+    row.assembled = lines(source,old);
+    budget = 3000000;
+    row.sent = lines(system ? [{role:'system',content:system}].concat(sent) : sent,row.assembled);
+    row.steps.push('请求 ' + row.attempts + ' · ' + row.sent.length + ' 段 · 原图 ' + counts.images + ' · 原音 ' + counts.audio);
+    ppRounds.set(hist,rounds);
+  } catch (_) { /* 预览异常不能影响聊天 */ }
+}
+function ppFinish(session, raw, added) {
+  try {
+    var row = session.ppRound;
+    if (!row) return;
+    row.raw = takeThink(raw).text.slice(0,100000);
+    row.visible = added.map(function(m) {
+      return String(m.textImg || m.content || (m.sticker ? '〔表情包〕' : '〔非文字消息〕')).slice(0,20000);
+    });
+    row.steps.push('生成 ' + added.length + ' 条消息');
+  } catch (_) {}
+}
+function ppNode(tag, cls, text) {
+  var el = document.createElement(tag);
+  el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+function ppRoundView(list, totalEl, rounds, current) {
+  var picker = ppNode('select','pt-field');
+  picker.setAttribute('aria-label','选择对话轮次');
+  rounds.forEach(function(r,i) {
+    picker.add(new Option((i ? '前 ' + i + ' 轮' : '最近') + '  ·  ' + new Date(r.time).toLocaleTimeString('zh-CN',{hour12:false}) + '  ·  ' + r.kind,i));
+  });
+  picker.add(new Option('按当前设置重新预览','now'));
+  var tabs = ppNode('div','pt-tabs'), search = ppNode('input','pt-field'), stage = ppNode('div','pt-stage');
+  var mode = 0, assembled = false, depthOnly = false;
+  function button(text, fn) {
+    var b = ppNode('button','pt-btn',text);
+    b.type = 'button'; b.onclick = fn;
+    return b;
+  }
+  ['提示词顺序','记忆诊断','输出结果'].forEach(function(t,i) {
+    tabs.append(button(t,function(){ mode=i; draw(); }));
+  });
+  search.type='search'; search.placeholder='搜索本轮文字，例如 白开水';
+  search.setAttribute('aria-label','搜索本轮文字');
+  list.append(picker,tabs,search,stage);
+  list.classList.add('pt-list');
+  function note(text) { stage.append(ppNode('div','pt-note',text)); }
+  function entry(name,text,cls,open,key) {
+    var box=ppNode('details','pt-item '+(cls||'')), head=ppNode('summary','',name);
+    var at=key ? text.toLowerCase().indexOf(key) : 0;
+    var clip=text.slice(Math.max(0,at-16),Math.max(0,at)+110).replace(/\s+/g,' ');
+    head.append(ppNode('span','pt-clip',clip));
+    box.append(head);
+    function expand(){
+      if (!box.open || box.children.length>1) return;
+      var full=ppNode('div','prompt-preview-text');
+      if (key && at>=0) full.append(text.slice(0,at),ppNode('mark','',text.slice(at,at+key.length)),text.slice(at+key.length));
+      else full.textContent=text;
+      box.append(full);
+      if (full.querySelector('mark')) full.scrollTop=full.querySelector('mark').offsetTop-30;
+    }
+    box.ontoggle=expand; stage.append(box);
+    if(open){box.open=true;expand();}
+  }
+  function draw(){
+    var row=rounds[picker.selectedIndex], key=search.value.trim().toLowerCase();
+    stage.replaceChildren(); stage.scrollTop=0;
+    Array.from(tabs.children).forEach(function(b,i){b.setAttribute('aria-pressed',String(i===mode));});
+    var match=function(t){return !key||t.toLowerCase().includes(key);};
+    var tokens=Object.values(row.counts.estimatedText||{}).reduce(function(a,b){return a+b;},0);
+    totalEl.textContent='本页最近三轮 · 刷新清空' + (tokens ? ' · 约 '+tokens.toLocaleString()+' Token' : '');
+    if(row.clipped) note('超长请求已截取部分文字。');
+    if(row.attempts>1) note('本轮共 '+row.attempts+' 次请求，展示最后一次。');
+    if(mode===2){
+      note(row.steps.join('\n'));
+      if(row.raw!=null && match(row.raw)) entry('模型返回正文 · 处理前',row.raw,'',false,key);
+      if(!row.visible) note(row.failed ? '请求未完成' : '尚无最终消息');
+      (row.visible||[]).forEach(function(t,i){if(match(t)) entry('消息 '+(i+1),t,'pt-ai',true,key);});
+      return;
+    }
+    if(mode===1){
+      var d=row.data;
+      if(d){
+        note(d.enabled ? '检索用语 · '+(d.query||'无，按最近记忆选取') : '记忆读取已关闭');
+        var mem=row.sent.filter(function(m){return m.role==='system'&&m.text.includes('<记忆>');});
+        note('检索选中 '+d.picks.length+' 条 · 下方核对请求中的原文');
+        d.picks.forEach(function(t){
+          if(match(t.text)) entry((mem.some(function(m){return m.text.includes(t.text);})?'找到原文':'未核实')+' · '+t.why,t.text,'pt-memory',false,key);
+        });
+      } else note('本轮没有单独的检索记录。');
+      var hits=0;
+      row.sent.forEach(function(m,i){
+        if(m.role!=='system') return;
+        var re=/<(记忆|角色资料|世界书|系统世界书|旧事回查|记忆总结|情绪回忆)>\n([\s\S]*?)\n<\/\1>/g, part;
+        while((part=re.exec(m.text))){
+          var t=part[2].split('【记下新记忆】')[0].trim();
+          if(!t||!match(t)) continue;
+          hits++;
+          entry('#'+(i+1)+' · '+part[1],t,'pt-memory',false,key);
+        }
+      });
+      if(!hits) note('所列资料没有匹配项。聊天原文请到「提示词顺序」查。');
+      note('仅核对请求中携带的文字，无法判断模型是否采纳。');
+      return;
+    }
+    var prior=rounds[picker.selectedIndex+1];
+    if(prior && prior.data && row.data){
+      var before=prior.data.picks.map(function(t){return t.text;}), after=row.data.picks.map(function(t){return t.text;});
+      var delta=after.filter(function(t){return !before.includes(t);}).map(function(t){return '＋ '+t;})
+        .concat(before.filter(function(t){return !after.includes(t);}).map(function(t){return '－ '+t;}));
+      if(delta.length&&!key) entry('与前一轮相比 · 检索变化',delta.join('\n'),'pt-memory');
+    }
+    var items=assembled?row.assembled:row.sent;
+    var depth=row.assembled.filter(function(m){return m.depth!=null;});
+    var bar=ppNode('div','pt-switch');
+    bar.append(button(assembled?'组装顺序 ⇄':'发送顺序 ⇄',function(){assembled=!assembled;draw();}));
+    bar.append(ppNode('span','',items.length.toLocaleString()+' 段'));
+    if(depth.length) bar.append(button(depthOnly?'看全部':'只看深度 '+depth.length,function(){depthOnly=!depthOnly;draw();}));
+    stage.append(bar);
+    function bodyKey(m){return m.text.replace(/^【以下是 [^\n】]{1,30} 的聊天记录】\n/,'').trim();}
+    var counts=new Map(), repeated=0;
+    items.forEach(function(m){
+      if(bodyKey(m).length<12 || m.text.endsWith('…〔截取〕')) return;
+      var n=counts.get(bodyKey(m))||0; counts.set(bodyKey(m),n+1);
+      if(n===1) repeated++;
+    });
+    var only=false;
+    if(repeated) stage.append(button('相同正文 '+repeated+' 组 · 查看',function(){only=!only;this.textContent=only?'返回全部':'相同正文 '+repeated+' 组 · 查看';render();}));
+    var feed=ppNode('div','pt-feed');stage.append(feed);
+    function render(){
+      feed.replaceChildren();
+      if(only) feed.append(ppNode('div','pt-note','忽略日期标题，匹配至少 12 字的相同整段。重复发言也可能相同。'));
+      var ids=[];
+      items.forEach(function(m,i){if(depthOnly&&depth.length&&m.depth==null&&!(m.role==='system'&&depth.some(function(a){return a.text&&m.text.includes(a.text); })))return;
+        if(match(m.text)&&(!only||counts.get(bodyKey(m))>1)) ids.push(i);});
+      if(!ids.length) feed.append(ppNode('div','pt-note','没有找到匹配的文字'));
+      var start=0;
+      function batch(){
+        var end=Math.min(start+70,ids.length);
+        for(;start<end;start++){
+          var i=ids[start],m=items[i], t=m.text;
+          var name=({user:'你',assistant:'TA',tool:'工具'})[m.role]||ppName({role:m.role},t);
+          var ds=m.depth!=null?[m]:!assembled&&m.role==='system'?depth.filter(function(a){return a.role==='system'&&a.text&&t.includes(a.text);}):[];
+          if(ds.length){
+            name+=' · '+ds.map(function(a){
+              var label=ppHeads(a.text).slice(-1)[0]||'条目';
+              return label+' 深度 '+a.depth;
+            }).join('、');
+            if(m.depth==null&&ds.some(function(a){return a.text!==t;})) name+='（合并）';
+          }
+          if(counts.get(bodyKey(m))>1) name+=' · 相同 ×'+counts.get(bodyKey(m));
+          var lines=t.length<50000?t.split('\n').map(function(line){return line.replace(/^(?:看图记录：\s*)?(?:第\s*\d+\s*张[：:]|\[第.{1,4}张图\])\s*/,'').trim();}).filter(function(line){return line.length>=18;}):[];
+          if(new Set(lines).size<lines.length) name+=' · 内有重复行';
+          var cls=(ds.length?'pt-depth':m.role==='user'?'pt-user':m.role==='assistant'?'pt-ai':'');
+          // 复用延迟展开和搜索高亮，节点按请求序号排列。
+          entry('#'+(i+1)+' '+name+' · '+estTokens(t).toLocaleString(),t,cls,false,key);
+          feed.append(stage.lastElementChild);
+        }
+        if(start<ids.length) feed.append(button('再看接下来的 70 段',function(){this.remove();batch();}));
+      }
+      if(!key&&!only&&!depthOnly&&ids.length>80){
+        var cut=ids.length-40;
+        var near=ids.filter(function(i){return i<cut&&(items[i].role==='system'||items[i].depth!=null);});
+        if(near.length<cut){
+          feed.append(button('展开完整顺序 · 已收起 '+(cut-near.length)+' 段较早记录',function(){
+            ids=items.map(function(_,i){return i;});start=0;feed.replaceChildren();batch();
+          }));
+          ids=near.concat(ids.slice(cut));
+        }
+      }
+      batch();
+    }
+    render();
+  }
+  picker.onchange=function(){depthOnly=false;if(picker.value==='now') current();else draw();};
+  search.oninput=draw;
+  draw();
+}
+
+
+function renderPromptPreview(idx, char, drama, current) {
   var list = document.getElementById('promptPreviewList'), totalEl = document.getElementById('promptPreviewTotal'), msgs;
   list.replaceChildren();
+  list.classList.remove("pt-list");
   list.parentElement.classList.add('pp-overview');
   list.scrollTop = 0;
   totalEl.textContent = '';
   var historySource = drama ? getDramaHistory(idx) : getChatHistory(idx);
   var lastRequest = lastChatRequestMedia.get(historySource);
+  var rounds = ppRounds.get(historySource);
+  if (!current && rounds?.length) {
+    list.parentElement.classList.remove('pp-overview');
+    ppRoundView(list,totalEl,rounds,function(){renderPromptPreview(idx,char,drama,true);});
+    return;
+  }
   try {
     var importantDates = !drama && !char.isGroup ? importantDateContext(char, historySource) : null;
     var format = [].concat(drama ? dramaFormatRules(char) : chatFormatRules(char, importantDates), cotRules(drama, char));
@@ -258,7 +480,7 @@ function renderPromptPreview(idx, char, drama) {
     var tokens = estTokens(text);
     total += tokens;
     var inHist = m.previewZone === 'history';
-    var insert = inHist && m.promptDepth !== undefined;
+    var insert = m.promptDepth !== undefined;
     if (inHist && !insert) historyCount++;
     var slot = slots[m.previewZone || 'before'];
     slot.tokens += tokens;
@@ -313,8 +535,19 @@ function renderPromptPreview(idx, char, drama) {
     section.addEventListener('toggle', function() {
       if (section.open && !populated) {
         var fragment = document.createDocumentFragment();
-        items.forEach(function(item) { fragment.appendChild(renderPromptPreviewItem(item)); });
-        scroll.appendChild(fragment);
+        var offset = items.length;
+        function earlier() {
+          var end = offset;
+          offset = history ? Math.max(0,end-100) : 0;
+          if (offset) {
+            var more = ppNode('button','pt-btn','再看前 100 段');
+            more.type = 'button'; more.onclick = function(){ more.remove(); earlier(); };
+            fragment.append(more);
+          }
+          items.slice(offset,end).forEach(function(item){ fragment.appendChild(renderPromptPreviewItem(item)); });
+          scroll.prepend(fragment);
+        }
+        earlier();
         populated = true;
       }
       sizePromptPreviewSections();
@@ -322,7 +555,13 @@ function renderPromptPreview(idx, char, drama) {
     });
     list.appendChild(section);
   });
-  totalEl.textContent = '约 ' + total.toLocaleString() + ' Token · 按文字估算';
+  totalEl.textContent = '当前预估 · 约 ' + total.toLocaleString() + ' Token';
+  if(rounds?.length) {
+    var back = ppNode('button','pt-btn','返回最近请求');
+    back.type='button';
+    back.onclick=function(){renderPromptPreview(idx,char,drama);};
+    totalEl.append(back);
+  } else totalEl.append(ppNode('div','', '发消息后可查本页最近三轮，刷新清空'));
 }
 document.getElementById('promptPreviewClose').addEventListener('click', function() { document.getElementById('promptPreviewOverlay').classList.remove('open'); });
 closeOnBackdrop(document.getElementById('promptPreviewOverlay'));

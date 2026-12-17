@@ -631,7 +631,7 @@ function buildCharExtra(char) {
 }
 
 // 【本轮组装】按场景和开关选取共用规则、资料、记忆、世界书、剧情预设与历史，保持发送顺序。
-function buildMsgs(idx, histOverride, historySession, preview, callScene, callHistory = []) {
+function buildMsgs(idx, histOverride, historySession, preview, callScene, callHistory = [], trace) {
   var char = charList[idx] || {};
   if (char.isGroup && typeof buildGroupMsgs === 'function') return buildGroupMsgs(char, histOverride || getActiveHistory(idx), preview, historySession);   // 群聊（js/chat/group.js）
   // v0.5 骨架：全局共用段落按场景选取，角色资料独立成段
@@ -704,8 +704,20 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   if (preview || historySession) richFrom = chatCurrentTurnStart(history);
 
   // ── buildMsgs 第三段：记忆库 ──
-  var memoryPreview = preview ? {} : null;
+  var receipt = trace || historySession;
+  var memoryPreview = preview || receipt ? {} : null;
   var memSys = (typeof memoryContextFor === 'function') ? memoryContextFor(char, lookupHistory || history, !!callScene, preview || callScene ? null : historySession, memoryPreview) : '';
+  if (receipt && !preview) {
+    try {
+      var pack = memoryPreview.pack;
+      receipt.ppMemory = {
+        enabled: !!pack, query: pack ? memQueryOf(lookupHistory || history).slice(0,2000) : '',
+        picks: pack ? pack.rec.map(function(r) {
+          return { text:String(r.m.text), why:r.link ? '联想 '+r.link : r.cue ? '线索 '+r.cue : '相关记忆' };
+        }) : []
+      };
+    } catch (_) {}
+  }
   if (memSys) {
     var memMsg = { role: 'system', content: promptBlock('记忆', memSys) };
     if (preview && typeof memoryReadNote === 'function') {
