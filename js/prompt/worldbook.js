@@ -530,26 +530,35 @@ function wbFollowsModel(entry, model) {
     return id.trim() === model;
   });
 }
-function getActiveWbEntries(char, hist, drama) {
-  var wb = charWbOf(char, drama);
-  var ids = wb.ids;
-  var folders = wb.folders;
-  var model = wbFollowModel(char);
-  if (!ids.length && !folders.length && !model) return [];
-  var known = {};
-  wbFolders.forEach(function(f) { known[f.id] = true; });
-  // 关键词只在最近 6 条里你说的话（和开场旁白）中找：角色自己提到的不算，免得 TA 提一次 → 触发 → 又提一次，反复绕着同一个设定说
-  var recent = hist.slice(-6).filter(function(m) { return m.role === 'user'; })
-    .map(function(m) { return typeof m.content === 'string' ? m.content : ''; }).join('\n').toLowerCase();
-  return wbEntries.filter(function(e) {
-    if (e.system) return false;   // 系统条目由 getSystemWbEntries 单独注入
-    var fid = (e.folderId && known[e.folderId]) ? e.folderId : WB_NONE;
-    var linked = ids.indexOf(e.id) >= 0 || folders.indexOf(fid) >= 0;
-    if ((!linked && !wbFollowsModel(e, model)) || !e.content) return false;
-    if (!e.keywords) return true;
-    return e.keywords.split(/[,，]/).some(function(k) {
-      k = k.trim().toLowerCase();
-      return k && recent.indexOf(k) >= 0;
-    });
+function getActiveWbEntries(char, hist, drama, report, settings) {
+  var wb=charWbOf(char,drama), model=wbFollowModel(char), known=new Set(wbFolders.map(function(f){return f.id;}));
+  var scans=new Map(), active=[];
+  var options=new Map((Array.isArray(settings?.books)?settings.books:[]).filter(Boolean).map(function(o){return [o.id,o];}));
+  if(report){report.books=[];report.scans=[];}
+  wbEntries.forEach(function(e,index){
+    var fid=known.has(e.folderId)?e.folderId:WB_NONE;
+    var bound=wb.ids.includes(e.id)||wb.folders.includes(fid), auto=wbFollowsModel(e,model);
+    var opt=!drama && !e.system && options.get(e.id);
+    var n=Math.max(1,Math.min(100,Math.floor(Number(opt?.scan)||6))), order=Number(opt?.order)||0;
+    var reason='', hit=false;
+    if(e.system){hit=!!e.content;reason=hit?'系统常驻':'系统空条目';}
+    else if(!bound&&!auto) reason='未绑定';
+    else if(opt?.off) reason='预设已停用';
+    else if(!e.content) reason='正文为空';
+    else if(!e.keywords){reason='常驻';hit=true;}
+    else {
+      if(!scans.has(n)){
+        var text=hist.slice(-n).filter(function(m){return m.role==='user'&&!m.recalled;})
+          .map(function(m){return typeof m.content==='string'?m.content:'';}).join('\n');
+        scans.set(n,text.toLowerCase());
+        if(report) report.scans.push({n:n,text:text.length>4000?text.slice(0,4000)+'…〔截取〕':text});
+      }
+      var key=e.keywords.split(/[,，]/).map(function(k){return k.trim();}).find(function(k){return k&&scans.get(n).includes(k.toLowerCase());});
+      hit=!!key;reason='近 '+n+' 条 · '+(key?'命中「'+key+'」':'未命中');
+    }
+    if(hit&&!e.system) active.push({e:e,index:index,order:order});
+    if(report) report.books.push({id:e.id,name:e.name,active:hit,linked:!!(bound||auto)&&!e.system,
+      reason:(!bound&&auto&&!e.system?'跟随模型 · ':'')+reason});
   });
+  return active.sort(function(a,b){return a.order-b.order||a.index-b.index;}).map(function(x){return x.e;});
 }

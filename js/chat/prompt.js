@@ -208,11 +208,12 @@ function orderPromptBeforeHistory(messages) {
     ['全局共用', 'MianIN专属'],
     ['角色资料', '情绪状态', '亲密度', '情绪回忆', '沟通感知', '对话氛围', '记忆总结', '剧情前情', '记忆', '旧事回查', '每日相处记录', '跨窗口前情',
       '社交圈与动态', '查手机上下文', '世界书', '系统世界书'],
-    ['场景规则', '通话规则', '群公告', '剧情预设'],
+    ['场景规则', '通话规则', '群公告', '剧情预设', '私聊预设'],
     ['本轮重点'],
     ['回复格式', '文件回复格式', '表情包规则']
   ];
   function sectionOf(message) {
+    if (message.privateEntry) return 2;
     var label = message.role === 'system' && String(message.content || '').match(/^<([^<>\n]+)>\n/);
     var index = label ? sections.findIndex(function(group) { return group.includes(label[1]); }) : -1;
     return index < 0 ? sections.length : index;
@@ -705,12 +706,14 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
 
   // ── buildMsgs 第三段：记忆库 ──
   var receipt = trace || historySession;
+  if(preview && trace?.compareQuery){trace.compare=memChosen(char,lookupHistory||history,true);trace.previousQuery=memQueryOf(lookupHistory||history,true);}
   var memoryPreview = preview || receipt ? {} : null;
   var memSys = (typeof memoryContextFor === 'function') ? memoryContextFor(char, lookupHistory || history, !!callScene, preview || callScene ? null : historySession, memoryPreview) : '';
-  if (receipt && !preview) {
+  if (receipt) {
     try {
       var pack = memoryPreview.pack;
       receipt.ppMemory = {
+        range: allRounds ? '历史保留 '+rounds.length+' / '+allRounds.length+' 轮'+(allRounds.length>rounds.length?' · 轮数省略 '+(allRounds.length-allRounds.slice(-cc.maxMem).length)+' · 预算省略 '+(allRounds.slice(-cc.maxMem).length-rounds.length):'') : '',
         enabled: !!pack, query: pack ? memQueryOf(lookupHistory || history).slice(0,2000) : '',
         picks: pack ? pack.rec.map(function(r) {
           return { text:String(r.m.text), why:r.link ? '联想 '+r.link : r.cue ? '线索 '+r.cue : '相关记忆' };
@@ -741,20 +744,24 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   // 世界书依条目的位置排在聊天记录前、后，或按深度插入。
   // 同一个位置的合成一段「背景设定」，并说清楚这是心里知道的背景：不复述、不反复提、不说「设定」「世界书」
   var wbGroups = { before: [], after: [] }, wbRules = { before: [], after: [] }, depthEntries = [];
-  getActiveWbEntries(char, lookupHistory || history, isDrama).forEach(function(e) {
+  var lab=isChatHist && !callScene && !isDrama ? (preview && trace?.draft || char.promptLab?.profiles?.[char.promptLab.active]) : null;
+  var bookIds={before:[],after:[],beforeRule:[],afterRule:[]};
+  getActiveWbEntries(char, lookupHistory || history, isDrama, receipt?.ppMemory, lab).forEach(function(e) {
+    if(promptDepth(e.depth)===undefined) bookIds[wbPosition(e.pos)+(wbIsRule(e)?'Rule':'')].push(e.id);
+
     var depth = promptDepth(e.depth);
     var isRule = wbIsRule(e);
     if (depth !== undefined) {
       depthEntries.push({ role: 'system', content: promptBlock('世界书', (isRule ? WB_RULE_WRAP : WB_WRAP) + '\n\n【' + e.name + '】\n' + e.content),
-        previewLabel: e.name, promptDepth: depth });
+        ppBooks:[e.id], previewLabel: e.name, promptDepth: depth });
       return;
     }
     (isRule ? wbRules : wbGroups)[wbPosition(e.pos)].push('【' + e.name + '】\n' + e.content);
   });
   var wbByPos = {};
   Object.keys(wbGroups).forEach(function(p) {
-    wbByPos[p] = wbGroups[p].length ? [{ role: 'system', content: WB_WRAP + '\n\n' + wbGroups[p].join('\n\n'), previewLabel: '世界书背景' }] : [];
-    if (wbRules[p].length) wbByPos[p].push({ role: 'system', content: WB_RULE_WRAP + '\n\n' + wbRules[p].join('\n\n'), previewLabel: '世界书写法要求' });
+    wbByPos[p] = wbGroups[p].length ? [{ role: 'system', content: WB_WRAP + '\n\n' + wbGroups[p].join('\n\n'), ppBooks:bookIds[p], previewLabel: '世界书背景' }] : [];
+    if (wbRules[p].length) wbByPos[p].push({ ppBooks:bookIds[p+'Rule'], role: 'system', content: WB_RULE_WRAP + '\n\n' + wbRules[p].join('\n\n'), previewLabel: '世界书写法要求' });
   });
   msgs = msgs.concat(promptTaggedRules('世界书', wbByPos.before));
 
@@ -764,21 +771,22 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
     if (sysWb.length) {
       msgs.push({ role: 'system', content: promptBlock('系统世界书', WB_RULE_WRAP + '\n\n' + sysWb.map(function(e) {
         return '【' + e.name + '】\n' + e.content;
-      }).join('\n\n')), previewLabel: '系统世界书' });
+      }).join('\n\n')), ppBooks:sysWb.map(function(e){return e.id;}), previewLabel: '系统世界书' });
     }
   }
 
-  // 注入当前预设中已启用的提示词条目（按条目各自的 role 身份发送）。预设只给剧情窗口用（用户定的）：聊天窗口和各种活动只用世界书
+  // 注入当前预设中已启用的提示词条目（按条目各自的 role 身份发送）。剧情和私聊分别读取，通话不使用私聊条目
   var curPreset = (typeof charPromptPreset === 'function') ? charPromptPreset(char) : (stPresets && stPresets[stActivePresetIdx]);
   var forDrama = (histOverride || getActiveHistory(idx)) === getDramaHistory(idx);
   var presetAfter = [];   // 标着「聊天记录后」的条目：放在聊天记录后面，离回复最近
-  if (forDrama && curPreset && Array.isArray(curPreset.entries)) {
+  if (!forDrama) curPreset=lab;
+  if (curPreset && Array.isArray(curPreset.entries)) {
     curPreset.entries.forEach(function(entry) {
       if (entry && entry.enabled && entry.content && entry.content.trim()) {
         var r = (entry.role === 'user' || entry.role === 'assistant') ? entry.role : 'system';
         var depth = promptDepth(entry.depth);
         var target = depth !== undefined ? depthEntries : entry.pos === 'after' ? presetAfter : msgs;
-        target.push({ role: r, content: promptBlock('剧情预设', entry.content.trim()), previewLabel: entry.name || '剧情预设条目', promptDepth: depth });
+        target.push({ privateEntry:!forDrama, role: r, content: promptBlock(forDrama?'剧情预设':'私聊预设', entry.content.trim()), previewLabel: entry.name || (forDrama?'剧情预设条目':'私聊预设条目'), promptDepth: depth });
       }
     });
   }
@@ -797,6 +805,10 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
       c.forEach(function(part) { if (part.type === 'image_url') part._newChatImage = true; });
     }
     var entry = { role: m.role, content: fileBodies ? withChatFileBody(c, m, fileBodies) : c };
+    if (preview && fileBodies?.has(m)) {
+      entry.previewFileTokens=estTokens(fileBodies.get(m));
+      entry.previewFileCut=/仅部分正文|未附正文/.test(fileBodies.get(m).slice(0,50));
+    }
     if (preview && !m.recalled) entry.previewMedia = promptPreviewMedia(m);
     return entry;
   }).reverse();
@@ -850,7 +862,12 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   if (stkSys) msgs.push({ role: 'system', content: promptBlock('表情包规则', stkSys) });
   if (attentionNote) msgs.push(promptTaggedRules('本轮重点', [attentionNote])[0]);
   // ── buildMsgs 第六段：最终组装（宏替换、文件、深度条目、返回） ──
-  var fill = function(m) { return typeof m.content === 'string' ? { role: m.role, content: fillMacros(m.content, char) } : m; };
+  var fill = function(m) {
+    if(typeof m.content!=='string') return m;
+    var out={role:m.role,content:fillMacros(m.content,char)};
+    if(m.ppBooks) Object.defineProperty(out,'ppBooks',{value:m.ppBooks});
+    return out;
+  };
   var inHistory = placePromptDepth(expandCallHistory(rawHist, history), depthEntries.map(function(m) {
     return Object.assign(fill(m), { promptDepth: m.promptDepth }, preview ? { previewLabel: m.previewLabel } : {});
   }), preview);

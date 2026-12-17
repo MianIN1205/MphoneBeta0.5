@@ -119,6 +119,7 @@ var MEM_DIGEST_BATCH = 80;
 function memList(charId) {
   var list = memStore[charId] || [], now = Date.now();
   var gone = list.filter(function(m) { return m.type === 'short' && m.expires && m.expires < now; });
+  if (gone.length && typeof ppReading!=="undefined" && ppReading) return list.filter(function(m){return !gone.includes(m);});
   if (gone.length) {
     memStore[charId] = list.filter(function(m) { return gone.indexOf(m) < 0; });
     memFading[charId] = (memFading[charId] || []).concat(gone.map(function(m) {
@@ -428,7 +429,36 @@ function memSpeechWindow(hist) {
   });
   return speech;
 }
-function memQueryOf(hist) {
+// 引用仅作联想线索，不把角色的话作为用户发言写回。
+function memQueryOf(hist, single) {
+  if (!single) {
+    var turn=[], refs=[], started=false, used=0, refSize=0;
+    for (var i=(hist?.length||0)-1;i>=0 && used<2000;i--) {
+      var m=hist[i];
+      if (m.forward || m.callLog) break;
+      if (m.role!=='user') {
+        if (started) break;
+        continue;
+      }
+      // 图片、文件、撤回等也标记本轮边界，避免回退到上轮文字。
+      started=true;
+      var speech=memSpeechWindow([m])[0];
+      if (!speech) continue;
+      turn.push(speech.text);
+      used+=speech.text.length+1;
+      if (typeof m.quote?.text==='string' && !m.quote.bookExcerpt && refSize<2000) {
+        var ref='「引用 '+(m.quote.author||'未知')+'：'+m.quote.text.slice(0,180)+'」';
+        refs.push(ref);
+        refSize+=ref.length+1;
+      }
+    }
+    var query=turn.reverse().join('\n').slice(-2000);
+    refs.forEach(function(ref){
+      if(query.length+ref.length<2000) query+='\n'+ref;
+    });
+    return query;
+  }
+
   var recent = memSpeechWindow(hist);
   var lastUser = recent.map(function(m) { return m.role; }).lastIndexOf('user');
   if (lastUser < 0) return '';
@@ -438,7 +468,7 @@ function memQueryOf(hist) {
 }
 
 // 这次会读进提示词的记忆（和下面发给 TA 的是同一份）
-function memChosen(char, hist) {
+function memChosen(char, hist, single) {
   if (!char || !char.id) return null;
   var cfg = memCfgOf(char);
   if (!cfg.on || !cfg.read) return null;
@@ -446,7 +476,7 @@ function memChosen(char, hist) {
   var current = memCurrent(char.id);
   var precious = current.filter(function(m) { return m.type === 'precious' && !m.tl; }).sort(function(a, b) { return a.time - b.time; }).slice(-12);
   var moods = memMoodsOf(memSpeechWindow((hist || []).slice(-4)).filter(function(m) { return m.role === 'user'; }).map(function(m) { return m.text; }).join('\n'));
-  var rec = memRecall(char, memQueryOf(hist), cfg.topK, { skipPrecious: true, moods: moods });
+  var rec = memRecall(char, memQueryOf(hist, single), cfg.topK, { skipPrecious: true, moods: moods });
   var changes = current.filter(function(m) { return m.updates && m.type === 'long' && !m.tl && m.scene !== 'drama'; })
     .sort(function(a,b) { return b.time - a.time; }).slice(0, 4);
   var msText = (memMilestones[char.id] || {}).text || '', knowText = (memKnow[char.id] || {}).text || '';
