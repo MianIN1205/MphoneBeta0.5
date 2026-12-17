@@ -468,6 +468,30 @@ function renderMemCard(char, m) {
       row.textContent = label + '　' + value;
       detail.appendChild(row);
     }
+    if (m.source === 'self' && m.scene !== 'drama') {
+      var origin = document.createElement('div');
+      detail.appendChild(origin);
+      detail.addEventListener('toggle',function(){
+        origin.replaceChildren();
+        if (!detail.open) return;
+        if (m.manualEdit) { origin.textContent='内容已手动修改，以手改为准。'; return; }
+        if (!Array.isArray(m.turnRefs) || !m.turnRefs.length) {
+          origin.textContent='没有关联原话，请核对这条记忆。'; return;
+        }
+        var ids = new Set(m.turnRefs);
+        var lines = (chatHistories[char.id] || []).filter(function(msg){
+          return ids.has(msg.historyRef) && memOwnStatement(msg);
+        });
+        origin.textContent = m.updates ? '更正时的发言' : '记录时的发言（最多 8 条）';
+        lines.forEach(function(msg){
+          var quote=document.createElement('div');
+          quote.textContent=(msg.time ? memDateText(msg.time)+' · ' : '')+
+            (msg.voice?'我（转写）':'我')+'　'+memOwnStatement(msg);
+          origin.appendChild(quote);
+        });
+        if (lines.length < ids.size) origin.append('有原话已撤回或无法定位。');
+      });
+    }
     var mark = memMarkOf(m);
     line('分区', memKinds[memKindOf(m)] + (m.kindKey ? ' · 手动' : ' · 自动'));
     if (mark) line('铭刻', memMarks[mark] + (m.markKey ? ' · 手动' : ' · 自动'));
@@ -814,6 +838,7 @@ document.getElementById('memEditSave').addEventListener('click', function() {
     applyClasses(e.m);
     if (links.length) e.m.links = links; else delete e.m.links;
     if (e.m.text !== text) {
+      if (e.m.source === 'self') { e.m.manualEdit = true; delete e.m.turnRefs; }
       memList(e.char.id).forEach(function(item) { if (item.updates === e.m.id) delete item.updates; });
       e.m.text = text.slice(0, typeof memTextMax === 'function' ? memTextMax(memEditType === 'short' ? 'short' : 'long') : 300); delete e.m.emb; delete e.m.embModel; delete e.m.organizedTo; delete e.m.organizedIds; delete e.m.organizedIncomplete;
     }

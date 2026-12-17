@@ -62,6 +62,8 @@ function renderChatHistorySearch() {
   var via = document.getElementById('chatHistorySearchResults');
   var matches = document.getElementById('chatHistorySearchMatches');
   var query = chatSearchText(chatSessionSearch.value.trim());
+  via.querySelector('.chat-search-filters')?.remove();
+  via.closest('.chat-panel').classList.toggle('chat-search-open',!!query);
   via.hidden = !query;
   chatHistorySearchForm.classList.toggle('searching', !!query);
   chatHistorySearchButton.setAttribute('aria-label', query ? '关闭搜索' : '搜索聊天记录');
@@ -79,18 +81,89 @@ function renderChatHistorySearch() {
     });
   });
   hits.sort(function(a, b) { return (b.message.time || 0) - (a.message.time || 0) || b.position - a.position; });
-  var limit = 40;
-  document.getElementById('chatHistorySearchStatus').textContent = hits.length > limit
-    ? '找到 ' + hits.length + ' 条，显示最近 ' + limit + ' 条'
-    : hits.length ? '找到 ' + hits.length + ' 条聊天记录' : '没有找到相关聊天记录';
-  hits.slice(0, limit).forEach(function(hit) {
+  var controls = document.createElement('div');
+  controls.className = 'chat-search-filters';
+  var status = document.getElementById('chatHistorySearchStatus');
+  status.before(controls);
+  function filter(label, all) {
+    var select = document.createElement('select');
+    select.setAttribute('aria-label', label);
+    select.add(new Option(all, ''));
+    controls.appendChild(select);
+    return select;
+  }
+  var room = filter('按聊天筛选', '全部聊天');
+  var person = filter('按发言人筛选', '全部发言人');
+  // 同名时优先显示已有账号名。群内仍按该群的昵称显示。
+  var peopleById = new Map(), duplicates = new Map();
+  charList.forEach(function(c){
+    var name = c.isGroup ? groupTitle(c) : groupLabel(c);
+    duplicates.set(name,(duplicates.get(name)||0)+1);
+    peopleById.set(c.id,{char:c,name:name});
+  });
+  var sequence = new Map();
+  peopleById.forEach(function(item){
+    if (duplicates.get(item.name)<2) return;
+    var n = (sequence.get(item.name)||0)+1;
+    sequence.set(item.name,n);
+    item.name += item.char.charHandle ? ' · '+item.char.charHandle : ' · '+n;
+  });
+  var names = new Map(), rooms = new Map();
+  hits.forEach(function(hit) {
+    var m = hit.message, c = hit.char;
+    var name = peopleById.get(c.id).name;
+    rooms.set(String(c.id), name);
+    var member = c.isGroup && m.speaker != null ? peopleById.get(m.speaker)?.char : null;
+    hit.sender = m.role === 'user' ? '我' : m.role !== 'assistant' ? '系统' :
+      !c.isGroup ? name : member ? groupNick(c,member) : '未知群成员';
+    hit.key = m.role === 'user' ? 'me' : m.role !== 'assistant' ? 'system' :
+      c.isGroup && !member ? 'unknown:'+c.id : 'char:'+(member || c).id;
+    var globalName = member ? peopleById.get(member.id).name : hit.sender;
+    names.set(hit.key,globalName);
+  });
+  rooms.forEach(function(name,id){ room.add(new Option(name,id)); });
+  var selected, offset, more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'chat-search-more';
+  more.onclick = next;
+  function refresh() {
+    var people = new Map(), prior = person.value;
+    var subset = hits.filter(function(hit){
+      if (room.value && String(hit.char.id) !== room.value) return false;
+      people.set(hit.key,room.value ? hit.sender : names.get(hit.key));
+      return true;
+    });
+    person.options.length = 1;
+    people.forEach(function(name,key){ person.add(new Option(name,key)); });
+    person.value = people.has(prior) ? prior : '';
+    selected = subset.filter(function(hit){return !person.value || hit.key === person.value;});
+    offset = 0;
+    matches.replaceChildren();
+    matches.scrollTop = 0;
+    next();
+  }
+  room.onchange = person.onchange = refresh;
+  function next() {
+    var start = offset, top = matches.scrollTop;
+    more.remove();
+    offset = Math.min(selected.length,offset+40);
+    selected.slice(start,offset).forEach(addHit);
+    status.textContent = !offset ? '没有找到相关聊天记录' : '共 '+selected.length+' 条'+(offset<selected.length?' · 已显示 '+offset+' 条':'');
+    if (offset<selected.length) {
+      more.textContent = '加载更早的 '+Math.min(40, selected.length-offset)+' 条';
+      matches.appendChild(more);
+    }
+    matches.scrollTop = top;
+  }
+  refresh();
+  function addHit(hit) {
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'chat-history-result';
     var meta = document.createElement('span');
     meta.className = 'chat-history-result-meta';
     var title = document.createElement('strong');
-    title.textContent = hit.char.charAlias || hit.char.charName || '未命名';
+    title.textContent = rooms.get(String(hit.char.id));
     var time = document.createElement('span');
     time.textContent = hit.message.time ? fmtListTime(hit.message.time) : '';
     meta.append(title, time);
@@ -98,6 +171,9 @@ function renderChatHistorySearch() {
     snippet.className = 'chat-history-result-text';
     var start = Math.max(0, hit.offset - 24);
     snippet.textContent = (start ? '…' : '') + hit.text.slice(start, start + 95) + (hit.text.length > start + 95 ? '…' : '');
+    var sender = document.createElement('strong');
+    sender.textContent = hit.sender + (hit.message.forward ? ' · 转发' : hit.message.voice ? ' · 语音' : '') + '　';
+    snippet.prepend(sender);
     button.append(meta, snippet);
     button.addEventListener('click', function() {
       var index = charList.indexOf(hit.char);
@@ -109,7 +185,7 @@ function renderChatHistorySearch() {
       openChatListSession(index, hit.message);
     });
     matches.appendChild(button);
-  });
+  }
 }
 chatHistorySearchForm.addEventListener('submit', function(event) {
   event.preventDefault();

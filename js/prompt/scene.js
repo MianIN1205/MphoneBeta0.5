@@ -73,24 +73,6 @@ function scenePrompt(isDrama) {
   return isDrama ? SCENE_SKELETON['S-drama'] : SCENE_SKELETON['S-chat'];
 }
 
-var promptPreviewList = document.getElementById('promptPreviewList');
-function sizePromptPreviewSections() {
-  if (promptPreviewList.classList.contains("pt-list")) return;
-  var sections = Array.from(promptPreviewList.children);
-  var expanded = sections.filter(function(section) { return section.open; }).length;
-  promptPreviewList.parentElement.classList.toggle('pp-overview', !expanded);
-  if (!expanded || !promptPreviewList.clientHeight) return;
-  var gap = parseFloat(getComputedStyle(promptPreviewList).rowGap) || 0;
-  var available = promptPreviewList.clientHeight - gap * (sections.length - 1);
-  sections.forEach(function(section) {
-    var heading = section.firstElementChild;
-    available -= heading.offsetHeight + section.offsetHeight - section.clientHeight;
-  });
-  promptPreviewList.style.setProperty('--pp-section-max-height', Math.max(36, Math.floor(available / expanded)) + 'px');
-}
-if (typeof ResizeObserver === 'function') new ResizeObserver(sizePromptPreviewSections).observe(promptPreviewList);
-else window.addEventListener('resize', sizePromptPreviewSections);
-
 // 预览「加号 → 提示词」打开时所在的窗口。
 function openPromptPreview() {
   var idx = openingChatCharIdx, char = charList[idx];
@@ -142,90 +124,6 @@ function ppName(m, text) {
   }
   return top;
 }
-function ppStripHead(name, text) {
-  var body = String(text || '').trim(), guard = 0;
-  while (name && guard++ < 3) {
-    var m = body.match(/^【([^】\n]+)】[ \t]*\n?/);
-    if (!m) break;
-    var h = m[1].split(' · ')[0];
-    if (h !== name && !PP_WRAP_HEAD[h] && m[1].indexOf(name) !== 0) break;
-    body = body.slice(m[0].length).trim();
-  }
-  return body;
-}
-function ppOneLine(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
-function renderPromptPreviewItem(item) {
-  var m = item.message, text = item.text, media = m.previewMedia;
-  var inHist = m.previewZone === 'history', insert = item.insert;
-  var badgeText = item.badgeText, tokens = item.tokens;
-  var name = insert ? ('深度 ' + m.promptDepth + ' · ' + (m.previewLabel || ppName(m, text))) : (inHist ? '' : ppName(m, text));
-  var shown = inHist && !insert ? text : ppStripHead(name, media && media.detail ? media.detail : text);
-  if (media && media.detail && !inHist) shown = media.detail;
-  var lines = String(shown || '').split('\n').map(function(s) { return s.trim(); }).filter(Boolean);
-  var one = ppOneLine(lines.join(' '));
-  var who = '';
-  if (inHist && !insert) {
-    if (m.role === 'user') who = '你';
-    else {
-      var nm = text.match(/^([^：:\n]{1,12})[：:]/);
-      who = nm ? nm[1] : 'TA';
-    }
-  }
-  if (!m.previewNote && text.indexOf('【记忆总结】') === 0) m.previewNote = '这是更早的聊天收成的一段总结，在记录前面读。不是按最近的话一条条想起来的。';
-  // 标题代替正文时，保留展开入口查看原文。
-  var fold = !!(m.previewNote || insert || lines.length > 1 || one.length > 28 ||
-    (name && one && name !== one) || (media && media.detail && media.detail !== one));
-  var box = document.createElement(fold ? 'details' : 'div');
-  box.className = 'prompt-preview-item role-' + m.role + (insert ? ' pp-insert' : '') + (fold ? '' : ' pp-line');
-  var head = document.createElement(fold ? 'summary' : 'div');
-  head.className = 'pp-item-head';
-  if (who) {
-    var whoEl = document.createElement('span');
-    whoEl.className = 'pp-who';
-    whoEl.textContent = who;
-    head.append(whoEl);
-  }
-  var clip = lines[0] || one || '（空）';
-  if (inHist && !insert && who && who !== '你' && who !== 'TA') clip = clip.replace(new RegExp('^' + who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[：:]\\s*'), '');
-  var title = document.createElement('span');
-  title.className = 'pp-heads';
-  title.textContent = name || clip;
-  head.append(title);
-  if (badgeText) {
-    var badge = document.createElement('span');
-    badge.className = 'pp-depth';
-    badge.textContent = badgeText;
-    head.append(badge);
-  }
-  if (insert) {
-    var depth = document.createElement('span');
-    depth.className = 'pp-depth';
-    depth.textContent = '深度 ' + m.promptDepth;
-    head.append(depth);
-  }
-  var count = document.createElement('span');
-  count.className = 'pp-tk';
-  count.textContent = tokens.toLocaleString();
-  head.append(count);
-  box.appendChild(head);
-  if (fold) {
-    var body = document.createElement('div');
-    body.className = 'prompt-preview-text';
-    if (m.previewNote) {
-      var read = document.createElement('div');
-      read.className = 'pp-read';
-      read.textContent = m.previewNote;
-      body.appendChild(read);
-    }
-    var raw = document.createElement('div');
-    raw.textContent = (media && media.detail && inHist) ? (text + (media.detail ? '\n' + media.detail : '')) : (shown || text);
-    body.appendChild(raw);
-    box.appendChild(body);
-  }
-  return box;
-}
-
-// 每段会话的请求记录仅在本页存活。保留文字，不复制配置、请求头、工具参数或二进制附件。
 var ppRounds = new WeakMap();
 function ppCapture(hist, session, kind, counts, source, sent, system) {
   try {
@@ -318,13 +216,13 @@ function ppSourceMap(row) {
   });
   return {positions:positions, byTarget:byTarget};
 }
-function ppRoundView(list, totalEl, rounds, current) {
+function ppRoundView(list, totalEl, rounds) {
   var picker = ppNode('select','pt-field');
   picker.setAttribute('aria-label','选择对话轮次');
   rounds.forEach(function(r,i) {
     picker.add(new Option((i ? '前 ' + i + ' 轮' : '最近') + '  ·  ' + new Date(r.time).toLocaleTimeString('zh-CN',{hour12:false}) + '  ·  ' + r.kind,i));
   });
-  picker.add(new Option('按当前设置重新预览','now'));
+
   var tabs = ppNode('div','pt-tabs'), search = ppNode('input','pt-field'), stage = ppNode('div','pt-stage');
   var mode = 0, assembled = false, depthOnly = false, first = false;
   function button(text, fn) {
@@ -364,7 +262,7 @@ function ppRoundView(list, totalEl, rounds, current) {
     var match=function(t){return !key||t.toLowerCase().includes(key);};
     var tokens=Object.values(row.counts.estimatedText||{}).reduce(function(a,b){return a+b;},0);
     totalEl.textContent='本页最近三轮 · 刷新清空' + (tokens ? ' · 约 '+tokens.toLocaleString()+' Token' : '');
-    if(totalEl.ppTune) totalEl.ppTune();
+
     if(row.clipped) note('超长请求已截取部分文字。');
     if(round.attempts>1 && mode!==2){
       if(round.first){
@@ -524,156 +422,55 @@ function ppRoundView(list, totalEl, rounds, current) {
     }
     render();
   }
-  picker.onchange=function(){first=false;depthOnly=false;if(picker.value==='now') current();else draw();};
+  picker.onchange=function(){first=false;depthOnly=false;draw();};
   search.oninput=draw;
   draw();
 }
 
 
-function renderPromptPreview(idx,char,drama,current){
-  ppReading++;
-  try { return ppRender(idx,char,drama,current); } finally { ppReading--; }
-}
-function ppRender(idx, char, drama, current) {
-  var list = document.getElementById('promptPreviewList'), totalEl = document.getElementById('promptPreviewTotal'), msgs;
+function renderPromptPreview(idx,char,drama){
+  var list=document.getElementById('promptPreviewList'), total=document.getElementById('promptPreviewTotal');
+  var rounds=ppRounds.get(drama?getDramaHistory(idx):getChatHistory(idx));
+  var modal=list.parentElement;
+  modal.querySelectorAll('.pt-local').forEach(function(n){n.remove();});
   list.replaceChildren();
-  list.classList.remove("pt-list");
-  list.parentElement.classList.add('pp-overview');
-  list.scrollTop = 0;
-  totalEl.textContent = '';
-  var historySource = drama ? getDramaHistory(idx) : getChatHistory(idx);
-  totalEl.ppTune=tuning;
-  function tuning(){
-    if(drama||char.isGroup) return;
-    var open=ppNode('button','pt-btn','私聊编排');
-    open.onclick=function(){ppEditor(idx,char,list,totalEl);};
-    totalEl.append(open);
-  }
+  list.classList.add('pt-list');
+  total.textContent='';
+  if(rounds?.length) ppRoundView(list,total,rounds);
+  else list.append(ppNode('div','pt-note','本页还没有请求记录。发消息并等 TA 回复后，再来查看最近三轮。刷新后记录会清空。'));
+  if(drama||char.isGroup) return;
 
-  var lastRequest = lastChatRequestMedia.get(historySource);
-  var rounds = ppRounds.get(historySource);
-  if (!current && rounds?.length) {
-    list.parentElement.classList.remove('pp-overview');
-    ppRoundView(list,totalEl,rounds,function(){renderPromptPreview(idx,char,drama,true);});
-    return;
+  var nav=ppNode('div','pt-tabs pt-local'), label=ppNode('div','prompt-preview-total pt-local');
+  var body=ppNode('div','prompt-preview-list pt-list pt-local'), ready=false;
+  total.before(nav,label,body);
+  function show(edit){
+    list.style.display=total.style.display=edit?'none':'';
+    body.style.display=label.style.display=edit?'':'none';
+    nav.children[0].setAttribute('aria-pressed',String(!edit));
+    nav.children[1].setAttribute('aria-pressed',String(edit));
+    if(edit&&!ready){
+      ppEditor(idx,char,body,label,function(){
+        ready=false;
+        show(false);
+        body.replaceChildren();
+      });
+      ready=true;
+    }
   }
-  try {
-    var importantDates = !drama && !char.isGroup ? importantDateContext(char, historySource) : null;
-    var format = [].concat(drama ? dramaFormatRules(char) : chatFormatRules(char, importantDates), cotRules(drama, char));
-    msgs = buildMsgs(idx, historySource, null, true)
-      .concat(format.map(function(m) {
-        var raw = partsText(m.content);
-        return Object.assign({}, m, { previewZone: 'after', previewLabel: m.previewLabel || ppName(m, raw) });
-      }));
-  } catch (e) { list.textContent = '无法预览提示词：' + e.message; return; }
-  var caps = llmCaps(getApiCfg(char));
-  var slots = {
-    before: { items: [], tokens: 0 },
-    history: { items: [], tokens: 0 },
-    after: { items: [], tokens: 0 }
-  };
-  var total = 0, historyCount = 0;
-  msgs.forEach(function(m) {
-    var content = llmMediaContent(m.content, caps);
-    var text = partsText(content), media = m.previewMedia, badgeText = media && media.badge;
-    if (Array.isArray(content)) {
-      var imageCount = content.filter(function(part) { return part.type === 'image_url'; }).length;
-      if (imageCount) badgeText = media && media.kind === 'sticker' ? '附图' : imageCount === 1 ? '原图' : imageCount + ' 张原图';
-      if (content.some(function(part) { return part.type === 'input_audio'; })) badgeText = '原音';
-    }
-    var tokens = estTokens(text);
-    total += tokens;
-    var inHist = m.previewZone === 'history';
-    var insert = m.promptDepth !== undefined;
-    if (inHist && !insert) historyCount++;
-    var slot = slots[m.previewZone || 'before'];
-    slot.tokens += tokens;
-    slot.items.push({ message: m, text: text, badgeText: badgeText, tokens: tokens, insert: insert });
+  ['最近请求','提示词设置'].forEach(function(name,i){
+    var button=ppNode('button','pt-btn',name);
+    button.type='button';
+    button.onclick=function(){show(i===1);};
+    nav.append(button);
   });
-  [
-    ['before', '1 · 先读'],
-    ['history', '2 · 聊天记录'],
-    ['after', '3 · 最后读']
-  ].forEach(function(pair) {
-    var history = pair[0] === 'history', slot = slots[pair[0]], items = slot.items;
-    var section = document.createElement('details');
-    section.className = 'pp-section';
-    var heading = document.createElement('summary');
-    heading.className = 'pp-section-title';
-    var label = document.createElement('span');
-    label.textContent = pair[1];
-    var stats = document.createElement('span');
-    stats.className = 'pp-section-stats';
-    stats.textContent = (history ? historyCount.toLocaleString() + ' 条' : items.length + ' 段') +
-      ' · ' + slot.tokens.toLocaleString() + ' Token';
-    heading.append(label, stats);
-    section.appendChild(heading);
-    var scroll = document.createElement('div');
-    scroll.className = 'pp-section-body';
-    scroll.tabIndex = 0;
-    scroll.setAttribute('role', 'region');
-    scroll.setAttribute('aria-label', pair[1]);
-    if (history && lastRequest) {
-      var receipt = document.createElement('p');
-      receipt.className = 'pp-media-hint pp-media-receipt';
-      receipt.textContent = new Date(lastRequest.time).toLocaleTimeString('zh-CN', { hour12: false }) +
-        ' 最近一次请求 · 原图 ' + lastRequest.counts.images + ' 张 · 原音 ' + lastRequest.counts.audio + ' 条';
-      scroll.appendChild(receipt);
-    }
-    if (history && msgs.some(function(m) { return m.previewMedia || Array.isArray(m.content); })) {
-      var guide = document.createElement('p');
-      guide.className = 'pp-media-hint';
-      guide.textContent = char.isGroup
-        ? '群聊附件按当前配置预估。成员各用自己的模型时，附件以各自接口支持为准。'
-        : '原件随本轮新消息发送。旧附件默认带描述或转写，引用和回查可重新附上原件。接口兼容或音频处理失败时可能改用文字。';
-      scroll.appendChild(guide);
-    }
-    if (!items.length) {
-      var none = document.createElement('p');
-      none.className = 'pp-sec-note';
-      none.textContent = '这次没有';
-      scroll.appendChild(none);
-    }
-    section.appendChild(scroll);
-    var populated = false;
-    section.addEventListener('toggle', function() {
-      if (section.open && !populated) {
-        var fragment = document.createDocumentFragment();
-        var offset = items.length;
-        function earlier() {
-          var end = offset;
-          offset = history ? Math.max(0,end-100) : 0;
-          if (offset) {
-            var more = ppNode('button','pt-btn','再看前 100 段');
-            more.type = 'button'; more.onclick = function(){ more.remove(); earlier(); };
-            fragment.append(more);
-          }
-          items.slice(offset,end).forEach(function(item){ fragment.appendChild(renderPromptPreviewItem(item)); });
-          scroll.prepend(fragment);
-        }
-        earlier();
-        populated = true;
-      }
-      sizePromptPreviewSections();
-      if (section.open && history) scroll.scrollTop = scroll.scrollHeight;
-    });
-    list.appendChild(section);
-  });
-  totalEl.textContent = '当前预估 · 约 ' + total.toLocaleString() + ' Token';
-  if(rounds?.length) {
-    var back = ppNode('button','pt-btn','返回最近请求');
-    back.type='button';
-    back.onclick=function(){renderPromptPreview(idx,char,drama);};
-    totalEl.append(back);
-  } else totalEl.append(ppNode('div','', '发消息后可查本页最近三轮，刷新清空'));
-  tuning();
+  show(false);
 }
 document.getElementById('promptPreviewClose').addEventListener('click', function() { document.getElementById('promptPreviewOverlay').classList.remove('open'); });
 closeOnBackdrop(document.getElementById('promptPreviewOverlay'));
 
 
 // 仅在打开编排时复制配置。预演与正常发送共用 buildMsgs，草稿只传给预览。
-function ppEditor(idx,char,list,total) {
+function ppEditor(idx,char,list,total,done) {
   function blank(){return {name:'日常',entries:[],books:[],limit:0};}
   function copy(o){return JSON.parse(JSON.stringify(o));}
   var saved=char.promptLab, state=saved?.profiles?.[saved.active]?copy(saved):{profiles:[blank()],active:0};
@@ -711,13 +508,13 @@ function ppEditor(idx,char,list,total) {
     d.append(ppNode('summary','',name));area.append(d);return d;
   }
   function note(text){area.append(ppNode('div','pt-note',text));}
-  function leave(){renderPromptPreview(idx,char,false);}
+  function leave(){done(false);}
   function draw(focus){
     ppReading++;
     try { render(focus); } finally {ppReading--;}
   }
   function render(focus){
-    list.replaceChildren();total.textContent='私聊编排 · '+char.charName+' · 仅应用后生效';
+    list.replaceChildren();total.textContent=char.charName+' · 仅应用后生效';
     profile=state.profiles[state.active];
     var tabs=ppNode('div','pt-tabs');
     ['预设','世界书','联想','预演'].forEach(function(t,i){
@@ -727,7 +524,7 @@ function ppEditor(idx,char,list,total) {
     row(list,button('取消',leave),button('重置本预设',function(){state.profiles[state.active]=blank();page=0;draw();}),
       button('应用到私聊',function(){
         if(charList[idx]!==char||saved!==char.promptLab){note('角色已变更，请重新打开');return;}
-        char.promptLab=state;saveCharList();leave();
+        char.promptLab=state;saveCharList();done(true);
       }));
     var hist=getChatHistory(idx), trace={draft:profile,compareQuery:page===2};
     if(page===0){

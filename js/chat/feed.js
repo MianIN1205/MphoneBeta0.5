@@ -282,9 +282,20 @@ function feedStoreTranslation(entry, translation) {
 }
 
 
+// 只判断是否显示入口，不发送请求。忽略链接、提及、表情和中文里的孤立英文名、缩写。
+function feedHasForeignText(source) {
+  var text = source.replace(/(?:https?:\/\/|www\.)[^\s，。！？、；]+|@[\w.-]+/gi, ' ');
+  var han = /\p{Script=Han}/u.test(text);
+  var rest = text.replace(/[\p{Script=Han}々〇〆]/gu, ' ');
+  if (!han) return /\p{L}/u.test(rest);
+  if (/\p{L}/u.test(rest.replace(/[\p{Script=Latin}]/gu, ''))) return true;
+  if (/\b(?:hello|hi|bye|thanks|sorry|goodnight|bonjour|merci|hola|gracias)\b/i.test(rest)) return true;
+  return /\p{Script=Latin}+[\s,，'’\-]+\p{Script=Latin}+/u.test(text);
+}
+
 function renderFeedTranslation(entry) {
   var source = String(entry.text || '').trim();
-  if (!source || !entry.author || !['char', 'npc'].includes(entry.author.type)) return null;
+  if (!source || !entry.author || !['char', 'npc'].includes(entry.author.type) || !feedHasForeignText(source)) return null;
   var wrap = document.createElement('div');
   wrap.className = 'feed-translation';
   var button = document.createElement('button');

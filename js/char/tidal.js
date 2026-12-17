@@ -21,17 +21,17 @@ var TIDAL_PEND_OPTS = { inertia: 0.5, halfLife: 20 * 60000, resoStep: 0.08, reso
 // ── 节奏计算 ──
 // 从历史里取最近 N 条用户消息
 function twilightUserMessages(hist) {
-  var out = [];
+  var out = [], now = Date.now();
   for (var i = hist.length - 1; i >= 0 && out.length < TIDAL_WINDOW; i--) {
     var message = hist[i];
     if (message.callLog || message.forward) break;
     if (message.role !== 'user' || userMsgHiddenFromChar(message) || message.recalled ||
-        message.note || message.action || message.cal || message.narr || message.pat || message.privateCard ||
+        message.whisperChat || message.note || message.action || message.cal || message.narr || message.pat || message.privateCard ||
         message.game || message.play || message.file || message.sticker || message.textImg || message.imgSrc) continue;
     var content = message.voice ? message.transcript : message.content;
     if (typeof content !== 'string' || !content.trim()) continue;
     // 离开较久后重新观察，避免昨天的节奏被当成此刻的状态。
-    if (out.length && message.time && out[0].time - message.time >= TIDAL_BREAK_HOURS * 3600000) break;
+    if (message.time && (out.length ? out[0].time : now) - message.time >= TIDAL_BREAK_HOURS * 3600000) break;
     out.unshift({ content: content.trim(), time: message.time });
   }
   return out;

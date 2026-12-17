@@ -159,7 +159,7 @@ function memAdd(char, data) {
     if (Boolean(m.tl) !== Boolean(data.tl)) return false;
     if ((m.scene === 'drama') !== (data.scene === 'drama')) return false;
     if (date && m.when && (date.time !== m.when || date.precision !== (m.whenPrecision || 'day'))) return false;
-    if (data.updates && (m.source !== 'self' || m.type !== 'long' || m.updates)) return false;
+    if (data.updates && (m.manualEdit || m.source !== 'self' || m.type !== 'long' || m.updates)) return false;
     if (m.text === text) return true;
     if (data.source === 'self' && m.source === 'self' && memFactKey(m.text) === memFactKey(text)) return true;
     if (data.exactOnly) return false;
@@ -168,7 +168,10 @@ function memAdd(char, data) {
   });
   if (dup) {
     if (data.replyChanges) replyTrackMemory(data.replyChanges, dup, false);
-    if (data.updates && dup.source === "self") dup.updates = data.updates;
+    if (data.updates && dup.source === "self") {
+      dup.updates = data.updates;
+      if (data.turnRefs?.length) dup.turnRefs = data.turnRefs;
+    }
     if (!data.time && !data.preserveDuplicateTime) dup.time = Date.now();
     if (MEM_TYPE_RANK[type] > MEM_TYPE_RANK[dup.type]) { dup.type = type; delete dup.expires; }
     if (dup.type === 'short') dup.expires = Date.now() + cfg.shortDays * MEM_DAY;
@@ -178,6 +181,7 @@ function memAdd(char, data) {
   }
   var m = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), type: type, text: text, time: data.time || Date.now(), source: data.source || 'chat' };
   if (data.updates) m.updates = data.updates;
+  if (data.turnRefs?.length) m.turnRefs = data.turnRefs;
   if (data.scene === 'drama') m.scene = 'drama';   // 在剧情空间里记下的
   if (data.from) m.from = String(data.from).slice(0, 20);
   memSetTags(m, data);
@@ -422,7 +426,7 @@ function memSpeechWindow(hist) {
   var recent = (hist || []).slice(-8), speech = [];
   recent.forEach(function(m) {
     if (m.callLog || m.forward) { speech.length = 0; return; }
-    if (m.recalled || m.note || m.action || m.cal || m.narr || m.pat || m.privateCard ||
+    if (m.recalled || m.whisperChat || m.note || m.action || m.cal || m.narr || m.pat || m.privateCard ||
         m.game || m.play || m.file || m.sticker || m.textImg || m.imgSrc) return;
     var text = m.voice ? m.transcript : m.content;
     if (typeof text === 'string' && text.trim()) speech.push({ role: m.role, text: text.trim() });
@@ -481,7 +485,7 @@ function memChosen(char, hist, single) {
     .sort(function(a,b) { return b.time - a.time; }).slice(0, 4);
   var msText = (memMilestones[char.id] || {}).text || '', knowText = (memKnow[char.id] || {}).text || '';
   if (changes.length) {
-    var oldIds = new Set(changes.map(function(m) { return m.updates; }));
+    var oldIds = new Set(memList(char.id).map(function(m) { return m.updates; }).filter(Boolean));
     var obsolete = new Set(memList(char.id).filter(function(m) { return oldIds.has(m.id); })
       .map(function(m) { return memFactKey(m.text); }));
     knowText = knowText.split('\n').filter(function(line) {
@@ -609,23 +613,32 @@ function memExtractTags(char, raw, scene, history, changes) {
     if (tn === '当天') {
       if (!char.isGroup && scene === 'chat' && history && dailyCount++ < 2) memDayAddFromReply(char, history, a['时间'], text, changes);
     } else if (cfg.types[type]) {
-      var updates = null;
-      if (a['更正'] && a['依据'] && scene === 'chat' && !char.isGroup && tn === '长期' && history) {
+      var updates = null, refs = [], source = null;
+      var turn = scene === 'chat' && !char.isGroup && history ?
+        history.slice(chatCurrentTurnStart(history)).filter(function(m){return !!memOwnStatement(m);}) : [];
+      if (a['更正'] && a['依据'] && tn === '长期') {
         var evidence = a['依据'].trim();
-        var confirmed = evidence.length >= 3 && history.slice(chatCurrentTurnStart(history)).some(function(m) {
-          if (m.role !== 'user' || m.recalled || m.note) return false;
+        source = evidence.length >= 3 && turn.find(function(m) {
           var statement = memOwnStatement(m);
-          var temporary = /今天|今晚|这次|这一次|暂时|临时|破例|开玩笑|假如|如果/.test(statement);
+          if (/开玩笑|假如|如果|假设|要是|比如说/.test(statement)) return false;
+          var temporary = /今天|今晚|这次|这一次|暂时|临时|破例/.test(statement);
           var ongoing = /以后|今后|从现在起|从今天起|往后|一直|长期|再也/.test(statement);
           return statement.includes(evidence) && (!temporary || ongoing);
         });
-        var prior = confirmed && memCurrent(char.id).find(function(m) {
-          return m.source === 'self' && !m.tl && m.type === 'long' && m.scene !== 'drama' && m.text === a['更正'];
+        var prior = source && memCurrent(char.id).find(function(m) {
+          return m.source === 'self' && !m.manualEdit && !m.tl && m.type === 'long' && m.scene !== 'drama' && m.text === a['更正'];
         });
         if (prior && memFactKey(prior.text) !== memFactKey(text)) updates = prior.id;
       }
       if (a['更正'] && !updates) return '';
-      memAdd(char, { replyChanges: changes, type: type, text: text, updates: updates, source: scene === 'feed' ? 'feed' : 'self', scene: scene,
+      // 只存定位符。普通记忆关联生成当轮，不能据此认定每句话都证明了该记忆。
+      if (turn.length) {
+        var originals = source ? [source] : turn.slice(-8);
+        var changed = originals.some(function(msg){return !msg.historyRef;});
+        refs = originals.map(function(msg){return historyMessageRef(msg,true);});
+        if (changed) saveHistories();
+      }
+      memAdd(char, { replyChanges: changes, turnRefs: refs, type: type, text: text, updates: updates, source: scene === 'feed' ? 'feed' : 'self', scene: scene,
         emo: a['情绪'], emoW: a['强度'], cues: a['线索'], links: a['联想'], tl: tl, when: a['时间'], exactOnly: scene === 'chat' || scene === 'drama' });
     }
     return '';

@@ -484,6 +484,7 @@
 .pt-stage { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
 .pt-switch { background:none; justify-content:space-between; color:#826575; font-size:11px; }
 .pt-switch .pt-btn { background:#faeef2; border-radius:8px; }
+.pt-local.pt-list > .pt-switch .pt-btn { flex:1 1 0; min-height:36px; padding-inline:2px; }
 .pt-note,.pt-item { font-size:12px; line-height:1.55; color:#69525e; overflow-wrap:anywhere; margin:4px 0; padding:7px 10px; }
 .pt-note { white-space:pre-wrap; }
 .pt-item { border-radius:10px; background:#f8f3f5; border-left:3px solid #decdd5; }

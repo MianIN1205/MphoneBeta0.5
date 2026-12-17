@@ -1,8 +1,8 @@
 // 原消息的定位、回查和看图记录。只在当前角色的当前窗口读取。
-function historyMessageRef(message) {
+function historyMessageRef(message, deferSave) {
   if (!message.historyRef) {
     message.historyRef = (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'));
-    saveHistories();
+    if (deferSave !== true) saveHistories();
   }
   return message.historyRef;
 }
