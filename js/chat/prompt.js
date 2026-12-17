@@ -415,6 +415,37 @@ function chatGapText(ms) {
   if (minutes % 60) parts.push(minutes % 60 + ' 分钟');
   return parts.join(' ');
 }
+// 主动联系可以连续发多条。按用户重新接话的位置回看，不让最近一个气泡重置间隔。
+function chatReturnHint(hist, now) {
+  var returned = null, autoStart = null, lastReply = null, rounds = 0, inUser = false;
+  for (var i = hist.length - 1; i >= 0; i--) {
+    var m = hist[i];
+    if (!m || m.recalled || m.note || m.cal || !Number.isFinite(m.time) || m.time <= 0 || m.time > now) continue;
+    if (m.callLog) break;
+    if (m.role === 'assistant' && returned && Number.isFinite(m.autoPrevAt)) autoStart = m;
+    if (m.action || m.narr) continue;
+    if (m.role === 'assistant') {
+      if (returned && !lastReply) lastReply = m;
+      inUser = false;
+    } else if (m.role === 'user') {
+      if (returned && !inUser && lastReply) {
+        var anchor = autoStart ? autoStart.autoPrevAt : lastReply.time;
+        var gap = returned.time - Math.max(m.time, anchor || 0);
+        if (gap >= 30 * 60000) {
+          var line = '对方前后两次发言相隔 ' + chatGapText(returned.time - m.time) + '。';
+          if (autoStart) line += '期间的主动消息是你发的。';
+          return line + '结合双方最后的状态和实际过去的时间，判断现在的情况。';
+        }
+      }
+      if (!inUser && ++rounds > 2) break;
+      if (now - m.time > 30 * 60000) break;
+      returned = m;
+      autoStart = lastReply = null;
+      inUser = true;
+    }
+  }
+  return '';
+}
 function chatSceneFacts(char, hist) {
   var c = Object.assign({}, DEFAULT_CHAT_CFG, char.chatCfg || {});
   var lines = [], now = Date.now();
@@ -438,6 +469,8 @@ function chatSceneFacts(char, hist) {
       var speaker = char.isGroup ? '群成员' : '你';
       lines.push(speaker + '上一条消息发在 ' + zoneTimeText(lastReply.time, c.timeZone) + '，过了 ' + elapsed + '，{{user}}才继续接话。');
     }
+    var returnHint = !char.isGroup && chatReturnHint(hist || [], now);
+    if (returnHint) lines.push(returnHint);
     if (last && now - last.time >= 10 * 60000) lines.push((last.callLog ? '距离上次通话结束已经过去了 ' : '距离' + (char.isGroup ? '群里' : '这段聊天里') + '上一条消息已经过去了 ') + chatGapText(now - last.time) + '。');
   }
   if (c.batteryOn !== false && typeof phoneBattery !== 'undefined' && phoneBattery.real) {
