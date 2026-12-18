@@ -56,6 +56,7 @@ function peekAsk(app, char, old) {
       '格式：{"cart":[{"name":"","spec":"","price":0,"note":""}],"wallet":{"balance":0,"cards":[{"name":"","amount":0}]},"bills":[{"title":"","time":"","amount":-0,"note":""}]}';
   }
   if (app==='photos' && naiPhotoRule(char,'album')) spec += naiPhotoRule(char,'album') + '相册改用每张照片独立的 tags 字段保存英文标签，desc 只写中文。';
+  if (['chats','notes','photos'].includes(app)) spec += '你发的消息(me=true)、备忘录标题和正文、照片留言(note)若含外语或粤语，在对应对象内另加 zh 字段存简体中文译文，简中省略。';
   return charContextMsgs(peekState.idx).concat([activityAsk(head + spec + '\n只输出 JSON 本身：不要代码块标记，不要解释，不要写 <记忆>、<status> 这些标签。')]);
 }
 function peekParse(text) {
@@ -82,6 +83,13 @@ function peekLoad(app) {
   renderPeek();
   peekCall(peekAsk(app, char, old), char).then(function(text) {
     var data = peekParse(text);
+    function split(item, source) {
+      if (typeof item.zh === 'string') saveWritingTranslation(item, source, item.zh.trim());
+      delete item.zh;
+    }
+    if (app === 'chats') (data.chats || []).forEach(c => (c.msgs || []).forEach(m => split(m, m.me && m.text)));
+    if (app === 'photos') (data.photos || []).forEach(p => split(p,p.note));
+    if (app === 'notes') (data.notes || []).forEach(n => split(n,[n.title,n.content].filter(Boolean).join('\n')));
     box[app] = { at: Date.now(), data: data };
     delete box[app + 'Err'];
     savePeek();
@@ -406,18 +414,19 @@ function renderPeekChats(body, char, d) {
       peekDetail(c.name || '聊天', function() {
         var wrap = document.createElement('div');
         wrap.className = 'peek-chat';
-        msgs.forEach(function(m) { wrap.appendChild(peekBubble(!!m.me, m.text, m.time)); });
+        msgs.forEach(function(m) { wrap.appendChild(peekBubble(!!m.me, m.text, m.time, m.zhTranslation)); });
         return wrap;
       });
     });
     body.appendChild(r);
   });
 }
-function peekBubble(mine, text, time) {
+function peekBubble(mine, text, time, saved) {
   var r = document.createElement('div');
   r.className = 'peek-msg' + (mine ? ' me' : '');
   r.innerHTML = '<div class="peek-bubble"></div>' + (time ? '<div class="peek-msg-time"></div>' : '');
   r.firstChild.textContent = text || '';
+  if (mine) appendTranslation(r.firstChild, peekChar(), text, saved);
   if (time) r.lastChild.textContent = time;
   return r;
 }
@@ -432,6 +441,7 @@ function renderPeekNotes(body, d) {
         var el = document.createElement('div');
         el.className = 'peek-page';
         el.innerHTML = '<div class="peek-page-meta">' + peekEsc(n.date || '') + '</div><div class="peek-page-text">' + peekEsc(n.content || '') + '</div>';
+        appendTranslation(el, peekChar(), [n.title,n.content].filter(Boolean).join('\n'), n.zhTranslation);
         return el;
       });
     }));
@@ -498,6 +508,7 @@ function renderPeekPhotos(body, char, d) {
         else big.appendChild(peekTextImg(p.desc));
         el.querySelector('.peek-page-meta').textContent = [p.date, p.album].filter(Boolean).join(' · ');
         el.querySelector('.peek-page-text').textContent = (p.note ? '「' + p.note + '」\n\n' : '') + (p.desc || '');
+        appendTranslation(el, char, p.note, p.zhTranslation);
         return el;
       });
     };

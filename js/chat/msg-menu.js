@@ -22,8 +22,11 @@ function snapshotBubble(bubble) {
     var vm = row && row._msg;
     return { kind: 'text', text: '[语音消息]' + (vm && vm.transcript ? '：' + vm.transcript : ''), images: [], author: author };
   }
-  var tr = bubble.querySelector('.cr-translation');
-  var text = tr ? bubble.textContent.slice(0, bubble.textContent.length - tr.textContent.length).trim() + '\n（译）' + tr.textContent : bubble.textContent;
+  if (bubble.querySelector('[data-translation-control], .cr-translation')) {
+    bubble = bubble.cloneNode(true);
+    bubble.querySelectorAll('[data-translation-control], .cr-translation').forEach(function(el){ el.remove(); });
+  }
+  var text = bubble.textContent;
   return { kind: 'text', text: text, images: [], author: author };
 }
 
@@ -156,7 +159,7 @@ msgCtxMenu.addEventListener('click', function(e) {
     var text = t.text || (t.images[0] || '');
     if (navigator.clipboard) navigator.clipboard.writeText(text).then(function() { showToast('✓ 已复制', 'success'); }, function() { showToast('✗ 复制失败', 'error'); });
   } else if (act === 'quote') {
-    var qt = t.msg.forward ? '[聊天记录] ' + t.msg.forward.title : t.msg.imgSrc ? '[图片]' : String(t.msg.content || '').replace(/〔译〕[\s\S]*$/, '').trim();
+    var qt = t.msg.forward ? '[聊天记录] ' + t.msg.forward.title : t.msg.imgSrc ? '[图片]' : String(chatOriginal(t.msg) || '').trim();
     // 角色消息里的 {{user}} / {{char}} 和气泡上显示的一样换成名字
     if (!t.isUser) qt = fillMacros(qt, charList[openingChatCharIdx]);
     setQuote({ author: t.author, text: qt.length > 60 ? qt.slice(0, 60) + '…' : qt, ref: historyMessageRef(t.msg) });
@@ -250,7 +253,7 @@ var msgEditOverlay = document.getElementById('msgEditOverlay');
 var msgEditTarget = null;
 function openMsgEdit(t) {
   msgEditTarget = t;
-  document.getElementById('msgEditText').value = t.msg.content || '';
+  document.getElementById('msgEditText').value = chatOriginal(t.msg) || '';
   msgEditOverlay.classList.add('open');
   document.getElementById('msgEditText').focus();
 }
@@ -262,9 +265,11 @@ document.getElementById('msgEditSave').addEventListener('click', function() {
   var text = ta.value.trim();
   if (!text) { shakeEl(ta); return; }
   var t = msgEditTarget;
+  separateChatTranslation(t.msg);
+  if (text !== t.msg.content) delete t.msg.zhTranslation;
   t.msg.content = text;
   if (t.msg.narr) t.bubble.textContent = fillMacros(text, charList[openingChatCharIdx]);
-  else setBubbleText(t.bubble, text, !t.isUser, t.listId === 'chatMsgList');
+  else setBubbleText(t.bubble, chatDisplayText(t.msg, t.listId === 'chatMsgList' ? charList[openingChatCharIdx]?.chatCfg?.translate !== false : undefined), !t.isUser, t.listId === 'chatMsgList');
   var wEl = t.row && t.row.querySelector('.cr-head-words');
   if (wEl) wEl.textContent = text.replace(/\s+/g, '').length + ' 字';
   saveHistories();

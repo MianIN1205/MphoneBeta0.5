@@ -169,7 +169,7 @@ function readBubbleForm() {
 // 聊天设置默认值（第二页）与外观默认值（第三页）
 var DEFAULT_CHAT_CFG = {
   maxMem: 50, attention: 10, autoSum: false, sumEvery: 10,
-  lang: '', translate: false, replyMin: 2, replyMax: 5,
+  lang: '', translate: true, replyMin: 2, replyMax: 5,
   patOn: true, patSuffix: '', voiceApi: false, voiceId: '', voiceDesc: '', lookPrompt: '',
   voiceSpeed: '', voicePitch: '', voiceVol: '', voiceEmotion: '', voiceStable: '', voiceStyle: '',
   vectorOn: false, quickBar: true, actionOn: true, ctxTokens: 16000,

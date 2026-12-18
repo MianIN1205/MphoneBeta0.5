@@ -62,6 +62,7 @@
     box.hidden = !reading.answer;
     box.querySelector('h2').textContent = nameOf(char) + '的解读';
     box.querySelector('p').textContent = reading.answer || '';
+    appendTranslation(box.querySelector('p'), char, reading.answer, reading.zhTranslation);
   }
 
   function paintReading(flippedIndex) {
@@ -263,11 +264,13 @@
       return { 牌位: position(reading, i).title, 牌: card.name, 方向: orientation(card), 提示: card.keywords };
     });
     try {
-      reading.answer = await callApiOnce(charContextMsgs(index).concat(activityAsk(
+      var pair = await translatedWriting(charContextMsgs(index).concat(activityAsk(
         '【一起解牌】用户想和你一起解这次已经抽好的塔罗牌。问题：' + JSON.stringify(reading.question || '未指定，作为今天的反思') +
         '。牌面：' + JSON.stringify(spread) + (reading.mine && reading.mine.trim() ? '。用户自己的解读：' + JSON.stringify(reading.mine.trim()) : '') +
         '。把问题和对应牌位合起来说，每张只挑一个关键词，用自己的口吻给初学者讲清楚；最后给一个可以试的小行动或一个值得想的问题。逆位用来探索卡点。把牌当成反思的线索，避免断言未来、替用户做决定。不要重抽。约 120–260 字。'
       )), role);
+      reading.answer = pair.source;
+      saveWritingTranslation(reading, reading.answer, pair.translation);
     } catch (err) {
       reading.status = '这次没能解牌 · ' + explainError(err).title;
     } finally {

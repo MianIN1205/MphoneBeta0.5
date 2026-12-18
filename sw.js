@@ -3,7 +3,7 @@
 // 只处理本站文件，AI / 语音 / 生图等外部接口请求完全不经过这里。
 
 // 文件拆分后 css/、js/ 也要预先缓存；改动这个列表时把版本号加一
-const V = '262';   // 和 index.html、js/core/boot.js 里的版本号一样，用 tools/bump-version.py 一起改
+const V = '263';   // 和 index.html、js/core/boot.js 里的版本号一样，用 tools/bump-version.py 一起改
 const SCOPE = new URL(self.registration.scope);
 const CACHE_PREFIX = SCOPE.pathname === '/' ? 'mphone-v' : 'mphone:' + SCOPE.pathname + ':v';
 const CACHE = CACHE_PREFIX + V;
@@ -20,7 +20,7 @@ const JS = ['core/store', 'core/boot', 'core/utils', 'core/css-guard', 'core/bac
             'chat/room-view', 'char/settings', 'chat/contacts', 'chat/new-chat', 'char/settings-save',
             'chat/list', 'chat/room', 'char/look', 'prompt/tabs', 'prompt/worldbook',
             'prompt/cot', 'prompt/style-lib', 'prompt/presets', 'prompt/scene', 'core/image-picker', 'desk/appearance-store',
-            'settings/data', 'settings/api-restore', 'chat/history', 'chat/history-read', 'chat/prompt', 'chat/render',
+            'settings/data', 'settings/api-restore', 'chat/history', 'chat/history-read', 'chat/language', 'chat/prompt', 'chat/render',
             'chat/reply', 'chat/input', 'chat/voice', 'chat/room-lists', 'chat/private-plus', 'chat/mine',
             'chat/feed', 'char/auto', 'char/summary', 'char/backup', 'char/import',
             'desk/memory-open', 'desk/memory-hub', 'settings/tts-voices', 'settings/media-api', 'settings/meal', 'chat/wallet-fav', 'chat/msg-menu', 'chat/media-send', 'chat/file-send', 'chat/compose-plus', 'chat/img-use', 'char/look-share', 'desk/desk-icons', 'chat/msg-shot', 'char/css-preview', 'chat/peek',

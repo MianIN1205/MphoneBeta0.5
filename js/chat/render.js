@@ -126,7 +126,7 @@ function setBubbleText(bubble, content, isAi, isChat) {
         var translation = document.createElement('span');
         translation.className = 'cr-translation';
         translation.textContent = pair.split('〔译〕')[1].trim();
-        block.appendChild(translation);
+        if (needsChineseTranslation(block.textContent, characterLanguage(speaker || roomChar))) block.appendChild(translation);
         bubble.appendChild(block);
       });
       return;
@@ -145,7 +145,8 @@ function setBubbleText(bubble, content, isAi, isChat) {
   if ((!isChat || big) && !onlyAction && DRAMA_DQ_RE.test(parts.text)) fillDramaText(bubble, parts.text);
   else bubble.textContent = parts.text;
   bubble._actions = parts;
-  if (i >= 0) {
+  if (isAi && !onlyAction && i < 0 && (!isChat || roomChar?.chatCfg?.translate !== false)) appendTranslation(bubble, speaker || roomChar, parts.text);
+  if (i >= 0 && needsChineseTranslation(parts.text, characterLanguage(speaker || roomChar))) {
     var tr = document.createElement('span');
     tr.className = 'cr-translation';
     tr.textContent = content.slice(i + 3).trim();
@@ -311,9 +312,13 @@ function renderHistMsgContent(m, list, empty) {
         : m.imgSrc ? appendImgMsg(role, m.imgSrc, list, empty, m.images)
         : (m.sticker && typeof appendStickerMsg === 'function') ? appendStickerMsg(role, m, list, empty)
         : role === 'user' && chatSharedLink(m.content) ? appendSharedLinkMsg(role, m, list, empty)
-        : appendMsg(role, m.content, false, list, empty);
+        : appendMsg(role, chatDisplayText(m, list.id === "chatMsgList" ? charList[openingChatCharIdx]?.chatCfg?.translate !== false : undefined), false, list, empty);
   crRowSpeaker = null;
   r.row._msg = m;
+  if (list.id !== "chatMsgList" && r.bubble && m.zhTranslation?.separate && m.zhTranslation.source === m.content.trim()) {
+    r.bubble.querySelector('[data-translation-control]')?.remove();
+    appendTranslation(r.bubble, (m.speaker && charList[findCharIdx(m.speaker)]) || charList[openingChatCharIdx], m.content, m.zhTranslation);
+  }
   if (m.textImg && r.bubble) photoTools(m,r.bubble);
   r.row._extras = thinkBar ? [thinkBar] : [];
   if (toolLead) r.row._mcpNotes = [toolLead];

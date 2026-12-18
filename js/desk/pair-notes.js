@@ -40,10 +40,11 @@
     return Array.from(new Set([today(), visibleDay].concat(Object.keys(book.notes), book.pins.map(function(q) { return q.day; })).filter(Boolean))).sort();
   }
   function jobKey(book, item) { return JSON.stringify([book.charId, item]); }
-  function setReply(container, char, text) {
+  function setReply(container, char, text, saved) {
     container.hidden = !text;
     container.querySelector('b').textContent = displayName(char) + '写的';
     container.querySelector('p').textContent = text || '';
+    appendTranslation(container.querySelector('p'), char, text, saved);
   }
   function newQuestion(before) {
     var options = prompts.filter(function(prompt) { return prompt !== before; });
@@ -62,6 +63,7 @@
         block.className = 'pair-reply';
         tag.textContent = item[0];
         text.textContent = item[1];
+        if (item[0] !== '我的回答') appendTranslation(text, currentChar(), item[1], q.zhTranslation);
         block.append(tag, text);
         card.appendChild(block);
       });
@@ -92,7 +94,7 @@
       noteAsk.disabled = writing;
       noteAsk.textContent = writing ? 'TA 正在写…' : note && note.reply ? '请 TA 再添几句' : '请 TA 添几句';
       noteInput.value = note ? note.text : '';
-      setReply(el('pairNoteReply'), char, note && note.reply);
+      setReply(el('pairNoteReply'), char, note && note.reply, note && note.zhTranslation);
       el('pairNoteStatus').textContent = note && note.sharedText ? 'TA 看过你上次邀请时的文字。' : '只留在本机，邀请 TA 时才分享。';
       showPins(book);
     } else if (mode === 'question') {
@@ -111,7 +113,7 @@
       pinButton.textContent = pinned ? '更新到小本子' : '夹进小本子';
       el('pairQuestionStatus').textContent = pinned ? '已夹进 ' + pinned.day.replace(/-/g, '.') + ' 那一页。' :
         q.theirs ? '夹进去后，TA 聊天时也能回看你写的答案。' : '';
-      setReply(el('pairQuestionReply'), char, q.theirs);
+      setReply(el('pairQuestionReply'), char, q.theirs, q.zhTranslation);
     }
   }
   function open(charId) {
@@ -169,9 +171,9 @@
     paint();
     try {
       var idx = findCharIdx(char.id);
-      var answer = await callApiOnce(charContextMsgs(idx).concat(activityAsk(instruction)), char);
+      var answer = await translatedWriting(charContextMsgs(idx).concat(activityAsk(instruction)), char);
       if (findCharIdx(char.id) < 0) return;
-      onReply(String(answer).trim());
+      onReply(answer.source, answer.translation);
       save();
     } catch (err) {
       showToast('TA 这次没写出来 · ' + explainError(err).title, 'error');
@@ -219,9 +221,14 @@
     if (!note || !note.text) { shakeEl(noteInput); return; }
     var shared = note.text;
     ask(char, jobKey(book, date), '【小本子】用户邀请你给 ' + date + ' 这一页添几句。先读用户写的原文：\n' + JSON.stringify(shared) +
-      '\n写一小段你想留在这一页的话，用你平时的口吻，接住具体细节。只输出你写的内容，约 60–180 字。', function(text) {
+      '\n写一小段你想留在这一页的话，用你平时的口吻，接住具体细节。只输出你写的内容，约 60–180 字。', function(text, translation) {
       note.sharedText = shared;
-      note.reply = note.reply ? note.reply + '\n\n' + text : text;
+      var prev = note.reply || '';
+      var oldZh = note.zhTranslation?.source === prev ? note.zhTranslation.text : '';
+      note.reply = prev ? prev + '\n\n' + text : text;
+      var fallback = t => needsChineseTranslation(t, characterLanguage(char)) ? '' : t;
+      var a = oldZh || fallback(prev), b = translation || fallback(text);
+      saveWritingTranslation(note, note.reply, b && (!prev || a) ? [a,b].filter(Boolean).join('\n\n') : '');
     }, function() { return selected === book.charId && mode === 'notes' && day === date; });
   });
   questionInput.addEventListener('change', saveQuestionDraft);
@@ -239,8 +246,9 @@
     var prompt = q.prompt, mine = q.mine;
     ask(char, jobKey(book, q.id), '【想问你】请以你自己的身份回答这道题：\n' + JSON.stringify(prompt) +
       (mine ? '\n用户先写了自己的答案：\n' + JSON.stringify(mine) : '') +
-      '\n像平时那样说话，具体一点，只输出你的回答，约 40–160 字。', function(text) {
+      '\n像平时那样说话，具体一点，只输出你的回答，约 40–160 字。', function(text, translation) {
       q.theirs = text;
+      saveWritingTranslation(q, text, translation);
       q.sharedMine = mine;
     }, function() { return selected === book.charId && mode === 'question' && book.question === q; });
   });
@@ -248,7 +256,7 @@
     var book = currentBook(), q = saveQuestionDraft();
     if (!q.theirs) return;
     var index = book.pins.findIndex(function(pin) { return pin.id === q.id; });
-    var pin = { id: q.id, day: index >= 0 ? book.pins[index].day : today(), prompt: q.prompt, mine: q.mine, theirs: q.theirs };
+    var pin = { id: q.id, day: index >= 0 ? book.pins[index].day : today(), prompt: q.prompt, mine: q.mine, theirs: q.theirs, zhTranslation:q.zhTranslation };
     if (index >= 0) book.pins[index] = pin;
     else book.pins.push(pin);
     save();

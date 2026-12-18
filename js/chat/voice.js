@@ -197,6 +197,7 @@ function createVoiceBubble(m, list, empty) {
   var transcriptStatus = document.createElement('div');
   transcriptStatus.className = 'voice-transcript-status';
   transcriptWrap.append(createVoiceTranscript(m, transcriptStatus), transcriptStatus);
+
   list.appendChild(row);
   list.appendChild(transcriptWrap);
   row._msg = m;
@@ -353,6 +354,7 @@ function createVoiceTranscript(message, status) {
   retry.type = 'button';
   retry.className = 'voice-transcript-status voice-transcript-retry';
   retry.textContent = '用原音重新转写';
+  var author = message.speaker ? charList[findCharIdx(message.speaker)] : charList[openingChatCharIdx];
   function paint() {
     label.textContent = message.transcript || '';
     var kind = message.voice.transcriptStatus;
@@ -360,6 +362,7 @@ function createVoiceTranscript(message, status) {
     status.hidden = !status.textContent;
     retry.hidden = !message.voice.src || !input.hidden || kind === 'manual';
     label.hidden = !input.hidden;
+    if (message.role === 'assistant' && input.hidden) appendTranslation(label, author, message.transcript, message.zhTranslation);
     button.innerHTML = input.hidden ? pencil : check;
     button.setAttribute('aria-label', input.hidden ? '编辑语音转写' : '保存语音转写');
   }
@@ -785,10 +788,13 @@ function voiceSplitParts(parts) {
     while ((m = VOICE_TAG_RE.exec(p))) {
       var before = p.slice(last, m.index).trim();
       if (before) out.push(before);
-      var said = m[1].replace(/\s+/g, ' ').trim();
+      var pair = takeWritingTranslation(m[1]);
+      var inline = readChatTranslation({role:'assistant',content:pair.source});
+      var said = (inline?.source || pair.source).replace(/\s+/g, ' ').trim();
       if (said && n < 3) {
         n++;
         out.push({ content: '[语音消息]', transcript: said, voice: { src: '', dur: Math.max(1, Math.min(60, Math.round(said.length / 4))) } });
+        saveWritingTranslation(out[out.length-1], said, pair.translation || inline?.text);
       } else if (said) out.push(said);
       last = VOICE_TAG_RE.lastIndex;
     }

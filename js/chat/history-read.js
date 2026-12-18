@@ -247,7 +247,7 @@ function searchChatHistory(hist, query, turn) {
     if (day && (!m.time || new Date(m.time).toDateString() !== day)) return;
     var media = m.imgSrc ? 'image' : m.voice ? 'voice' : m.file ? 'file' : '';
     if (kind !== 'tool' && (!kind || media === kind)) {
-      var text = [m.content, m.transcript, m.voice && m.voice.summary, m.textImg, historyPhotoText(m), m.file && (m.file.name + '\n' + (m.file.text || '').slice(0, 5000))];
+      var text = [chatOriginal(m), m.transcript, m.voice && m.voice.summary, m.textImg, historyPhotoText(m), m.file && (m.file.name + '\n' + (m.file.text || '').slice(0, 5000))];
       match(m, null, text.filter(Boolean).join('\n'));
     }
     if (!kind || kind === 'tool') historyToolRuns(m).forEach(function(run) {

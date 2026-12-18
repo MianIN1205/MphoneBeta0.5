@@ -58,10 +58,7 @@ function chatFormatRules(char, importantDates) {
   if (c.voiceDesc) {
     rules.push('你的声音是：' + c.voiceDesc + '。说出口的句子顺着这个声音来，不要在话里解释自己的声音。');
   }
-  if (c.lang && !/^(中文|汉语|简体中文|chinese)$/i.test(c.lang)) {
-    rules.push('对白使用' + c.lang + '，此语言要求只适用于对白。');
-    if (c.translate) rules.push('每条外语对白后另起一行，以「〔译〕」开头只翻译这条对白，不重复动描。');
-  }
+  rules.push(dialogueTranslationRule(true));
   rules.push('发出之前先判断这句话在当下有什么用：是在问事情、分享感受，还是起了个头想继续说。先接住本轮最要紧的一点。只有够明确的线索才轻轻试探；有下文就留个话口。把分析留在准备阶段，直接用口语接话。旧事只有贴合当下才顺手带一句，已经说过的事实也不用再讲一遍。');
   var share = c.shareStyle === 'quiet' ? '多顺着眼前的话聊，少主动转到自己的日常。' :
     c.shareStyle === 'open' ? '有自然的机会时，可以更主动分享一件自己想告诉对方的小事。' :
@@ -81,7 +78,7 @@ function chatFormatRules(char, importantDates) {
                '它会先发出去，过两秒变成「撤回了一条消息」，对方不一定看得到。仅在情节确实需要时偶尔用，最多撤回一条，并至少留一条正常回复。');
   }
   interactions.push('有时候想说一句语音，或者想给对方看一张眼前的照片，才写。平时就用文字聊，不要每轮都用，一轮里语音和照片加起来最多两三条，多数回合一条都不要。' +
-    '语音单独一行写 <语音>说出口的那句话</语音>，它会变成一条语音条，对方点气泡能看到这句话。你有这个选择，不要说自己发不了，也不要写「（语音）」「[语音]」「发了条语音」来代替。' +
+    '语音不用〔译〕，外语或粤语写 <语音>原话<译文>简中译文</译文></语音>，简中写 <语音>说出口的那句话</语音>，它会变成一条语音条，对方点气泡能看到这句话。你有这个选择，不要说自己发不了，也不要写「（语音）」「[语音]」「发了条语音」来代替。' +
     '照片单独一行写 <照片>用一两句话描述画面</照片>。');
   if (typeof imgUse === 'function' && imgUse('chat') === 'gen') {
     interactions.push(naiPhotoRule(char,'chat') || '照片标签里的文字直接用于生图。写清主体、动作、背景和取景，和刚说的话一致。自拍写清正面或侧面、景别与环境，除非明确要求，使用单幅画面。');
@@ -651,7 +648,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   var isDramaBuild = (histOverride || getActiveHistory(idx)) === getDramaHistory(idx);
   var sceneKey = isDramaBuild ? '剧情' : '私聊';
   var sys = typeof skeletonGlobalText === 'function' ? skeletonGlobalText(sceneKey) : getSystemPrompt();
-  var extra = buildCharExtra(char);
+  var extra = [buildCharExtra(char), characterLanguageRule(char)].filter(Boolean).join('\n');
   var sysContent = promptBlock('全局共用', (MPHONE_FICTION_NOTE + (sys ? '\n\n' + sys : '')).trim());
   var msgs = sysContent ? [{ role: 'system', content: sysContent, previewLabel: '全局共用' }] : [];
   if (extra) msgs.push({ role: 'system', content: promptBlock('角色资料', '【你和{{user}}的资料】\n' + extra.trimEnd()), previewLabel: '角色资料' });
@@ -974,7 +971,7 @@ function msgBodyForAI(m) {
   var c = (m.file && typeof fileTextForAI === 'function') ? fileTextForAI(m)
         : m.textImg ? (m.illus ? '（这一幕的配图）' : m.role === 'assistant' ? '[你发了一张照片：' + m.textImg + ']' : '[发来一张照片（用文字描述的画面）：' + m.textImg + ']')
         : m.voice ? ('[语音消息]' + voiceTextForAI(m.transcript, m.voice.transcriptStatus))
-        : (m.content || (m.imgSrc ? '[图片消息]' : '')) + (m.photoNotes ? '\n看图记录：' + historyPhotoText(m) : '');
+        : (chatOriginal(m) || (m.imgSrc ? '[图片消息]' : '')) + (m.photoNotes ? '\n看图记录：' + historyPhotoText(m) : '');
   if (m.quote && m.quote.bookExcerpt) {
     var passage = m.quote.bookExcerpt;
     c = '【共读选段 · ' + m.quote.author + '】\n' +

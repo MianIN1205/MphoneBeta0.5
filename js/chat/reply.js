@@ -300,6 +300,9 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
     return token + (protectedFiles.length - 1) + '\uE001';
   });
   var th = takeThink(masked);
+  var sc = charOfHistory(hist), sDrama = !!(sc && dramaHistories[sc.id] === hist);
+  var scenePair = sDrama && takeWritingTranslation(th.text);
+  if (scenePair) th.text = scenePair.source;
   if (processVisible) th.text = processVisible(th.text);
   var outFiles = [];
   var fileToken = new RegExp(token + '(\\d+)\uE001', 'g');
@@ -317,7 +320,6 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   var st = takeStatus(raw);
   raw = st.text; status = st.status;
   // 状态栏：聊天和剧情按各自选中的规则提取并渲染。
-  var sc = charOfHistory(hist), sDrama = !!(sc && dramaHistories[sc.id] === hist);
   var sLook = sc && (chatHistories[sc.id] === hist || (sDrama && statusOnFor(sc, true))) ? statusLookFor(sc, sDrama) : null;
   var systemStatus = !sDrama && sc && chatHistories[sc.id] === hist && typeof isSystemStatus === 'function' && isSystemStatus(sc);
   var sSpec = !systemStatus && sLook && sLook.statusOn ? statusSpec(sLook) : null;
@@ -387,6 +389,7 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   var added = parts.map(function(p) {
     return typeof p === 'string' ? { role: 'assistant', content: p, time: now } : Object.assign({ role: 'assistant', time: now }, p);
   });
+  if (scenePair?.translation && added.length === 1) saveWritingTranslation(added[0], added[0].content, scenePair.translation);
   if (added.length && status && !systemStatus) {
     added[added.length - 1].status = status;
     if (sLook && typeof statusBodyOf === 'function') statusBodyOf(sc, sLook, added[added.length - 1]);   // 收到时就画好存起来，以后打开面板直接用
@@ -417,6 +420,7 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   }
   if (firstMeta && added[0]) Object.assign(added[0], firstMeta);
   added.forEach(function(m) {
+    if (!sDrama) separateChatTranslation(m, sc?.chatCfg?.translate !== false);
     hist.push(m);
     if (list) renderHistMsg(m, list, empty);
     else delete m._flash;   // 没在看这个对话：回来时直接是撤回提示
@@ -881,7 +885,8 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     for (var i = previewParts.length; i < upto; i++) {
       previewParts.push(parts[i]);
       if (typeof parts[i] !== 'string' || !parts[i]) continue;
-      var r = appendMsg('ai', parts[i], false, list);
+      var previewText = rcCfg.translate ? parts[i] : chatOriginal({role:'assistant',content:parts[i]});
+      var r = appendMsg('ai', previewText, false, list);
       r.row.classList.add('cr-stream-preview');
       previewRows.push(r.row);
       list.appendChild(typing.row);   // 「正在输入」一直在最下面
@@ -962,6 +967,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     if (archiveContext) baseMsgs.push(archiveContext);
     var preparation = cotRules(!isChatView, replyChar);
     var rules = [].concat(isChatView ? chatFormatRules(replyChar, importantDates) : dramaFormatRules(replyChar), preparation);
+    if (!isChatView) rules.push({role:'system',content:writingHint('本幕对白（按说话顺序列出译文）')});
     var replyFocus = isChatView && !isGrp && currentTurn.length ? '直接回应用户最后一轮的话。背景只在能帮助当前话题时用上。除非对方请你确认或引用，只需接话，不必把对方刚说的内容换一种说法再说一遍。' +
       (correctingOldTopic ? ' 用户正在纠正串话。承认接错后，回到眼前的话题；不确定在问什么就问一句，别猜用户还说了别的话。' : '') : '';
     if (replyFocus) {
@@ -1004,6 +1010,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       // 有回复前准备时，先等分隔标签或最终正文，免得缺开头的思考在流式气泡里闪出来。
       var liveText = statusStreamCut(replyChar, preparation.length && !live.tagged ? '' : live.text, !isChatView);
       // 操作块不直接显示原始代码，写完后会变成确认卡片
+      if (!isChatView) liveText = takeWritingTranslation(liveText).source.replace(/<译文?$/, '');
       var hidden = replyHideTags(liveText);   // 标签表里的都先藏掉
       var shown = hidden.replace(/<mphone-action>[\s\S]*?(<\/mphone-action>|$)/g, '⚙️').trim();
       if (bubbleStream && shown.indexOf('⚙️') < 0) {
@@ -1014,7 +1021,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
         if (!started) { typing.bubble.innerHTML = ''; started = true; }
         var visible = splitReplyParts(shown);
         if (isChatView) visible = visible.map(function(part) { return cleanChatMarks(part, true); }).filter(Boolean);
-        typing.bubble.textContent = visible.join('\n');
+        typing.bubble.textContent = visible.join('\n').replace(/〔译〕[^\n]*|〔译?$/g, '');
       }
       scrollLive();
     }

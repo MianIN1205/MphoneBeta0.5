@@ -15,11 +15,12 @@ function starOn(char) { return !!(char && Object.assign({}, DEFAULT_CHAT_CFG, ch
 // 匿名星星：纸条上不写名字，界面上谁都看不出是谁（用户、MianIN、别的角色都不知道），只有写的那个角色自己记得（starAnonContextLine）。
 // charId 还是存着，只给写的人自己认；name 不存
 var STAR_ANON_P = 0.15, STAR_ANON_COLOR = '#e4def3';
-function addStar(char, text, src, anon) {
+function addStar(char, text, src, anon, translation) {
   text = String(text || '').replace(/^["“「『]+|["”」』]+$/g, '').trim().slice(0, 120);
   if (!char || !text) return null;
   var s = { id: 'st' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), charId: char.id, name: anon ? '' : char.charAlias || char.charName || '', text: text, at: Date.now(), src: src || 'chat', read: false };
   if (anon) s.anon = true;
+  saveWritingTranslation(s, s.text, translation);
   stars.push(s);
   saveStars();
   if (document.getElementById('appStarJar').classList.contains('active')) renderStarJar(s.id);
@@ -31,13 +32,13 @@ function starRuleFor(char) {
   if (!char || !char.id || !starOn(char)) return '';
   var last = stars.filter(function(s) { return s.charId === char.id && s.src === 'chat'; }).pop();
   if (last && Date.now() - last.at < 24 * 3600000) return '';
-  return '你可以偶尔（很少，大概一两天才一次）悄悄给对方叠一颗星星：此刻心里有一句想留给对方、又不想直接说出口的话时，在全部消息最后另起一行写 <星星>不超过 40 字的小纸条</星星>，' +
+  return '你可以偶尔（很少，大概一两天才一次）悄悄给对方叠一颗星星：此刻心里有一句想留给对方、又不想直接说出口的话时，在全部消息最后另起一行写 <星星>不超过 40 字的小纸条</星星>，外语或粤语在星星结束标签内附 <译文>简中译文</译文>，' +
     '它会折成一颗星星悄悄掉进对方的星星瓶里，聊天里不会显示。没有特别想说的就不要写。';
 }
 function starTakeTag(char, text) {
   var got = false;
   text = String(text || '').replace(/<星星>([\s\S]*?)(<\/星星>|$)/g, function(_, body) {
-    if (!got && body.trim() && starRuleFor(char)) { addStar(char, body, 'chat'); got = true; }
+    if (!got && body.trim() && starRuleFor(char)) { var pair = takeWritingTranslation(body); addStar(char, pair.source, 'chat', false, pair.translation); got = true; }
     return '';
   });
   return text;
@@ -67,10 +68,11 @@ function starDailyTick() {
       '不要署名，不要暗示是谁，不要用你标志性的称呼、口头禅和只有你们俩知道的事，也不要提「星星」「纸条」「匿名」。只输出纸条上的字。'
     : '【星星瓶】现在是 ' + nowText(char) + '。今天你要给{{user}}叠一颗小星星：写一张很短的小纸条（15～50 字），放进 TA 的星星瓶里。' +
       '写今天你想悄悄对 TA 说的一句话——想念、心疼、一件让你想起 TA 的小事、一句晚安都可以，要具体、像你本人，不要客套、不要署名，也不要提「星星」「纸条」。只输出纸条上的字。')]);
-  callApiOnce(msgs, char).then(function(text) {
+  translatedWriting(msgs, char, '星星留言').then(function(pair) {
+    var text = pair.source;
     text = String(text || '').replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').replace(/<[^>]*>/g, '').trim();
     if (!text) throw new Error('空的');
-    addStar(char, text, 'daily', anon);
+    addStar(char, text, 'daily', anon, pair.translation);
   }).catch(function() {
     starDailyRetry[char.id] = Date.now() + 2 * 3600000;   // 失败了过两个小时再试，不弹提示
   }).then(function() {
@@ -371,6 +373,7 @@ function openStarNote(s) {
   document.getElementById('starNoteFav').disabled = isFavRef('star:' + s.id);
   var box = document.getElementById('starNote');
   box.querySelector('.star-note-text').textContent = s.text;
+  appendTranslation(box.querySelector('.star-note-text'), charList[findCharIdx(s.charId)], s.text, s.zhTranslation);
   var d = new Date(s.at);
   var char = !s.anon && charList.filter(function(c) { return c.id === s.charId; })[0];
   box.querySelector('.star-note-from').textContent = s.anon ? '—— 一颗匿名的星星' : '—— ' + ((char && (char.charAlias || char.charName)) || s.name || 'TA');

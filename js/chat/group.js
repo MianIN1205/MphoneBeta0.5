@@ -77,6 +77,8 @@ function buildGroupMsgs(g, history, preview, session) {
     var honor = groupHonor(g, c) ? '（头衔：' + groupHonor(g, c) + '）' : '';
     var s = '【' + displayName + '】' + (realName && realName !== displayName ? '（本名：' + realName + '）' : '') + honor + tags + '\n' + (persona ? fillMacros(persona, c, g) : '（没有写人设）');
     if ((c.selfFacts || []).length) s += '\n聊天里补充过的设定：' + c.selfFacts.join('；');
+    var language = characterLanguageRule(c, g);
+    if (language) s += '\n' + language;
     if (c.userNickname) s += '\nTA 对{{user}}的称呼：' + c.userNickname;
     var imp = typeof impressionFor === 'function' ? impressionFor(c.userImpressions, acc.uid) : '';
     if (imp) s += '\nTA 对{{user}}的印象：' + imp;
@@ -249,20 +251,20 @@ function groupModTag(g, actorId, kind, attrs) {
 function groupDramaRules(g) {
   var names = groupMembers(g).map(groupLabel);
   var cc = groupChatCfg(g);
-  var langLine = cc.lang ? '这一幕用' + cc.lang + '写。' : '';
-  var trLine = cc.translate ? '外语对白后另起一行，以「〔译〕」开头给出中文翻译。' : '';
+  var langLine = '各成员按各自资料中的语言发言，旁白和动描用简体中文。';
+
   var illus = (typeof imgUse === 'function' && imgUse('drama') === 'gen')
     ? '再另起一行写 <配图>用一两句话描述这一幕的画面</配图>，这一行也不会显示出来。' : '';
   if (illus) illus += naiPhotoRule(g,'drama');
   return promptTaggedRules('回复格式', [{ role: 'system', content: groupFill(g,
-    '【群剧情的写法】接着这一幕往下写，四百到八百字，有画面。群里是 ' + names.join('、') + '，每人按自己的人设和口吻，可以互相接话，但不是每个人每幕都要开口。对话放在引号里，点明是谁说的。不要用「名字：」这种聊天格式，不要写投票、红包、抽奖、悄悄话、禁言。不替{{user}}说话，不写{{user}}的内心。' + langLine + trLine +
+    '【群剧情的写法】接着这一幕往下写，四百到八百字，有画面。群里是 ' + names.join('、') + '，每人按自己的人设和口吻，可以互相接话，但不是每个人每幕都要开口。对话放在引号里，点明是谁说的。不要用「名字：」这种聊天格式，不要写投票、红包、抽奖、悄悄话、禁言。不替{{user}}说话，不写{{user}}的内心。' + langLine +
     '在回复的最后另起一行写 <前情>用一句话概括这一幕（30 字以内，第三人称，写清楚谁做了什么）</前情>。这一行不会显示出来。' + illus) }]);
 }
 function groupFormatRules(g) {
   var names = groupSpeakers(g).map(function(c) { return groupNick(g, c); });   // 被禁言的不能说话
   var cc = groupChatCfg(g);
-  var langLine = cc.lang ? '群里对白使用' + cc.lang + '，此语言要求只适用于对白。' : '';
-  var trLine = cc.translate ? '每条外语对白后另起一行，以「〔译〕」开头只翻译这条对白，不重复动描。' : '';
+  var langLine = '各成员按各自资料中的语言发言，旁白和动描用简体中文。';
+  var trLine = dialogueTranslationRule(true);
   return promptTaggedRules('回复格式', [{ role: 'system', content: groupFill(g,
     '【群聊回复格式】接着群里的聊天往下说：不是每个人每次都要开口，谁会接这个话题谁就说，一共 ' + groupReplyN(g) + ' 条，像真的群聊一样有来有回、有人插话。' +
     '每条单独一行，开头写说话人的名字和冒号（名字只能是：' + names.join('、') + '），比如：\n' +
@@ -284,16 +286,24 @@ function groupSoloText(g, hist, signal, webPage) {
       var name = groupNick(g, c);
       var msgs = buildGroupMsgs(g, hist).concat(groupFormatRules(g));
       if (webPage) msgs.push.apply(msgs, webPage);
-      if (acc) msgs.push({ role: 'assistant', content: acc.trim() });
+      if (acc) msgs.push({ role: 'assistant', content: acc.trim().split('\n').filter(function(line){ return !/^\s*〔译〕/.test(line); }).join('\n') });
       msgs.push(activityAsk('这一次只写「' + name + '」一个人在群里要说的话（接着上面大家刚说的往下），每行以「' + name + '：」开头，0～3 条；按 TA 自己的性格来，觉得不用开口就只输出一个字：无。'));
       return llmRequest(msgs, { stream: false, signal: signal, cfg: cfg }).then(function(text) {
         text = typeof takeThink === 'function' ? takeThink(text).text : String(text || '');
         if (/^\s*[（(]?\s*无\s*[)）]?[。.]?\s*$/.test(text)) return;
         // 只要 TA 自己的话：没写名字的补上；写成别人说的丢掉
+        var canTranslate = false;
         text.split('\n').forEach(function(line) {
           if (!line.trim()) return;
           var m = line.match(/^\s*@?([^：:\n]{1,20}?)\s*[：:]/), other = m && others.filter(function(o) { return o !== c && [o.charAlias, o.charName, groupLabel(o), groupNick(g, o)].indexOf(m[1].trim()) >= 0; })[0];
-          if (other) return;
+          if (other) { canTranslate = false; return; }
+          var body = m ? line.slice(m[0].length).trim() : line.trim();
+          if (body.startsWith('〔译〕')) {
+            if (canTranslate) acc += '\n' + body;
+            canTranslate = false;
+            return;
+          }
+          canTranslate = true;
           acc += '\n' + (m && [c.charAlias, c.charName, name, groupNick(g, c)].indexOf(m[1].trim()) >= 0 ? line : name + '：' + line.trim());
         });
       }, function(err) { if (err && err.name === 'AbortError') throw err; lastErr = err; });
@@ -328,6 +338,7 @@ function groupCommitReply(g, hist, raw, list) {
     var m = line.match(/^\s*[【\[]?\s*@?([^：:\]】\n]{1,20}?)\s*[\]】]?\s*[：:]\s*(.*)$/);
     var name = m && m[1].trim();
     if (m && byName[name] && groupMuteUntil(g, byName[name])) { skip = true; cur = null; return; }   // 被禁言的人说的不要
+    if (m && cur && byName[name] === cur.id && /^〔译〕/.test(m[2])) { cur.text += '\n' + m[2]; return; }
     if (m && byName[name]) { cur = { id: byName[name], text: m[2] }; segs.push(cur); skip = false; return; }
     if (m && (name === userName || name === '{{user}}' || name === '用户')) { skip = true; cur = null; return; }   // 替用户说的话不要
     if (skip || !line.trim()) return;
@@ -376,7 +387,7 @@ function groupCommitReply(g, hist, raw, list) {
     });
   });
   whisperOrder.forEach(function(k) { var w = whispers[k]; added.push({ role: 'assistant', content: '', speaker: w.a, whisperChat: w, time: now }); });
-  added.forEach(function(m) { hist.push(m); if (list) renderHistMsg(m, list, null); });
+  added.forEach(function(m) { separateChatTranslation(m, groupChatCfg(g).translate === true); hist.push(m); if (list) renderHistMsg(m, list, null); });
   added.forEach(function(m) { if (m.play && typeof gpAfterAdd === 'function') gpAfterAdd(g, m); });
   mods.forEach(function(x) { groupModTag(g, x[0], x[1], x[2]); });
   return added;

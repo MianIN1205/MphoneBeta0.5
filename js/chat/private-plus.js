@@ -307,6 +307,7 @@ function openCallRecord(m) {
       var text = document.createElement('p');
       text.textContent = [line.text, line.transcript && '转写：' + line.transcript, line.sceneText && '文字画面：' + line.sceneText].filter(Boolean).join('\n');
       row.appendChild(text);
+      if (line.who !== '我') appendTranslation(row, charList[openingChatCharIdx], line.text, line.zhTranslation);
     }
     if (/^data:(?:audio|video)\/[\w.+-]+(?:;[^,]*)?,/i.test(line.audio || '')) {
       var audio = document.createElement('audio');
@@ -854,7 +855,7 @@ function openPrivateCallScreen(ctx, mode) {
     finally { manualPending = false; if (!closed) syncMic(); }
   };
   syncMic();
-  function paint(who, text, src) {
+  function paint(who, text, src, saved) {
     var line = document.createElement('div');
     line.className = 'private-call-line' + (who === '我' ? ' mine' : '');
     var tag = document.createElement('b');
@@ -864,6 +865,7 @@ function openPrivateCallScreen(ctx, mode) {
       var p = document.createElement('p');
       p.textContent = text;
       line.appendChild(p);
+      if (who !== '我') appendTranslation(line, ctx.char, text, saved);
     }
     if (src) {
       var clip = document.createElement('audio');
@@ -983,7 +985,7 @@ function openPrivateCallScreen(ctx, mode) {
           });
           return { role: 'user', content: parts };
         });
-        var rules = callScene;
+        var rules = callScene + writingHint('通话原话');
         if (raw && unresolved.length) rules += ' 对确实听清、带编号的录音，在回复末尾附 <语音记录>{"v1":"听到的原话"}</语音记录>。按编号转写，听不清就省略。';
         var context = buildMsgs(idx, getChatHistory(idx), null, false, rules, lookup).concat(recent, turns);
         return String(await llmRequest(context, { cfg: cfg, stream: false, signal: request.signal,
@@ -1022,7 +1024,8 @@ function openPrivateCallScreen(ctx, mode) {
         reply = await ask(false);
       }
       if (closed) return;
-      reply = reply.replace(/<语音记录>([\s\S]*?)<\/语音记录>/g, function(_, json) {
+      var pair = takeWritingTranslation(reply);
+      reply = pair.source.replace(/<语音记录>([\s\S]*?)<\/语音记录>/g, function(_, json) {
         try {
           var notes = JSON.parse(json);
           batch.forEach(function(item, index) {
@@ -1035,6 +1038,7 @@ function openPrivateCallScreen(ctx, mode) {
       reply = reply.replace(/<记忆(?=[\s>])[^>]*>[\s\S]*?(?:<\/记忆\s*>|$)/g, '').trim();
       if (!reply) throw new Error('没有回复');
       var theirs = { who: name, text: reply };
+      saveWritingTranslation(theirs, reply, pair.translation);
       batch.forEach(function(item) {
         item.line.frames = sentMedia?.images ? item.frames : [];
         if (!sentMedia?.images && item.thumbnails.length) {
@@ -1047,7 +1051,7 @@ function openPrivateCallScreen(ctx, mode) {
       queuedTurns.splice(0, batch.length);
       callLines.push(theirs);
       conversation.push({ role: 'assistant', content: reply });
-      var replyLine = paint(name, reply);
+      var replyLine = paint(name, reply, null, theirs.zhTranslation);
       hint.textContent = '可以继续说话或打字。';
       if (ctx.char.chatCfg?.voiceApi && ttsActive().key) {
         try {

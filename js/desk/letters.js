@@ -83,6 +83,7 @@ function paintLetterReply(l) {
     box.innerHTML = '<div class="letter-paper reply"><div class="letter-paper-head"></div><div class="letter-paper-text"></div></div>';
     box.querySelector('.letter-paper-head').textContent = letterToName(l) + ' 的回信　·　' + letterDate(l.reply.at);
     box.querySelector('.letter-paper-text').textContent = l.reply.content;
+    appendTranslation(box.querySelector('.letter-paper-text'), charList[findCharIdx(l.to)], l.reply.content, l.reply.zhTranslation);
   } else if (l._asking) {
     box.innerHTML = '<div class="letter-wait"></div>';
     box.querySelector('.letter-wait').textContent = letterToName(l) + ' 正在读信、写回信…';
@@ -101,8 +102,10 @@ function letterAskReply(l) {
   if (letterViewing === l) paintLetterReply(l);
   var msgs = charContextMsgs(idx).concat([activityAsk('【慢信】' + letterDate(l.writtenAt) + '，用户给你写了一封慢信，约好 ' + letterDate(l.openAt) + ' 才拆开。今天你读到了这封信：\n「' + l.content + '」\n' +
     '请你给 TA 回一封信：第一人称，就是你平时的口吻，可以回应信里的话、说说这段时间、写你想对 TA 说的，150～400 字，分几段。开头可以有称呼，结尾署名。只输出信的正文。')]);
-  callApiOnce(msgs, char).then(function(text) {
+  translatedWriting(msgs, char, '回信正文').then(function(pair) {
+    var text = pair.source;
     l.reply = { content: String(text).replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, '').trim(), at: Date.now() };
+    saveWritingTranslation(l.reply, l.reply.content, pair.translation);
     saveLetters();
     showToast('「' + (char.charAlias || char.charName) + '」给你回了一封信', 'plain');
   }, function(err) {

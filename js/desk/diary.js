@@ -132,6 +132,7 @@ function openDiary(d) {
   document.getElementById('diaryReadMeta').textContent = (c.charAlias || c.charName || '') + ' · ' + deskDateText(d.time);
   renderDiaryWriting(document.getElementById('diaryReadText'), d.text);
   diaryDelBtn.textContent = '删除';
+  appendTranslation(document.getElementById('diaryReadText'), c, d.title + '\n' + diaryPlain(d.text), d.zhTranslation);
   diaryReadOverlay.classList.add('open');
 }
 document.getElementById('diaryReadClose').addEventListener('click', function() { diaryReadOverlay.classList.remove('open'); });
@@ -235,13 +236,15 @@ function writeCharDiary(idx) {
     '如果确实换了笔，可在标记名后加 ·黑、·蓝、·红或·铅笔，例如 [[圈·蓝:文字]]。标记只用在正文、不能嵌套、不能跨行，也不用为了展示样式用遍它们。' +
     '日记写完后另起一行写 <要点>用一句话概括今天最值得记住的事（30 字以内）</要点>，这一行不会出现在日记里。'
   )]);
-  return callApiOnce(msgs, char).then(function(text) {
+  return translatedWriting(msgs, char, '日记标题和正文').then(function(pair) {
+    var text = pair.source;
     var point = '';
     text = String(text).replace(/<要点>([\s\S]*?)<\/要点>/g, function(_, s) { point = s.replace(/\s+/g, ' ').trim(); return ''; });
     var lines = memExtractTags(char, text).replace(/\r/g, '').split('\n');
     var title = stripQuotes(lines.shift().replace(/^(标题|题目)[:：]\s*/, '').replace(/^[#《「\s]+|[》」\s]+$/g, '')) || '无题';
     var body = lines.join('\n').trim() || title;
     var d = { id: 'dy' + Date.now().toString(36), charId: char.id, time: Date.now(), title: title.slice(0, 24), text: body };
+    saveWritingTranslation(d, d.title + '\n' + diaryPlain(d.text), pair.translation);
     diaries.push(d);
     mphoneStore.save('mphone_diaries', diaries);
     var cfg = memCfgOf(char), day = new Date(d.time);
