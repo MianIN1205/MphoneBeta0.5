@@ -14,8 +14,8 @@ function wbImpFromStEntry(e) {
   if (!e || !e.content) return null;
   var placement = wbImportedPlacement(e);
   return { name: String(e.comment || e.name || (Array.isArray(e.key) && e.key[0]) || (Array.isArray(e.keys) && e.keys[0]) || '导入条目').slice(0, 60),
-    keywords: e.constant ? '' : wbImpKeys(e.key || e.keys), content: String(e.content),
-    pos: placement.pos, enabled: !(e.disable || e.enabled === false), depth: placement.depth };
+    keywords: e.constant ? '' : wbImpKeys(e.key || e.keys || e.keywords), content: String(e.content),
+    pos: placement.pos, enabled: !(e.disable || e.disabled || e.enabled === false), depth: placement.depth };
 }
 // 从一个 JSON 里认世界书
 function wbImpFromJson(j, fileName) {
@@ -42,7 +42,7 @@ function wbImpFromJson(j, fileName) {
   // 一组 { name, content } 的数组
   if (Array.isArray(j)) {
     return [{ name: base, entries: j.map(function(e) {
-      return e && e.content ? { name: String(e.name || e.comment || '导入条目').slice(0, 60), keywords: wbImpKeys(e.keywords || e.keys || e.key), content: String(e.content), pos: 'before', enabled: !e.disabled } : null;
+      return e && e.content ? { name: String(e.name || e.comment || '导入条目').slice(0, 60), keywords: wbImpKeys(e.keywords || e.keys || e.key), content: String(e.content), ...wbImportedPlacement(e), enabled: !(e.disabled || e.disable || e.enabled === false) } : null;
     }).filter(Boolean) }];
   }
   return [];
@@ -113,7 +113,8 @@ function wbImpRender() {
       cb._entry = e;
       cb._group = g;
       var t = document.createElement('span');
-      t.textContent = e.name + ' · ' + e.content.length + ' 字' + (e.keywords ? ' · 关键词' : ' · 常驻');
+      var placement = promptDepth(e.depth) !== undefined ? '深度 ' + e.depth : e.pos === 'after' ? '角色后' : '角色前';
+      t.textContent = (e.enabled === false ? '〔停用〕' : '') + e.name + ' · 系统 · ' + placement + ' · ' + e.content.length + ' 字' + (e.keywords ? ' · 关键词' : ' · 常驻');
       lab.appendChild(cb);
       lab.appendChild(t);
       box.appendChild(lab);

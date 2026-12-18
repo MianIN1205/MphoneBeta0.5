@@ -255,6 +255,13 @@ function withHistoryRewind(char, hist, pending, run, commit) {
 }
 
 // 重抽请求期间旧版仍在存档中。只在同步拼接提示词时临时移开旧版的变化。
+// 仅前移程序追加的说明，保留世界书、预设、媒体与聊天的相对顺序。
+function orderPrivateReplyRules(all, boundary, index) {
+  if (!Number.isInteger(index) || index < 0 || index >= boundary ||
+      all.slice(boundary).some(function(m) { return m.role !== 'system'; })) return all;
+  return all.slice(0,index).concat(all.slice(boundary), all.slice(index,boundary));
+}
+
 function buildReplyContext(idx, hist, session) {
   var pending = pendingRegenerations.get(hist), first = pending && pending.messages[0];
   if (pending && pending.fromHistory) {
@@ -915,6 +922,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     // 群聊开了「成员各用自己的模型」：一个个人单独问一遍，拼成一段再按「名字：」拆（js/chat/group.js）
     if (isGrp && isChatView && typeof groupSoloOn === 'function' && groupSoloOn(replyChar)) return groupSoloText(replyChar, hist, ctrl.signal, webPage);
     var msgs = buildReplyContext(replyCharIdx, hist, historySession);
+    var replyBoundary = msgs.length;
     if (webPage) msgs.push.apply(msgs, webPage);
     var currentTurn = hist.slice(chatCurrentTurnStart(hist));
     var records = historyQuotes(hist, currentTurn);
@@ -944,7 +952,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       var hit = searchChatHistory(hist, question, currentTurn);
       if (hit) records.push(hit);
     }
-    var baseMsgs = withHistoryPhotoRules(withChatHistoryReads(msgs, records, cfg, historySession, question), historySession);
+    var baseMsgs = withHistoryPhotoRules(withChatHistoryReads(msgs.slice(), records, cfg, historySession, question), historySession);
     var canRecall = !isGrp && !skipLookup && hist.length > currentTurn.length;
     if (canRecall) baseMsgs = baseMsgs.concat({ role: 'system', content:
       '如果需要确认当前对话中某条旧记录，而眼前没有足够资料，可以先只输出 <回查记录>能定位原记录的关键词（如 昨天 奶茶 图片）</回查记录>，收到回查结果后再回答。每次回复只能查一次。若已有找回的记录可回答，直接继续。没找到或不确定时请说明。' });
@@ -1014,13 +1022,17 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     function requestRules() {
       return historySession.voices.length ? rules.concat({ role: 'system', content: '只对带转写编号且真的听清的原音，在正常回复末尾附 <语音记录>{"v1":"实际听到的原话"}</语音记录>。用原音旁的编号，尽量逐字转写；听不清就省略，不能根据上下文补写。' }) : rules;
     }
-    var traceSource = baseMsgs.concat(requestRules());
+    function requestMessages(base) {
+      var all = base.concat(requestRules());
+      return isChatView && !isGrp ? orderPrivateReplyRules(all, replyBoundary, historySession.replyRuleIndex) : all;
+    }
+    var traceSource = requestMessages(baseMsgs);
     return llmRequest(traceSource, options).then(function(text) {
       var lookup = canRecall && takeThink(text).text.match(/<回查记录>([\s\S]*?)<\/回查记录>/);
       if (!lookup) return text;
       var hit = searchChatHistory(hist, lookup[1], currentTurn);
       var all = hit && !records.some(function(record) { return record.message === hit.message && record.tool === hit.tool; }) ? records.concat(hit) : records;
-      var reread = withHistoryPhotoRules(withChatHistoryReads(msgs, all, cfg, historySession, question), historySession);
+      var reread = withHistoryPhotoRules(withChatHistoryReads(msgs.slice(), all, cfg, historySession, question), historySession);
       reread.push({ role: 'system', content: hit ? '本轮已完成回查。请直接回答，不再输出回查标签。' :
         '本轮回查未找到唯一匹配的历史记录。需要时请用户确认是哪一份，不要猜记录内容，也不要再输出回查标签。' });
       if (errorContext) reread.push(errorContext);
@@ -1030,7 +1042,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       clearPreview();
       typing.bubble.textContent = '正在回看聊天记录…';
       if (historySession.ppRound) historySession.ppRound.steps.push(hit ? "已回查旧记录" : "回查无唯一结果");
-      traceSource = reread.concat(requestRules());
+      traceSource = requestMessages(reread);
       return llmRequest(traceSource, Object.assign({}, options, { tools: null, callTool: null }));
     });
   })

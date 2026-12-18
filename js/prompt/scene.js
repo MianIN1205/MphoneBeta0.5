@@ -191,6 +191,12 @@ function ppNode(tag, cls, text) {
   return el;
 }
 // 只在查看时按原始序号核对。系统合并须整段一致，避免给同名或同文条目错配深度。
+function ppBookPlace(items, i, anchor) {
+  var m = items[i];
+  if (!m || m.role !== 'system' || !m.text.startsWith('<世界书>')) return '';
+  if (m.depth != null) return '系统 · 深度 ' + m.depth;
+  return anchor < 0 ? '系统' : i < anchor ? '系统 · 角色前' : '系统 · 角色后';
+}
 function ppSourceMap(row) {
   var sys = [], targets = [], positions = new Map(), byTarget = new Map();
   row.assembled.forEach(function(m,i){if(m.role==='system' && m.text.trim()) sys.push(i);});
@@ -284,6 +290,7 @@ function ppRoundView(list, totalEl, rounds) {
       return;
     }
     var map=ppSourceMap(row);
+    var anchor=row.assembled.findIndex(function(m){return m.role==='system' && m.text.startsWith('<角色资料>');});
     function position(i){
       var j=map.positions.get(i);
       return '组装 #'+(i+1)+' → '+(j==null?'未核实':'发送 #'+(j+1)+(map.byTarget.get(j).length>1?'（合并）':''));
@@ -310,7 +317,7 @@ function ppRoundView(list, totalEl, rounds) {
         if(info.length) entry('世界书 · 命中 '+info.filter(function(b){return b.active;}).length+' / '+info.length,
           info.map(function(b){
             var source=indices.get(b.id)??-1;
-            return b.name+' · '+b.reason+(source<0?'':'\n'+position(source)+(row.assembled[source].depth==null?'':' · 深度 '+row.assembled[source].depth));
+            return b.name+' · '+b.reason+(source<0?'':'\n'+position(source)+' · '+(ppBookPlace(row.assembled,source,anchor)||'系统'));
           }).join('\n\n'),'pt-depth',false,key);
         (report.scans||[]).forEach(function(scan){
           if(match(scan.text)) entry('扫描最近 '+scan.n+' 条 · 仅用户文字',scan.text||'没有用户文字','pt-user',false,key);
@@ -391,6 +398,13 @@ function ppRoundView(list, totalEl, rounds) {
           var i=ids[start],m=items[i], t=m.text;
           var name=({user:'你',assistant:'TA',tool:'工具'})[m.role]||ppName({role:m.role},t);
           var ds=assembled ? (m.depth!=null?[m]:[]) : depthsAt(i);
+          var sources=assembled?[i]:(map.byTarget.get(i)||[]);
+          var places=Array.from(new Set(sources.map(function(k){return ppBookPlace(row.assembled,k,anchor);}).filter(Boolean)));
+          if(places.length) {
+            if(!assembled && sources.length>1) name+=' · 已合并世界书（组装位置）';
+            if(!ds.length || sources.length>1) name+=' · '+places.join('、');
+            else name+=' · 系统';
+          }
           if(ds.length){
             name+=' · '+ds.map(function(a){
               var label=ppHeads(a.text).slice(-1)[0]||'条目';
@@ -566,7 +580,8 @@ function ppEditor(idx,char,list,total,done) {
         if(!opt){opt={id:b.id,scan:6,order:0};profile.books.push(opt);}
         var e=wbEntries.find(function(w){return w.id===b.id;});
         var d=card(b.name+' · '+b.reason,b.active?'pt-depth':'');
-        d.append(ppNode('div','pt-note',(e.depth!=null?'深度 '+e.depth:e.pos==='after'?'历史后':'历史前')+' · '+(e.keywords||'常驻')));
+        d.append(ppNode('div','pt-note','系统 · '+(e.depth!=null?'深度 '+e.depth:e.pos==='after'?'角色后':'角色前')+' · '+(e.keywords||'常驻')));
+        if(e.enabled===false){d.append(ppNode('div','pt-note','请先在世界书中启用此条目'));return;}
         number(d,opt,'scan','扫描消息数',1,100);
         number(d,opt,'order','同组顺序',-9999,9999);
         d.append(button(opt.off?'启用':'停用',function(){opt.off=!opt.off;draw();}));

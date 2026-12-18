@@ -97,7 +97,7 @@ function buildGroupMsgs(g, history, preview, session) {
   msgs.push({ role: 'system', content: promptBlock('场景规则', groupFill(g, [groupScene, nowLine].filter(Boolean).join('\n\n'))) });
   // 世界书：按「是谁的」分开放（用户问过不适合某个角色怎么办）：所有成员都关联的是大家的背景；
   // 只有部分人关联的标明只和 TA 们有关，别的角色不知道、不用。同一条只放一次
-  var seen = {}, wbList = [], ruleSeen = {}, wbRuleList = [], depthEntries = [], wbAfter = [];
+  var seen = {}, wbList = [], ruleSeen = {}, wbRuleList = [], depthEntries = [], wbBefore = [], wbAfter = [];
   [g].concat(members).forEach(function(c) {   // 群自己关联的（便捷拓展栏里选的）算大家都知道
     if (typeof getActiveWbEntries !== 'function') return;
     getActiveWbEntries(c, history, isDrama && !!c.dramaWb).forEach(function(e) {
@@ -116,7 +116,7 @@ function buildGroupMsgs(g, history, preview, session) {
       else if (seen[k].owners.indexOf(c) < 0) seen[k].owners.push(c);
     });
   });
-  if (wbRuleList.length && typeof WB_RULE_WRAP !== 'undefined') msgs.push({ role: 'system', content: promptBlock('世界书', groupFill(g, WB_RULE_WRAP + '\n\n' + wbRuleList.join('\n\n'))) });
+  if (wbRuleList.length && typeof WB_RULE_WRAP !== 'undefined') wbBefore.push({ role: 'system', content: promptBlock('世界书', groupFill(g, WB_RULE_WRAP + '\n\n' + wbRuleList.join('\n\n'))) });
   var wbGroups = {}, wbOrder = [];
   wbList.forEach(function(w) {
     var key = w.owners.length >= members.length ? '' : w.owners.map(groupLabel).join('、');
@@ -132,7 +132,7 @@ function buildGroupMsgs(g, history, preview, session) {
   wbOrder.forEach(function(key) {
     var head = key ? '【只和 ' + key + ' 有关的背景】下面这些是 ' + key + ' 那边的设定，只有 TA 心里清楚、只用在 TA 身上；群里其他角色不知道这些，也不要让他们用上。\n\n'
                    : '【大家都知道的背景】\n\n';
-    msgs.push({ role: 'system', content: promptBlock('世界书', groupFill(g, WB_WRAP + '\n\n' + head + wbGroups[key].join('\n\n'))) });
+    wbBefore.push({ role: 'system', content: promptBlock('世界书', groupFill(g, WB_WRAP + '\n\n' + head + wbGroups[key].join('\n\n'))) });
   });
   var notice = (g.groupCfg && g.groupCfg.notice || '').trim();
   if (notice) msgs.push({ role: 'system', content: promptBlock('群公告', groupFill(g, '【群公告】（置顶在群里，所有人都看过、都知道，大家照着它来）\n' + notice)) });
@@ -185,8 +185,8 @@ function buildGroupMsgs(g, history, preview, session) {
       out.push(entry);
     }
   });
-  if (preview) wbAfter.forEach(function(m) { m.previewZone = 'after'; });
-  return orderPromptBeforeHistory(msgs).concat(placePromptDepth(out, depthEntries, preview), wbAfter);
+  if (preview) wbBefore.concat(wbAfter).forEach(function(m) { m.previewZone = 'before'; });
+  return placeCharacterBooks(msgs, wbBefore, wbAfter).concat(placePromptDepth(out, depthEntries, preview));
 }
 function groupReplyN(g) { var n = GROUP_REPLY_N[groupCfgOf(g).replyN] || GROUP_REPLY_N.mid; return n[0] + '～' + n[1]; }
 function groupActionOn(g) { return !!(g.chatCfg && g.chatCfg.actionOn); }

@@ -224,6 +224,18 @@ function orderPromptBeforeHistory(messages) {
   return messages.map(function(message) { return sectionOf(message) < sections.length ? ordered[index++] : message; });
 }
 
+// 先完成分层排序，再紧贴角色资料插入普通世界书。深度条目仍由 placePromptDepth 处理。
+function placeCharacterBooks(messages, before, after) {
+  var ordered = orderPromptBeforeHistory(messages);
+  var at = ordered.findIndex(function(m){ return m.role === 'system' && String(m.content).startsWith('<角色资料>'); });
+  if (at < 0) {
+    at = ordered.findIndex(function(m){ return !/^<(全局共用|MianIN专属)>/.test(m.content); });
+    if (at < 0) at = ordered.length;
+    return ordered.slice(0,at).concat(before, after, ordered.slice(at));
+  }
+  return ordered.slice(0,at).concat(before, ordered[at], after, ordered.slice(at+1));
+}
+
 function fillMacros(text, char, group, names) {
   if (!text) return text;
   char = char || {};
@@ -592,7 +604,7 @@ function activityAsk(text) {
 
 // 世界书的统一开头：角色只把它当背景，不要一遍遍念出来
 var WB_WRAP = '【背景设定】下面是你心里清楚的背景知识。剧情自然需要时才体现，不要复述或主动提起，也不要说出「设定」「世界书」这类词。';
-// 世界书里标成「写法要求」的条目：是要照着做的规矩，不是背景，单独一段放在聊天记录后面
+// 世界书里标成「写法要求」的条目：是要照着做的规矩，不是背景，单独成段，位置跟随条目
 var WB_RULE_WRAP = '【写法要求】下面是这次回复要照着做的写法要求。照做就好，不要在回复里提到这些要求。';
 
 function placePromptDepth(history, entries, preview) {
@@ -741,7 +753,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   }
 
   // ── buildMsgs 第四段：世界书 + 预设条目 ──
-  // 世界书依条目的位置排在聊天记录前、后，或按深度插入。
+  // 世界书依条目的位置排在角色资料前、后，或按深度插入。
   // 同一个位置的合成一段「背景设定」，并说清楚这是心里知道的背景：不复述、不反复提、不说「设定」「世界书」
   var wbGroups = { before: [], after: [] }, wbRules = { before: [], after: [] }, depthEntries = [];
   var lab=isChatHist && !callScene && !isDrama ? (preview && trace?.draft || char.promptLab?.profiles?.[char.promptLab.active]) : null;
@@ -763,7 +775,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
     wbByPos[p] = wbGroups[p].length ? [{ role: 'system', content: WB_WRAP + '\n\n' + wbGroups[p].join('\n\n'), ppBooks:bookIds[p], previewLabel: '世界书背景' }] : [];
     if (wbRules[p].length) wbByPos[p].push({ ppBooks:bookIds[p+'Rule'], role: 'system', content: WB_RULE_WRAP + '\n\n' + wbRules[p].join('\n\n'), previewLabel: '世界书写法要求' });
   });
-  msgs = msgs.concat(promptTaggedRules('世界书', wbByPos.before));
+
 
   // ── 系统世界书（禁词库等）：全局生效、位置固定在世界书之后 ──
   if (typeof getSystemWbEntries === 'function') {
@@ -871,7 +883,20 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
   var inHistory = placePromptDepth(expandCallHistory(rawHist, history), depthEntries.map(function(m) {
     return Object.assign(fill(m), { promptDepth: m.promptDepth }, preview ? { previewLabel: m.previewLabel } : {});
   }), preview);
-  msgs = orderPromptBeforeHistory(msgs);
+  msgs = placeCharacterBooks(msgs, promptTaggedRules('世界书', wbByPos.before), promptTaggedRules('世界书', wbByPos.after));
+  // 只记录真实用户回合的起点。按深度插入的预设不算用户发言。
+  if (historySession && !preview && isChatHist && !isDrama && !callScene) {
+    var start = inHistory.length, hasUser = false;
+    while (start > 0) {
+      var item = inHistory[start - 1];
+      if (item.promptDepth == null) {
+        if (item.role !== 'user') break;
+        hasUser = true;
+      }
+      start--;
+    }
+    historySession.replyRuleIndex = hasUser ? msgs.length + start : -1;
+  }
   if (preview) {
     function section(parts, zone) {
       return parts.map(function(part) {
@@ -879,9 +904,9 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
       });
     }
     return section(msgs, 'before').concat(
-      inHistory, section(promptTaggedRules('世界书', wbByPos.after).concat(presetAfter), 'after'));
+      inHistory, section(presetAfter, 'after'));
   }
-  return msgs.map(fill).concat(inHistory, promptTaggedRules('世界书', wbByPos.after).map(fill), presetAfter.map(fill));
+  return msgs.map(fill).concat(inHistory, presetAfter.map(fill));
 }
 
 // 发给 AI / 用于总结的消息文字：撤回的只告诉它「撤回了一条消息」，引用的附上引用内容

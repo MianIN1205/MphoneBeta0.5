@@ -39,8 +39,12 @@ var wbOpenFolders = {};   // 列表里展开的文件夹（默认全部收起）
 function wbPosition(pos) { return pos === 'after' ? 'after' : 'before'; }
 function wbImportedPlacement(entry) {
   var ext = entry.extensions || {};
-  var inChat = Number(ext.position == null ? entry.position : ext.position) === 4;
-  return { pos: inChat ? 'after' : 'before', depth: inChat ? promptDepth(ext.depth == null ? entry.depth : ext.depth) : undefined };
+  var position = ext.position == null ? entry.position : ext.position;
+  if (position == null) return { pos: wbPosition(entry.pos), depth: promptDepth(entry.depth) };
+  // 酒馆的角色描述前后都位于聊天历史之前。仅聊天内插入使用深度。
+  var inChat = Number(position) === 4 || position === 'in_chat';
+  var after = Number(position) === 1 || position === 'after_char' || position === 'after';
+  return { pos: inChat || after ? 'after' : 'before', depth: inChat ? (promptDepth(ext.depth ?? entry.depth) ?? 4) : undefined };
 }
 function normalizeWbPositions(entries) {
   var changed = false;
@@ -209,7 +213,7 @@ function renderWbList() {
       cb.className = 'pf-entry-card-body';
       var nameEl = document.createElement('div');
       nameEl.className = 'pf-entry-card-name';
-      nameEl.textContent = entry.name || '未命名';
+      nameEl.textContent = (entry.enabled === false && !entry.system ? '〔停用〕' : '') + (entry.name || '未命名');
       cb.appendChild(nameEl);
       card.appendChild(cb);
       if (entry.system) {
@@ -350,6 +354,8 @@ function openWbDetail(id, folderId) {
   wbEntryKind.querySelectorAll('.pf-radio-btn').forEach(function(b) { b.classList.toggle('selected', b.dataset.val === wbKind(entry || {})); });
   // 系统条目：只能改内容，不能删、不能改位置/类型/文件夹
   var isSys = entry && entry.system;
+  wbSwitch.hidden = wbHint.hidden = !!isSys;
+  wbEnabled.checked = !entry || entry.enabled !== false;
   wbDetailDelete.classList.toggle('hidden', !entry || isSys);
   sel.disabled = isSys;
   wbEntryName.readOnly = isSys;
@@ -363,6 +369,17 @@ function openWbDetail(id, folderId) {
 }
 
 var wbEntryKind = document.getElementById('wbEntryKind');
+document.querySelector('#wbInjectPos [data-pos="before"]').textContent = '角色前';
+document.querySelector('#wbInjectPos [data-pos="after"]').textContent = '角色后';
+var wbHint = document.createElement('div');
+wbHint.className = 'prompt-depth-hint';
+wbHint.textContent = '系统消息 · 默认、设定作背景，要求、辅助作写法要求。前后以角色资料为准，深度按消息条数计算。';
+wbEntryKind.after(wbHint);
+var wbSwitch = document.createElement('label');
+var wbEnabled = document.createElement('input');
+wbEnabled.type = 'checkbox';
+wbSwitch.append(wbEnabled, ' 启用此条目');
+wbHint.after(wbSwitch);
 wbEntryKind.querySelectorAll('.pf-radio-btn').forEach(function(btn) {
   btn.addEventListener('click', function() {
     wbEntryKind.querySelectorAll('.pf-radio-btn').forEach(function(b) { b.classList.toggle('selected', b === btn); });
@@ -399,6 +416,7 @@ wbDetailSave.addEventListener('click', function() {
     content:  wbEntryContent.value.trim(),
     folderId: document.getElementById('wbEntryFolder').value,
     kind:     (wbEntryKind.querySelector('.pf-radio-btn.selected') || {}).dataset.val || '',
+    enabled:  wbEnabled.checked,
     pos:      wbPositionPicker.pos
   };
   var entry = null;
@@ -543,6 +561,7 @@ function getActiveWbEntries(char, hist, drama, report, settings) {
     var reason='', hit=false;
     if(e.system){hit=!!e.content;reason=hit?'系统常驻':'系统空条目';}
     else if(!bound&&!auto) reason='未绑定';
+    else if(e.enabled===false) reason='世界书条目已停用';
     else if(opt?.off) reason='预设已停用';
     else if(!e.content) reason='正文为空';
     else if(!e.keywords){reason='常驻';hit=true;}

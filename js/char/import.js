@@ -80,11 +80,11 @@ function cardToDraft(card, avatar) {
       var placement = wbImportedPlacement(e);
       pendingEntries.push({
         name: e.comment || e.name || (e.keys && e.keys[0]) || '导入条目',
-        keywords: (e.constant ? '' : (e.keys || []).join(',')),
+        keywords: (e.constant ? '' : wbImpKeys(e.keys || e.key || e.keywords)),
         content: e.content,
         pos: placement.pos,
         depth: placement.depth,
-        enabled: e.enabled !== false
+        enabled: !(e.disable || e.disabled || e.enabled === false)
       });
     });
   }
