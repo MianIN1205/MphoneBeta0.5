@@ -270,13 +270,10 @@ function feedStoreTranslation(entry, translation) { saveWritingTranslation(entry
 
 
 // 复用动态已有的持久化译文。
-var feedTranslationRequests = translationJobs;
 function renderFeedTranslation(entry) {
   var a = entry.author;
   if (!a || !['char','npc'].includes(a.type)) return null;
-  var id = a.type === 'char' ? a.id : a.ownerId;
-  var char = id == null ? null : charList[findCharIdx(id)];
-  return translationControl(entry, char, saveFeed, a.type === 'npc' ? '' : characterLanguage(char));
+  return translationControl(entry);
 }
 
 function renderFeedPost(post, me) {

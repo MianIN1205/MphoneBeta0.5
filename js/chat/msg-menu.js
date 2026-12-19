@@ -2,6 +2,10 @@
 
 // ---------- 聊天消息长按：收藏 / 复制 ----------
 var msgCtxMenu = document.getElementById('msgCtxMenu');
+var translateItem = document.createElement('button');
+translateItem.dataset.act = 'translate';
+translateItem.textContent = '翻译';
+msgCtxMenu.querySelector('[data-act="copy"]').before(translateItem);
 var ctxTarget = null;     // { kind, text, images, author }
 var suppressClick = false;
 
@@ -56,6 +60,7 @@ function openMsgCtx(bubble, listId, anchor, point) {
   var isLatest = !!m && !ctxTarget.isUser && trailingReplyGroup(histOfList(listId)).msgs.indexOf(m) >= 0;
   var narr = !!(m && m.narr);
   var show = ctxTarget.deleteError ? { select: true, delete: true } : narr ? { edit: true, delete: true, select: true, selBelow: true, fav: true, copy: true } : {
+    translate: canTranslateBubble(ctxTarget),
     faceRef: !!(m?.imgSrc && !m.recalled && !m.images?.length && !charList[openingChatCharIdx]?.isGroup),
     imageInfo: !!(m && m.textImg && !m.recalled && m.role === 'assistant'),
     quote:  !!m,
@@ -132,6 +137,7 @@ msgCtxMenu.addEventListener('click', function(e) {
   if (!act || !ctxTarget) return;
   var t = ctxTarget;
   closeMsgCtx();
+  if (act === 'translate') return translateBubble(t);
   if (act === 'faceRef') {
     const char=charList[openingChatCharIdx],src=t.msg.imgSrc;
     const panel=creativePanel('设为角色外貌参考');

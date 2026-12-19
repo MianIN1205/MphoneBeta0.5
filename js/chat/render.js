@@ -126,7 +126,7 @@ function setBubbleText(bubble, content, isAi, isChat) {
         var translation = document.createElement('span');
         translation.className = 'cr-translation';
         translation.textContent = pair.split('〔译〕')[1].trim();
-        if (needsChineseTranslation(block.textContent, characterLanguage(speaker || roomChar))) block.appendChild(translation);
+        block.appendChild(translation);
         bubble.appendChild(block);
       });
       return;
@@ -145,8 +145,8 @@ function setBubbleText(bubble, content, isAi, isChat) {
   if ((!isChat || big) && !onlyAction && DRAMA_DQ_RE.test(parts.text)) fillDramaText(bubble, parts.text);
   else bubble.textContent = parts.text;
   bubble._actions = parts;
-  if (isAi && !onlyAction && i < 0 && (!isChat || roomChar?.chatCfg?.translate !== false)) appendTranslation(bubble, speaker || roomChar, parts.text);
-  if (i >= 0 && needsChineseTranslation(parts.text, characterLanguage(speaker || roomChar))) {
+
+  if (i >= 0) {
     var tr = document.createElement('span');
     tr.className = 'cr-translation';
     tr.textContent = content.slice(i + 3).trim();

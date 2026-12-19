@@ -226,8 +226,7 @@
       var prev = note.reply || '';
       var oldZh = note.zhTranslation?.source === prev ? note.zhTranslation.text : '';
       note.reply = prev ? prev + '\n\n' + text : text;
-      var fallback = t => needsChineseTranslation(t, characterLanguage(char)) ? '' : t;
-      var a = oldZh || fallback(prev), b = translation || fallback(text);
+      var a = oldZh, b = translation;
       saveWritingTranslation(note, note.reply, b && (!prev || a) ? [a,b].filter(Boolean).join('\n\n') : '');
     }, function() { return selected === book.charId && mode === 'notes' && day === date; });
   });

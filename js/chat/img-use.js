@@ -109,10 +109,10 @@ function naiPhotoRule(char, scope) {
   if((scope==='chat'||scope==='drama') && !char?.isGroup && faceReady()){
     const user=resolveCharAccount(char), profile=user.faceRef;
     if(!facePlan(char,'char').words.length)look='';
-    return '每个图片标签内依次写中文描述、【出镜:角色】、【绘图】、逗号分隔的英文绘图标签。出镜值只能是角色、用户、双人、无人之一，陌生人和风景用无人。英文只写画面主体、人数、场景、光线、动作、取景与当次服装，不写画师、质量词。' + (c.photoOutfit?'角色默认穿搭 '+c.photoOutfit:'') + (look && /[一-龥]/.test(look)?'角色出镜时把外貌转为英文加入标签 '+look:'') + (facePlan(char,'me').words.length && /[一-龥]/.test(profile?.look||'')?'用户出镜时把外貌转为英文加入标签 '+profile.look:'');
+    return '每个图片标签内依次写中文描述、【出镜:角色】、【绘图】、逗号分隔的英文绘图标签。出镜值只能是角色、用户、双人、无人之一，陌生人和风景用无人。英文只写画面主体、人数、场景、光线、动作、取景与当次服装，不写画师、质量词。' + (c.photoOutfit?'\n【角色默认穿搭】'+JSON.stringify(c.photoOutfit):'') + (look && /[一-龥]/.test(look)?'\n【角色外貌参考，出镜时转英文标签】'+JSON.stringify(look):'') + (facePlan(char,'me').words.length && /[一-龥]/.test(profile?.look||'')?'\n【用户外貌参考，出镜时转英文标签】'+JSON.stringify(profile.look):'');
   }
   return '仅生成图片时，在同一个图片标签内写中文画面描述，再写【绘图】和英文逗号分隔的 NovelAI 标签。只描述这一张，按人数、构图、外貌、衣服、动作、环境、光线排列，保留左右、颜色和配饰细节。不要写画师、质量词、名字或旧图场景。无人景物写 no humans。' +
-    (look || c.photoOutfit ? '仅本人出镜时，原样保留参考里的英文标签，中文要准确转成英文标签，不要给别人。外貌参考 ' + (look || '未设') + '。默认穿搭（本次指定优先） ' + (c.photoOutfit || '未设') : '');
+    (look || c.photoOutfit ? '仅本人出镜时，原样保留参考里的英文标签，中文要准确转成英文标签，不要给别人。\n【角色外貌参考】' + JSON.stringify(look || '未设') + '\n【默认穿搭，本次指定优先】' + JSON.stringify(c.photoOutfit || '未设') : '');
 }
 function splitDrawing(value) {
   var who, raw=String(value||'').replace(/【出镜[:：]\s*(角色|用户|双人|无人)】/,(_,key)=>{who=({角色:'char',用户:'me',双人:'both',无人:'none'})[key];return ''}).trim(),i=raw.indexOf('【绘图】');

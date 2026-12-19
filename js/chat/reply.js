@@ -377,7 +377,12 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   if (rc && chatHistories[rc.id] === hist && typeof voiceSplitParts === 'function') parts = voiceSplitParts(parts);
   // 聊天窗口：像微信那样一句一个气泡（每次回复条数设成 1 的角色除外）
   var formatChat = rc && chatHistories[rc.id] === hist && !charBigBubble(rc);
-  if (formatChat && (!privateChat || splitReplyParts(raw).length <= 1)) parts = chatSplitLines(parts, privateChat);
+  if (formatChat && privateChat) {
+    var limit = Number(rc.chatCfg?.replyMax || DEFAULT_CHAT_CFG.replyMax);
+    var single = splitReplyParts(raw).length <= 1;
+    if (limit > 1 && single && !/https?:|www\.|[\x60]/i.test(raw)) parts = chatSplitLines(parts, true);
+    parts = privateBubbleParts(parts, limit, single);
+  } else if (formatChat) parts = chatSplitLines(parts, false);
   // 聊天窗口：<撤回>…</撤回> 拆成单独一条，先显示两秒再变成撤回提示
   if (rc && chatHistories[rc.id] === hist) parts = splitRecallParts(parts,
     Object.assign({}, DEFAULT_CHAT_CFG, rc.chatCfg || {}).recallOn &&
@@ -580,7 +585,51 @@ function cleanChatMarks(text, live) {
     return true;
   }).join('\n').trim();
 }
-function chatSplitLong(p) {
+// 补分句只使用剩余的文字气泡名额。保留模型的显式分隔和媒体位置。
+function privateBubbleParts(parts, max, autoSplit) {
+  var clean = [];
+  function plain(t) {
+    return typeof t === 'string' && !/[\x60<>]|https?:|www\.|\[表情包|〔译〕/i.test(t) && !msgHtmlLike(t) && !ACTION_LINE_RE.test(t);
+  }
+  for (var p of parts) {
+    var last = clean[clean.length-1];
+    if (plain(last) && plain(p) && /^(?:[Qq][aAwWvVuU][Qq]|[OoUu][wW][OoUu]|[Tt][AaWw][Tt]|[〃„,，.˶ ]*([^\s\d\p{Script=Han}])[-_~～^˘ˇˍˬ˯﹀ㅡ‿︿﹏ᴗω▽△口Ддᵕᵔ˙·.ー]\1[.。!！ ]*|[（(](?=[^()（）]{0,14}[•ω▽◕╥ಥд≧≦￣])[^()（）\p{Script=Han}]{1,15}[)）][づو]?)$/u.test(p.trim()) && !/[a-zA-Z]{4}/.test(p)) {
+      clean[clean.length-1] += ' ' + p.trim();
+    } else clean.push(p);
+  }
+  // 仅合并同一段文本被程序拆出的句子，不跨媒体、动描和显式分隔。
+  if ((autoSplit || max === 1) && max > 0 && clean.length > max && clean.every(plain)) {
+    var groups = [], step = Math.ceil(clean.length/max);
+    for (var i=0; i<clean.length; i+=step) groups.push(clean.slice(i,i+step).join(' '));
+    clean = groups;
+  }
+  var spare = max - clean.filter(t=>typeof t==='string' && !ACTION_LINE_RE.test(t)).length;
+  return clean.flatMap(t=>{
+    if (spare > 0 && typeof t === 'string' && t.length > 48 && t.includes('〔译〕') && !t.includes('"') && !/[\x60<>*]|https?:|www\.|[「」“”《》（）()]/i.test(t)) {
+      var pair = readChatTranslation({role:'assistant',content:t});
+      if (pair && !pair.source.includes('\n') && !pair.text.includes('\n')) {
+        var cut = s => s.split(/(?<=[。！？!?])(?=[^。！？!?])/u).map(x=>x.trim()).filter(Boolean);
+        var orig = cut(pair.source), zh = cut(pair.text);
+        if (orig.length > 1 && orig.length === zh.length && orig.length <= spare+1 &&
+            orig.every((line,i)=>/[\p{L}\p{N}]/u.test(line) && /[\p{L}\p{N}]/u.test(zh[i]))) {
+          spare -= orig.length-1;
+          return orig.map((line,i)=>line+'\n〔译〕'+zh[i]);
+        }
+      }
+    }
+    if (spare <= 0 || !plain(t) || t.length <= 48) return [t];
+    var pieces = chatSplitLong(t, true);
+    var result = [], buf = '', target = Math.max(32, Math.ceil(t.length/(spare+1)));
+    for (var piece of pieces) {
+      if (buf.length >= target && piece.length >= 6 && result.length < spare) { result.push(buf); buf=''; }
+      buf += piece;
+    }
+    if (buf) result.push(buf);
+    spare -= result.length-1;
+    return result.map(x=>x.trim());
+  });
+}
+function chatSplitLong(p, privateMode) {
   var m = p.match(new RegExp('^((?:' + ACTION_SRC + '\\s*)*)([\\s\\S]*)$')), lead = m[1], body = m[2].trim();
   if (body.length <= CHAT_BUBBLE_SPLIT || !/[\u4e00-\u9fff]/.test(body) || /https?:|\[表情包|〔译〕|<\/?[a-z撤日]/i.test(body)) return [p];
   // 切成小段：在句末标点后、或者（引号外的）逗号顿号分号后断开，标点留在前一段
@@ -595,13 +644,22 @@ function chatSplitLong(p) {
     var next = body[i + 1] || '';
     var endSentence = /[。！？!?～~]/.test(ch) && !/[。！？!?～~」』”’）)]/.test(next);
     var endClause = /[，、；,;]/.test(ch);
-    if (depth === 0 && (endSentence || endClause)) { pieces.push({ t: buf, hard: endSentence }); buf = ''; }
+    // 中文长句有时只用空格停顿。保留引号、动作和英文词组内部的空格。
+    var pause = privateMode && /[ \u3000]/.test(ch) && /[\u4e00-\u9fff”」】）]/.test(body[i-1]) && /^[ \u3000]*[\u4e00-\u9fff]/.test(body.slice(i+1));
+    // 无标点的中文优先在转折、承接处断开，长串纯汉字才按长度兜底。
+    if (privateMode && !depth && buf.length >= 16 && /[\u4e00-\u9fff]/.test(ch) &&
+        (/^(?:但是|不过|然后|所以|其实|只是|而且|要不|要是|再说|我觉得|你看|更离谱|赶紧|先把)/.test(body.slice(i+1,i+5)) ||
+         (buf.length >= 36 && /^[\u4e00-\u9fff]{36,}$/.test(buf) && /^[\u4e00-\u9fff]{8}/.test(body.slice(i+1,i+9))))) {
+      pieces.push({t:buf}); buf=''; continue;
+    }
+    if (depth === 0 && (endSentence || endClause || pause)) { pieces.push({ t: buf, hard: endSentence }); buf = ''; }
   }
   if (buf.trim()) pieces.push({ t: buf, hard: true });
+  if (privateMode) return pieces.map(pc=>pc.t);
   // 拼回去：一句话（到句末标点）没超过上限就整句一条；超过了才在逗号处断
   var chunks = [], cur = '';
   pieces.forEach(function(pc) {
-    var t = pc.t.trim();
+    var t = pc.t.trimStart();
     if (!t) return;
     if (cur && (cur + t).length > CHAT_BUBBLE_MAX) { chunks.push(cur); cur = ''; }
     cur += t;
@@ -609,7 +667,7 @@ function chatSplitLong(p) {
   });
   if (cur) chunks.push(cur);
   // 句尾的逗号、顿号、分号去掉；只剩一两个字的并到下一条前面
-  chunks = chunks.map(function(c) { return c.replace(/[，、；,;]+$/, '').trim(); }).filter(Boolean);
+  chunks = chunks.map(function(c) { return c.trim().replace(/[，、；,;]+$/, '').trim(); }).filter(Boolean);
   var merged = [];
   chunks.forEach(function(c) {
     var last = merged[merged.length - 1];

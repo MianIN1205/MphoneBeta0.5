@@ -892,7 +892,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
       }
       start--;
     }
-    historySession.replyRuleIndex = hasUser ? msgs.length + start : -1;
+    historySession.replyRuleIndex = hasUser ? msgs.length : -1; // 本轮系统说明放在整段历史前，保持深度和发言顺序
   }
   if (preview) {
     function section(parts, zone) {
