@@ -768,11 +768,11 @@ function generateCharPost(idx) {
   )]);
   return callApiOnce(msgs, char).then(function(text) {
     text = memExtractTags(char, text, 'feed').replace(actionRe(), '').replace(/#[^#\s]{1,20}#?/g, '').replace(/[ \t]{2,}/g, ' ');   // TA 顺手记下的记忆；动作描写、# 话题标签去掉
-    var textImgs = [], drawTags = Object.create(null);
-    text = text.replace(/<文字图>([\s\S]*?)<\/文字图>/g, function(_, t) { var d=splitDrawing(t); if(d.desc) { textImgs.push(d.desc); if(d.tags) drawTags[d.desc]=d.tags; } return ''; });
+    var textImgs = [], photoScenes = [];
+    text = text.replace(/<文字图>([\s\S]*?)<\/文字图>/g, function(_, t) { var d=splitDrawing(t); if(d.desc) { textImgs.push(d.desc); photoScenes.push(d); } return ''; });
     var translated = feedTakeTranslation(text);
     var post = {
-      id: genFeedId('p'), author: charAuthor(char), text: stripQuotes(translated.source), images: [], drawTags, textImgs: textImgs.slice(0, 9),
+      id: genFeedId('p'), author: charAuthor(char), text: stripQuotes(translated.source), images: [], photoScenes:photoScenes.slice(0,9), textImgs: textImgs.slice(0, 9),
       time: Date.now(), likes: [], comments: []
     };
     feedStoreTranslation(post, translated.translation);

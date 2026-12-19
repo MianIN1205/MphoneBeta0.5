@@ -200,7 +200,7 @@ function improvePhotoPrompt(m, hist, prompt) {
 
 function roomPhotoPrompt(m, look) {
   if (imgCfg.provider === 'novelai' && m.drawTags) return m.drawTags;
-  return photoPrompt(m.textImg, look);
+  return photoPrompt(m.textImg, ['char','both'].includes(photoSubject(m.faceWho,m.textImg,m.drawTags)) ? look : '');
 }
 async function queueRoomPhoto(m, hist, look, edited) {
   var owner = charOfHistory(hist);
@@ -220,11 +220,12 @@ async function queueRoomPhoto(m, hist, look, edited) {
     info.look = edited.look;
     if (provider==="novelai" && Number.isInteger(edited.seed)) config.photoSeed=edited.seed;
   }
-  const who=edited?.who || m.faceWho;
-  const plan=who && !owner?.isGroup && owner?facePlan(owner,who,edited?.useRefs!==false):null;
+  const who=edited?.who || m.faceWho || (!edited && photoSubject(null,m.textImg,m.drawTags));
+  const useRefs=!!(edited?.who || m.faceWho) && edited?.useRefs!==false;
+  const plan=who && !owner?.isGroup && owner?facePlan(owner,who,useRefs):null;
   if(plan){
     if(edited?.boundUid && edited.boundUid!==plan.uid)throw Error('账号已切换，请重新打开生图详情');
-    info.who=who; info.useRefs=edited?.useRefs!==false;
+    info.who=who; info.useRefs=useRefs;
     info.look=plan.words.join(', ');
     if(!edited&&!m.drawTags)info.prompt=m.textImg;
   }

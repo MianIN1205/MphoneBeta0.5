@@ -55,7 +55,7 @@ function peekAsk(app, char, old) {
       '账单 8～15 条（最近的在前：title、time、amount 数字，支出写负数、收入写正数，note 可以空着）。金额要符合你的身份和收入。' +
       '格式：{"cart":[{"name":"","spec":"","price":0,"note":""}],"wallet":{"balance":0,"cards":[{"name":"","amount":0}]},"bills":[{"title":"","time":"","amount":-0,"note":""}]}';
   }
-  if (app==='photos' && naiPhotoRule(char,'album')) spec += naiPhotoRule(char,'album') + '相册改用每张照片独立的 tags 字段保存英文标签，desc 只写中文。';
+  if (app==='photos' && naiPhotoRule(char,'album')) spec += naiPhotoRule(char,'album') + (imgCfg.provider==='novelai'?'相册改用每张照片独立的 tags 字段保存英文标签，desc 只写中文。':'');
   if (['chats','notes','photos'].includes(app)) spec += '你发的消息(me=true)、备忘录标题和正文、照片留言(note)若含外语或粤语，在对应对象内另加 zh 字段存简体中文译文，简中省略。';
   return charContextMsgs(peekState.idx).concat([activityAsk(head + spec + '\n只输出 JSON 本身：不要代码块标记，不要解释，不要写 <记忆>、<status> 这些标签。')]);
 }
@@ -534,7 +534,7 @@ function peekGenPhotos(char, ps) {
   var next = function() {
     var p = ps.filter(function(x) { return !x.img && !x.genFail; })[0];
     if (!p) { delete peekPhotoBusy[key]; return; }
-    queueImageGen(imgCfg.provider==='novelai' && p.tags || p.desc || '', imgCfg.provider==='novelai' && p.tags ? '' : selectedLook(char)).then(function(src) { p.img = src; }, function(err) { p.genFail = true; console.warn('[Mphone] 相册照片没画出来:', err); })
+    queueScenePhoto(char,p.desc || '',p.tags,p.who).then(function(src) { p.img = src; }, function(err) { p.genFail = true; console.warn('[Mphone] 相册照片没画出来:', err); })
       .then(function() {
         savePeek();
         if (peekChar() === char && peekState.app === 'photos' && !peekState.detail && appPeek.classList.contains('active')) renderPeek();

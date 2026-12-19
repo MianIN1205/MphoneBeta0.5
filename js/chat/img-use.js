@@ -87,14 +87,31 @@ function genPendingPhotos(hist, msgs, char) {
 }
 
 // ---------- 动态：配的文字图在生图模式下一张张画出来，画好一张换一张 ----------
+// 旧照片缺标记时只给明确的本人自拍补文字，不推断参考图授权。
+function photoSubject(who,desc,tags) {
+  if (['char','me','both','none'].includes(who)) return who;
+  const scene=[desc,tags].join(' ');
+  if (/无人|没有人|不出镜|不露脸|不是|他人|别人|陌生|用户|对方|合照|双人|no[_ ]humans|without|other person/i.test(scene)) return 'none';
+  return /^(?:角色本人|本人|自己的|角色的)?自拍(?:照|像|[，。,\s]|$)|^角色本人出镜|^selfie\b/i.test(scene.trim()) ? 'char':'none';
+}
+function queueScenePhoto(char,desc,tags,who) {
+  const drawing=imgCfg.provider==='novelai' && tags;
+  const subject=photoSubject(who,desc,tags);
+  const look=char && !char.isGroup && (subject==='char'||subject==='both') ? selectedLook(char) : '';
+  const included=typeof drawing==='string' && (drawing.includes(look)||/[一-龥]/.test(look));
+  return queueImageGen(typeof drawing==="string" && drawing || desc, included ? '' : look);
+}
 function feedGenImages(post) {
   if (imgUse('feed') !== 'gen' || !post || !(post.textImgs || []).length) return;
   var who = (typeof charList !== 'undefined' && post.author) ? charList.filter(function(c) { return c && c.id === post.author.id; })[0] : null;
-  var look = selectedLook(who);
-  post.textImgs.slice().forEach(function(t) {
-    queueImageGen(imgCfg.provider==='novelai' && post.drawTags?.[t] || t, imgCfg.provider==='novelai' && post.drawTags?.[t] ? '' : look).then(function(src) {
-      var i = post.textImgs.indexOf(t);
-      if (i >= 0) post.textImgs.splice(i, 1);
+  post.textImgs.slice().forEach(function(t,index) {
+    const scene=post.photoScenes?.[index];
+    const meta=scene?.desc===t ? scene : null;
+    queueScenePhoto(who,t,meta?.tags || post.drawTags?.[t],meta?.who).then(function(src) {
+      var i = meta ? post.photoScenes.indexOf(meta) : post.textImgs.indexOf(t);
+      if (i < 0 || post.textImgs[i]!==t) return;
+      post.textImgs.splice(i, 1);
+      post.photoScenes?.splice(i,1);
       post.images = (post.images || []).concat(src);
       saveFeed();
       if (typeof renderFeed === 'function') renderFeed();
@@ -104,14 +121,20 @@ function feedGenImages(post) {
 
 
 function naiPhotoRule(char, scope) {
-  if (imgUse(scope) !== 'gen' || imgCfg.provider !== 'novelai') return '';
+  if (imgUse(scope) !== 'gen') return '';
+  if (imgCfg.provider !== 'novelai') {
+    if (char?.isGroup) return '';
+    if (scope==='album') return '每张照片另填 who 字段，角色本人用 char，用户用 me，双人用 both，其他用 none。';
+    return '照片标签里的文字直接用于生图。写清主体、动作、背景和取景，自拍写清正面或侧面，默认单幅画面。描述末尾加【出镜:角色】，出镜值选角色、用户、双人或无人，陌生人和风景用无人。';
+  }
   var c = char?.chatCfg || {}, look=selectedLook(char);
   if((scope==='chat'||scope==='drama') && !char?.isGroup && faceReady()){
     const user=resolveCharAccount(char), profile=user.faceRef;
     if(!facePlan(char,'char').words.length)look='';
     return '每个图片标签内依次写中文描述、【出镜:角色】、【绘图】、逗号分隔的英文绘图标签。出镜值只能是角色、用户、双人、无人之一，陌生人和风景用无人。英文只写画面主体、人数、场景、光线、动作、取景与当次服装，不写画师、质量词。' + (c.photoOutfit?'\n【角色默认穿搭】'+JSON.stringify(c.photoOutfit):'') + (look && /[一-龥]/.test(look)?'\n【角色外貌参考，出镜时转英文标签】'+JSON.stringify(look):'') + (facePlan(char,'me').words.length && /[一-龥]/.test(profile?.look||'')?'\n【用户外貌参考，出镜时转英文标签】'+JSON.stringify(profile.look):'');
   }
-  return '仅生成图片时，在同一个图片标签内写中文画面描述，再写【绘图】和英文逗号分隔的 NovelAI 标签。只描述这一张，按人数、构图、外貌、衣服、动作、环境、光线排列，保留左右、颜色和配饰细节。不要写画师、质量词、名字或旧图场景。无人景物写 no humans。' +
+  const subjectRule=scope==='album'?'每张照片另填 who 字段，角色本人用 char，用户用 me，双人用 both，其他用 none。':'在【绘图】前写【出镜:角色】，出镜值选角色、用户、双人或无人，陌生人和风景用无人。';
+  return subjectRule+'仅生成图片时，在同一个图片标签内写中文画面描述，再写【绘图】和英文逗号分隔的 NovelAI 标签。只描述这一张，按人数、构图、外貌、衣服、动作、环境、光线排列，保留左右、颜色和配饰细节。不要写画师、质量词、名字或旧图场景。无人景物写 no humans。' +
     (look || c.photoOutfit ? '仅本人出镜时，原样保留参考里的英文标签，中文要准确转成英文标签，不要给别人。\n【角色外貌参考】' + JSON.stringify(look || '未设') + '\n【默认穿搭，本次指定优先】' + JSON.stringify(c.photoOutfit || '未设') : '');
 }
 function splitDrawing(value) {

@@ -365,10 +365,14 @@ function memRecall(char, query, k, opts) {
       // 热度和情绪只调整相关记忆的顺序，不能单独让旧话题入选。
       if (!hits.length && relevance <= (embedded ? 0.25 : 0.06)) {
         // 间接联想单独限量，直接问起原事时仍可正常想起。
-        if (m.lastReplyAt && now - m.lastReplyAt < MEM_DAY) return null;
         var link = (m.links || []).find(function(word) {
           return word.length >= 2 && lowerQuery.includes(word.toLowerCase());
         });
+        // 单独点名关联词时缩短冷却，普通聊天里顺带提到仍隔一天。
+        if (link && m.lastReplyAt) {
+          var named=lowerQuery.split('\n')[0].replace(/[？?！!。\s]+$/,'')===link.toLowerCase();
+          if (now-m.lastReplyAt < (named ? 10*60000 : MEM_DAY)) return null;
+        }
         return link ? {m: m, s: 0.08, link: link} : null;
       }
       if (hits.length) { s += 0.3 + 0.05 * (hits.length - 1); cue = hits[0]; }
@@ -447,9 +451,13 @@ function memQueryOf(hist, single) {
       // 图片、文件、撤回等也标记本轮边界，避免回退到上轮文字。
       started=true;
       var speech=memSpeechWindow([m])[0];
-      if (!speech) continue;
-      turn.push(speech.text);
-      used+=speech.text.length+1;
+      if (!speech && (m.imgSrc || m.images?.length) && typeof m.content==='string' && !/^\s*[\[【](图片|照片|图像)/.test(m.content)) {
+        speech=memSpeechWindow([{...m,imgSrc:null}])[0];
+      }
+      if (speech) {
+        turn.push(speech.text);
+        used+=speech.text.length+1;
+      } else if (!m.imgSrc || m.recalled || m.whisperChat || m.privateCard) continue;
       if (typeof m.quote?.text==='string' && !m.quote.bookExcerpt && refSize<2000) {
         var ref='「引用 '+(m.quote.author||'未知')+'：'+m.quote.text.slice(0,180)+'」';
         refs.push(ref);
@@ -457,8 +465,18 @@ function memQueryOf(hist, single) {
       }
     }
     var query=turn.reverse().join('\n').slice(-2000);
+    // 只为明确的指代追问补上一轮用户原话，引用优先。
+    if (!refs.length && !hist[i+1]?.imgSrc && turn.length===1 && /^(?:那)?(?:[它他她]们?(?:呢|怎么样了?|后来呢)|(?:后来|然后|之后|那件事)呢|还记得吗)[？?。！!]*$/.test(query)) {
+      var at=hist[i+1]?.time;
+      while(i>=0 && hist[i].role==='assistant' && !hist[i].forward && !hist[i].callLog && !hist[i].recalled) i--;
+      var prev=hist[i];
+      if(prev?.role==='user' && (!at || !prev.time || Math.abs(at-prev.time)<=30*60000)){
+        var topic=memSpeechWindow([prev])[0]?.text;
+        if(topic) query=topic.slice(-160)+'\n'+query;
+      }
+    }
     refs.forEach(function(ref){
-      if(query.length+ref.length<2000) query+='\n'+ref;
+      if(query.length+ref.length<2000) query+=(query?'\n':'')+ref;
     });
     return query;
   }
