@@ -725,7 +725,7 @@ function buildMsgs(idx, histOverride, historySession, preview, callScene, callHi
         range: allRounds ? '历史保留 '+rounds.length+' / '+allRounds.length+' 轮'+(allRounds.length>rounds.length?' · 轮数省略 '+(allRounds.length-allRounds.slice(-cc.maxMem).length)+' · 预算省略 '+(allRounds.slice(-cc.maxMem).length-rounds.length):'') : '',
         enabled: !!pack, query: pack ? memQueryOf(lookupHistory || history).slice(0,2000) : '',
         picks: pack ? pack.rec.map(function(r) {
-          return { text:String(r.m.text), why:r.link ? '联想 '+r.link : r.cue ? '线索 '+r.cue : '相关记忆' };
+          return { text:String(r.m.text), why:r.via ? '联想 '+r.via+' → '+r.link : r.phrase && !r.cue ? '相近表达 '+r.phrase : r.link ? '联想 '+r.link : r.cue ? '线索 '+r.cue : '相关记忆' };
         }) : []
       };
     } catch (_) {}
