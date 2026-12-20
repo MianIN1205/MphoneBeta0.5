@@ -4,6 +4,10 @@ function creativePanel(title) {
   dialog.className = 'creative-panel';
   dialog.innerHTML = `<style>
   .creative-panel{margin:auto;inset:0;width:min(92vw,460px);max-height:88dvh;overflow-y:auto;box-sizing:border-box;border:0;border-radius:22px;padding:18px;background:#fff9fb;color:#51495b;font-family:inherit;font-size:14px;line-height:1.5;overscroll-behavior:contain}
+  .creative-panel .photo-history>.photo-edit,.creative-panel .photo-record[hidden]{display:none!important}
+  .creative-panel button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #a95372;background:#f9e9ef;color:#85425e}
+  .creative-panel .photo-compare{overflow-wrap:anywhere;margin-top:10px}
+  .creative-panel .photo-compare small{display:block;margin-top:6px}
   .creative-panel::backdrop{background:#32304a60}
   .creative-panel header,.creative-panel .tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
   .creative-panel header{position:sticky;top:-18px;background:#fff9fb;z-index:2;padding:10px 0;justify-content:space-between}
@@ -262,27 +266,64 @@ async function queueRoomPhoto(m, hist, look, edited) {
   return job;
 }
 
+// 只读取各版本的请求快照，草稿、当前预设不能代替历史参数。
+function photoVersionCompare(box, old, current) {
+  box.replaceChildren();
+  if (!old || !current) {
+    box.textContent='缺少请求记录，无法比较两版参数。';
+    return;
+  }
+  let changed=0, missing=[];
+  const fields={prompt:'画面提示词',style:'风格前缀',look:'外貌参考',who:'出镜标记',seed:'种子',provider:'接口',model:'模型',size:'尺寸',steps:'步数',scale:'CFG',sampler:'采样器',final:'实际正面提示词',finalNegative:'实际负面提示词'};
+  for(const [key,title] of Object.entries(fields)){
+    const a=old[key], b=current[key];
+    if(a==null && b==null) continue;
+    if(a==null || b==null){missing.push(title);continue;}
+    if(a===b) continue;
+    changed++;
+    const detail=document.createElement('details'), name=document.createElement('summary'), value=document.createElement('output');
+    name.textContent=title;
+    value.textContent='所选旧版\n'+(a===''?'空':a)+'\n\n当前版本\n'+(b===''?'空':b);
+    detail.append(name,value);
+    box.append(detail);
+  }
+  const label=document.createElement('strong');
+  label.textContent='与当前图对照 · '+changed+' 项不同';
+  box.prepend(label);
+  if(missing.length){
+    const note=document.createElement('small');
+    note.textContent='未能对照：'+missing.join('、');
+    box.append(note);
+  }
+}
+
+function photoRecordTitle(r) {
+  if(!r) return '没有保存请求参数';
+  return [r.provider,r.model,r.fallback?'优化失败，已用原提示词':'',r.seed!=null?'种子 '+r.seed:'',r.size,r.steps!=null?r.steps+' 步':'',r.scale!=null?'CFG '+r.scale:'',r.sampler].filter(Boolean).join(' · ')||'未记录';
+}
+function photoRecordPrompt(r) {
+  return (r?.final || '正面提示词未记录')+'\n\n负面提示词\n'+(r?.finalNegative==null?'未记录':r.finalNegative||'无');
+}
+
 function openPhotoInfo(m, hist, char) {
   var config = imgCfg[imgCfg.provider] || {};
   var look = typeof selectedLook === 'function' ? selectedLook(char) : char?.chatCfg?.lookPrompt;
   var info = m.imageInfo || {look, style:config.style, negative:config.negative, prompt:roomPhotoPrompt(m,look)};
   var panel = creativePanel('生图详情');
   panel.innerHTML = `<small></small><details><summary>原始描述与外貌参考</summary><output></output></details>
-    <details><summary>上次实际发送的提示词</summary><output></output></details>
+    <details><summary>当前图实际发送的提示词</summary><output></output></details>
     <label>重绘提示词（含外貌，可直接修改）<textarea rows="4"></textarea></label>
     <label>风格前缀<textarea rows="1"></textarea></label>
     <label>负面提示词<textarea rows="1"></textarea></label>
     <small>编辑、换预设和恢复旧版不调用模型。AI 优化一次会调用文字 API，附最近四条文字。确认重新生成会请求生图，可能扣费。成功后保留全部旧版，随此消息保存并占用本地空间。</small>
     <div class="tools"><button>AI 优化一次</button><button class="primary">重新生成</button></div><output></output>`;
-  panel.querySelector('small').textContent = m.imageInfo ?
-    [info.provider,info.model,info.fallback ? '优化失败，已用原提示词' : ''].filter(Boolean).join(' · ') :
-    '没有历史请求记录，以下根据当前设置还原';
-  var header = panel.querySelector('small');
-  if (m.photoReason) header.textContent += ' · 上次失败 ' + m.photoReason;
-  if (info.seed != null) header.textContent += ' · 种子 ' + info.seed + ' · ' + info.size + ' · ' + info.steps + ' 步 · CFG ' + info.scale + ' · ' + info.sampler;
+  var header=panel.querySelector('small');
+  var currentTitle=m.imageInfo ? photoRecordTitle(info) : '没有历史请求记录，以下根据当前设置还原';
+  if(m.photoReason) currentTitle+=' · 上次失败 '+m.photoReason;
+  header.textContent=currentTitle;
   var [source,final,status] = panel.querySelectorAll('output');
   source.textContent = m.textImg + '\n\n外貌参考\n' + (info.look || '无');
-  final.textContent = info.final ? info.final + (info.finalNegative ? '\n\n负面提示词\n' + info.finalNegative : '') : '未记录';
+  final.textContent = photoRecordPrompt(m.imageInfo);
   var [prompt,style,negative] = panel.querySelectorAll('textarea');
   prompt.value = info.prompt;
   style.value = info.style || '';
@@ -330,15 +371,38 @@ function openPhotoInfo(m, hist, char) {
       restore.textContent='恢复这张，并保留当前图';
       restore.hidden=true;
       controls.push(restore);
+      for(const el of Array.from(panel.children)){
+        if(el!==header && el!==source.parentElement && el!==final.parentElement) el.classList.add('photo-edit');
+      }
+      const compare=document.createElement('section'), extra=document.createElement('details');
+      compare.className='photo-compare';
+      extra.className='photo-record';extra.innerHTML='<summary>旧版画面与预设</summary><output></output>';
+      compare.hidden=extra.hidden=true;
+      final.parentElement.after(extra,compare);
       [photoSnapshot(m),...versions.slice().reverse()].forEach((v,i)=>{
         var btn=document.createElement('button'), pic=document.createElement('img');
         pic.src=v.imgSrc; pic.loading='lazy'; pic.style.cssText='display:block;object-fit:cover;width:52px;height:52px;border-radius:9px';
         btn.append(pic,i?'旧版 '+(versions.length-i+1):'当前');
+        btn.setAttribute('aria-pressed',String(!i));
         btn.onclick=()=>{
           selected=versions.length-i;
           preview.src=v.imgSrc;
           restore.hidden=!i;
-          panel.querySelectorAll('textarea,select,.tools button').forEach(el=>el.disabled=!!i);
+          panel.classList.toggle('photo-history',!!i);
+          for(const el of rail.children) el.setAttribute('aria-pressed',String(el===btn));
+          const record=v.imageInfo;
+          header.textContent=i ? btn.textContent+' · '+photoRecordTitle(record) : currentTitle;
+          source.textContent=m.textImg+'\n\n外貌参考\n'+(record ? (record.look??'未记录') || '无' : i?'未记录':info.look||'无');
+          final.textContent=photoRecordPrompt(record);
+          final.parentElement.querySelector('summary').textContent=i?'所选旧版实际发送的提示词':'当前图实际发送的提示词';
+          compare.hidden=extra.hidden=!i;
+          if(i){
+            photoVersionCompare(compare,record,m.imageInfo);
+            extra.lastElementChild.textContent=['画面提示词','风格前缀','负面预设','出镜标记'].map((name,j)=>{
+              const value=record?.[['prompt','style','negative','who'][j]];
+              return name+'\n'+(value==null?'未记录':value||'空');
+            }).join('\n\n');
+          }
         };
         rail.append(btn); controls.push(btn);
       });

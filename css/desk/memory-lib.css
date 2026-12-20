@@ -234,3 +234,10 @@
 #memEditOverlay .mine-field-textarea {height:76px}
 #memDetail #memStats {overflow-wrap:anywhere}
 @media(max-width:350px){.mem-horizon{padding:0 12px}.mem-horizon strong{font-size:18px}.mem-horizon span{font-size:10px}#memDetail .mem-month-filter select{font-size:11px}}
+
+.mem-trial {background:#ffffffde;color:#5e537b;font-size:13px;line-height:1.6;margin:8px 0;padding:9px 14px;border-radius:14px;overflow-wrap:anywhere}
+.mem-trial summary {cursor:pointer;font-weight:600}
+.mem-trial .mem-search {margin:8px 0;background:#f5f1fa!important}
+.mem-trial strong {display:block;margin-top:9px;color:#88546b}
+
+.mem-trial .auto-hint {color:#726780;font-size:12px}

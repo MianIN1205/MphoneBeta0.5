@@ -138,7 +138,7 @@ function ppCapture(hist, session, kind, counts, source, sent, system) {
       var size = function(items) { return items.reduce(function(sum,m){return sum+m.text.length;},0); };
       if (size(row.sent) + size(row.assembled) <= 2400000) {
         row.first = {assembled:row.assembled, sent:row.sent, time:row.time,
-          counts:row.counts, clipped:row.clipped, data:row.data};
+          counts:row.counts, original:row.original, clipped:row.clipped, data:row.data};
       }
     }
     var old = prev?.assembled || [], budget = 3000000;
@@ -169,6 +169,12 @@ function ppCapture(hist, session, kind, counts, source, sent, system) {
     row.assembled = lines(source,old);
     budget = 3000000;
     row.sent = lines(system ? [{role:'system',content:system}].concat(sent) : sent,row.assembled);
+    row.original='';
+    const last=hist[hist.length-1];
+    if(!row.clipped && last?.role==='user' && !last.recalled && !last.imgSrc && !last.voice && !last.sticker && typeof last.content==='string' && last.content.trim()){
+      const user=row.sent.filter(m=>m.role==='user').pop();
+      row.original='末条用户原文 · '+(user?.text===last.content?'与末个发送用户段一致':user?.text.includes(last.content)?'在末个发送用户段中找到，另有附加文字':'未在末个发送用户段中逐字找到');
+    }
     row.steps.push('请求 ' + row.attempts + ' · ' + row.sent.length + ' 段 · 原图 ' + counts.images + ' · 原音 ' + counts.audio);
     ppRounds.set(hist,rounds);
   } catch (_) { /* 预览异常不能影响聊天 */ }
@@ -222,6 +228,61 @@ function ppSourceMap(row) {
   });
   return {positions:positions, byTarget:byTarget};
 }
+// 对照本页保留的两份请求快照，不读取接口凭据或重新请求模型。
+function ppInspect(row,map,note,entry,key) {
+  const groups=new Map(), repeated=new Map(), warnings=[];
+  let total=0, checked=0, systems=0;
+  const users=items=>items.filter(m=>m.role==='user').map(m=>m.text);
+  const a=users(row.assembled), b=users(row.sent);
+  const marks=/<(?:角色资料|世界书|回复格式|回复前准备|本轮重点|其他互动|think|translation)>|【(?:译文|翻译)】/i;
+  row.sent.forEach((m,i)=>{
+    if((m.role==='assistant'||m.role==='user') && marks.test(m.text)) warnings.push('发送 #'+(i+1)+' 含规则、思考或翻译标记，可能是引用');
+    if(m.role==='system' && /^<其他互动>/.test(m.text) && /Fashion_Style|<角色资料>/.test(m.text)) warnings.push('发送 #'+(i+1)+' 互动规则含外貌资料标记，请核对范围');
+  });
+  const same=a.length===b.length && a.every((s,i)=>s===b[i]);
+  row.assembled.forEach((m,i)=>{
+    const system=m.role==='system', text=m.text;
+    if(system && text.trim()){
+      systems++;
+      if(map.positions.has(i)) checked++;
+      else warnings.push('组装 #'+(i+1)+' 系统段未能逐字定位');
+    }
+    const name=!system ? (['user','assistant'].includes(m.role)?'对话与历史':'其他') :
+      m.books || /^<世界书>/.test(text) ? '世界书' :
+      /^<角色资料>/.test(text)?'角色资料':/^<记忆/.test(text)?'记忆':
+      /^<(回复|本轮|场景|其他互动)/.test(text)?'回复规则':'其他系统资料';
+    const tokens=estTokens(text);
+    total+=tokens;
+    if(!groups.has(name)) groups.set(name,{n:0,items:[]});
+    const group=groups.get(name);
+    group.n+=tokens;group.items.push([i,tokens]);
+    if(!system) return;
+    if(text.length>=80){
+      if(repeated.has(text)) warnings.push('系统段 #'+repeated.get(text)+' 与 #'+(i+1)+' 全文相同');
+      else repeated.set(text,i+1);
+    }
+    if(/\{\{\s*(char|user|persona)\s*\}\}/i.test(text)) warnings.push('组装 #'+(i+1)+' 可能残留模板变量');
+    const tag=text.match(/^<(角色资料|世界书|回复格式|记忆|回复前准备)>\n/);
+    if(tag && !text.includes('</'+tag[1]+'>')) warnings.push('组装 #'+(i+1)+' 缺少结束标签，需核对');
+  });
+  note('组装 → 发送 · 仅核对客户端快照，不含中转处理');
+  note('用户段 '+a.length+' → '+b.length+' · '+(row.clipped?'预览截取，无法完整核实':!a.length&&!b.length?'无用户段':same?'文字与顺序一致':'有变化，可能经过格式转换')+
+    '\n系统段逐字定位 '+checked+' / '+systems);
+  if(row.original) note(row.original);
+  if(!same){
+    const i=a.findIndex((s,j)=>s!==b[j]);
+    const j=i<0?a.length:i;
+    entry('首处用户段差异 · 第 '+(j+1)+' 段','组装\n'+(a[j]??'无')+'\n\n发送\n'+(b[j]??'无'),'pt-user',false,key);
+  }
+  if(warnings.length) entry('待核对 · '+warnings.length+' 项',warnings.slice(0,60).join('\n')+(warnings.length>60?'\n仅列前 60 项':''),'',false,key);
+  note('组装文字约 '+total.toLocaleString()+' Token · 按段估算，媒体另计');
+  for(const [name,g] of [...groups].sort((a,b)=>b[1].n-a[1].n)){
+    const matches=g.items.filter(([i])=>!key || name.includes(key)||row.assembled[i].text.toLowerCase().includes(key));
+    if(!matches.length) continue;
+    const title=name+' · '+g.n.toLocaleString()+' · '+Math.round(100*g.n/total)+'%';
+    entry(title,matches.sort((a,b)=>b[1]-a[1]).slice(0,15).map(([i,n])=>'#'+(i+1)+' · '+n+' · '+row.assembled[i].text.slice(0,56)).join('\n')+(matches.length>15?'\n仅列占用最大的 15 段':''),'',false,'');
+  }
+}
 function ppRoundView(list, totalEl, rounds) {
   var picker = ppNode('select','pt-field');
   picker.setAttribute('aria-label','选择对话轮次');
@@ -236,7 +297,7 @@ function ppRoundView(list, totalEl, rounds) {
     b.type = 'button'; b.onclick = fn;
     return b;
   }
-  ['提示词顺序','记忆诊断','输出结果'].forEach(function(t,i) {
+  ['提示词顺序','记忆诊断','输出结果','体检'].forEach(function(t,i) {
     tabs.append(button(t,function(){ mode=i; draw(); }));
   });
   search.type='search'; search.placeholder='搜索本轮文字，例如 白开水';
@@ -290,6 +351,8 @@ function ppRoundView(list, totalEl, rounds) {
       return;
     }
     var map=ppSourceMap(row);
+    search.placeholder=mode===3?'筛选占用明细，如 世界书':'搜索本轮文字，例如 白开水';
+    if(mode===3) return ppInspect(row,map,note,entry,key);
     var anchor=row.assembled.findIndex(function(m){return m.role==='system' && m.text.startsWith('<角色资料>');});
     function position(i){
       var j=map.positions.get(i);
@@ -334,6 +397,7 @@ function ppRoundView(list, totalEl, rounds) {
         note(d.enabled ? '检索用语 · '+(d.query||'无，按最近记忆选取') : '记忆读取已关闭');
         var mem=memory.filter(function(m){return m.name==='记忆' && map.positions.has(m.i);});
         note('检索选中 '+d.picks.length+' 条 · 下方核对请求中的原文');
+        if(d.trimmed) note("因记忆预算未带入 "+d.trimmed+" 条。");
         d.picks.forEach(function(t){
           if(match(t.text)) entry((mem.some(function(m){return m.text.includes(t.text);})?'找到原文':'未核实')+' · '+t.why,t.text,'pt-memory',false,key);
         });

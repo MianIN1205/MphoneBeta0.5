@@ -411,7 +411,7 @@ function memRecall(char, query, k, opts) {
   opts = opts || {};
   var list = (opts.all ? memList(char.id) : memPromptList(char.id)).filter(function(m) { return (!opts.skipPrecious || m.type !== 'precious') && (opts.all || !m.tl); });   // 时间线每次整条带着，不用再想起
   if (!String(query || '').trim()) return list.slice().sort(function(a, b) { return b.time - a.time; }).slice(0, k).map(function(m) { return { m: m, s: 0 }; });
-  var qe = memQueryEmb[char.id], useEmb = memVectorOn(char) && qe && qe.text === query;
+  var qe = memQueryEmb[char.id], useEmb = !opts.localOnly && memVectorOn(char) && qe && qe.text === query;
   var qt = memTokens(query);
   var now = Date.now();
   var lowerQuery = query.toLowerCase();
@@ -566,7 +566,13 @@ function memQueryOf(hist, single) {
 }
 
 // 这次会读进提示词的记忆（和下面发给 TA 的是同一份）
-function memChosen(char, hist, single) {
+function memPickReason(r) {
+  if(r.via) return '联想 '+r.via+' → '+r.link;
+  if(r.link) return '联想 '+r.link;
+  if(r.cue) return '线索 '+r.cue;
+  return r.phrase ? '相近表达 '+r.phrase : '相关记忆';
+}
+function memChosen(char, hist, single, localOnly) {
   if (!char || !char.id) return null;
   var cfg = memCfgOf(char);
   if (!cfg.on || !cfg.read) return null;
@@ -574,7 +580,7 @@ function memChosen(char, hist, single) {
   var current = memCurrent(char.id);
   var precious = current.filter(function(m) { return m.type === 'precious' && !m.tl; }).sort(function(a, b) { return a.time - b.time; }).slice(-12);
   var moods = memMoodsOf(memSpeechWindow((hist || []).slice(-4)).filter(function(m) { return m.role === 'user'; }).map(function(m) { return m.text; }).join('\n'));
-  var rec = memRecall(char, memQueryOf(hist, single), cfg.topK, { skipPrecious: true, moods: moods });
+  var rec = memRecall(char, memQueryOf(hist, single), cfg.topK, { skipPrecious: true, moods: moods, localOnly: localOnly });
   var changes = current.filter(function(m) { return m.updates && m.type === 'long' && !m.tl && m.scene !== 'drama'; })
     .sort(function(a,b) { return b.time - a.time; }).slice(0, 4);
   var msText = (memMilestones[char.id] || {}).text || '', knowText = (memKnow[char.id] || {}).text || '';
@@ -596,6 +602,7 @@ function memChosen(char, hist, single) {
     seen.add(key);
     return true;
   });
+  var selectedCount=rec.length;
   if (cfg.budget > 0 && typeof estTokens === 'function') {
     var cost = function() {
       return estTokens(msText) + estTokens(knowText) + estTokens(timeline.map(function(m) { return m.text; }).join('\n')) + estTokens(precious.map(function(m) { return m.text; }).join('\n')) +
@@ -605,7 +612,7 @@ function memChosen(char, hist, single) {
     while (precious.length > 1 && cost() > cfg.budget) precious.shift();
   }
   return {
-    timeline: timeline, precious: precious, rec: rec, msText: msText, knowText: knowText,
+    timeline: timeline, precious: precious, rec: rec, trimmed:selectedCount-rec.length, msText: msText, knowText: knowText,
     youName: (typeof resolveCharAccount === 'function' && resolveCharAccount(char).nickname) || '用户'
   };
 }

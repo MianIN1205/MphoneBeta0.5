@@ -117,7 +117,41 @@ function memMatchesDate(memory, year, month) {
 function memSearchTokens(value) {
   return String(value || '').normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean);
 }
+// 假设一句新发言，复用只读预览，避免更改热度、聊天记录和过期队列。
+function memTrialPanel() {
+  const box=document.createElement('details');
+  box.className='mem-trial';
+  box.innerHTML='<summary>联想测试</summary><div class="auto-hint">仅测试这一句话，按当前角色的本地记忆和预算筛选。不会发送或写入聊天，也不请求向量。</div><form class="mem-search"><input aria-label="模拟发言" maxlength="2000" required placeholder="试说一句，例如 我吃撑了"><button type="submit">测试</button></form><div aria-live="polite"></div>';
+  const form=box.querySelector('form'), input=form.querySelector('input'), output=box.lastElementChild;
+  input.oninput=()=>output.replaceChildren();
+  function line(text,tag='div'){
+    const node=document.createElement(tag);
+    node.textContent=text;
+    output.append(node);
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    output.replaceChildren();
+    const c=memCharById(memLibChar), text=input.value.trim();
+    if(!text || !c) return line('请输入一句话。');
+    ppReading++;
+    try {
+      const pack=memChosen(c,[{role:'user',content:text}],false,true);
+      if(!pack) return line('该角色的记忆读取已关闭。');
+      line('选中 '+pack.rec.length+' 条 · 不含常驻资料和时间线');
+      for(const r of pack.rec){
+        line(memPickReason(r),'strong');
+        line(r.m.text);
+      }
+      if(pack.trimmed) line('因记忆预算未带入 '+pack.trimmed+' 条。');
+      if(!pack.rec.length) line('试试更具体的说法。实际聊天还会考虑上下文和已启用的向量。');
+    } finally {ppReading--;}
+  };
+  document.getElementById('memSearchForm').before(box);
+}
 function openMemDetail(id) {
+  document.querySelector("#memDetail .mem-trial")?.remove();
+  memTrialPanel();
   if (memLibChar !== id) { memFacet.value = ''; memLibFilter = 'all'; memSearch.value = ''; memSearchYear.value = ''; memSearchMonth.value = ''; memLibEmo = ''; memDaysOffset = 30; }
   memLibChar = id;
   document.querySelectorAll('#memOverview details').forEach(function(el){el.open = false;});
