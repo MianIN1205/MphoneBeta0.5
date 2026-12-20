@@ -206,6 +206,10 @@ function roomPhotoPrompt(m, look) {
   if (imgCfg.provider === 'novelai' && m.drawTags) return m.drawTags;
   return photoPrompt(m.textImg, ['char','both'].includes(photoSubject(m.faceWho,m.textImg,m.drawTags)) ? look : '');
 }
+function usableDrawingTags(value) {
+  const tags=String(value||'').trim();
+  return /[a-z]{2}/i.test(tags) && !/[㐀-鿿]/.test(tags) && !/^(?:none|null|undefined|n\/a|na|no tags|tags|no humans|masterpiece|best quality)[.! ,]*$/i.test(tags);
+}
 async function queueRoomPhoto(m, hist, look, edited) {
   var owner = charOfHistory(hist);
   function ensureCurrent() {
@@ -217,6 +221,8 @@ async function queueRoomPhoto(m, hist, look, edited) {
   var info = {provider, model:config.model, look:look || '', style:config.style || '',
     negative:config.negative || '', prompt:roomPhotoPrompt(m, look)};
   var auto = !edited && photoAssist.checked;
+  const nai=provider==='novelai';
+  info.promptSource=edited ? edited.promptSource || '手动编辑' : nai ? '角色同轮转写' : '原始描述';
   if (edited) {
     info.prompt = edited.prompt;
     info.style = config.style = edited.style;
@@ -242,10 +248,18 @@ async function queueRoomPhoto(m, hist, look, edited) {
     ensureCurrent();
     if (auto) {
       m._photoStage="正在优化提示词…"; if (typeof updatePhotoStatus === 'function') updatePhotoStatus(m);
-      try { info.prompt = await improvePhotoPrompt(m, hist, info.prompt); }
+      try {
+        const result=await improvePhotoPrompt(m, hist, info.prompt);
+        if(nai && !usableDrawingTags(result)) throw Error('优化未返回英文标签');
+        info.prompt=result;
+        info.promptSource='额外自动优化';
+      }
       catch (err) { info.fallback = true; }
     }
     ensureCurrent();
+    if(nai && !edited && (!auto || info.fallback) && !usableDrawingTags(m.drawTags)){
+      throw Object.assign(Error('未获得英文绘图标签，已保留文字图'),{code:'NO_DRAW_TAGS'});
+    }
     m._photoStage="正在生图…"; if (typeof updatePhotoStatus === 'function') updatePhotoStatus(m);
     let request=info.prompt;
     if(plan){
@@ -299,10 +313,33 @@ function photoVersionCompare(box, old, current) {
 
 function photoRecordTitle(r) {
   if(!r) return '没有保存请求参数';
-  return [r.provider,r.model,r.fallback?'优化失败，已用原提示词':'',r.seed!=null?'种子 '+r.seed:'',r.size,r.steps!=null?r.steps+' 步':'',r.scale!=null?'CFG '+r.scale:'',r.sampler].filter(Boolean).join(' · ')||'未记录';
+  return [r.provider,r.model,r.promptSource,r.fallback?'优化失败，已用原提示词':'',r.seed!=null?'种子 '+r.seed:'',r.size,r.steps!=null?r.steps+' 步':'',r.scale!=null?'CFG '+r.scale:'',r.sampler].filter(Boolean).join(' · ')||'未记录';
 }
 function photoRecordPrompt(r) {
   return (r?.final || '正面提示词未记录')+'\n\n负面提示词\n'+(r?.finalNegative==null?'未记录':r.finalNegative||'无');
+}
+
+function canUsePhotoReference(m,char) {
+  return !!(char && !char.isGroup && m?.imgSrc && !m.recalled && !m.images?.length);
+}
+
+function addPhotoReference(m,char,src) {
+  if(!src || !canUsePhotoReference(m,char)) return;
+  const panel=creativePanel('设为角色外貌参考');
+  faceNode(panel,'div','保存到 '+(char.charAlias||char.charName)+' 的候选图。请在角色扩展中选择并启用。');
+  const img=faceNode(panel,'img');img.src=src;img.style='display:block;max-height:38dvh;max-width:100%;margin:12px auto;border-radius:12px';
+  const b=faceNode(panel,'button','添加到参考图','primary');
+  b.onclick=async()=>{
+    b.disabled=true;
+    try{
+      let data=await faceImage(src);
+      if(!charList.includes(char)||!canUsePhotoReference(m,char)||!panel.isConnected)return;
+      let f=(char.chatCfg||={}).faceRef||={pics:[],index:0,mode:'text'};
+      if(f.pics.length>=3)throw Error('已满三张，请先在角色设置中移除一张');
+      if(!f.pics.includes(data))f.pics.push(data);
+      saveCharList();panel.closest('dialog').close();showToast('已加入候选图','success');
+    }catch(e){b.disabled=false;faceNode(panel,'div',e.message)}
+  };
 }
 
 function openPhotoInfo(m, hist, char) {
@@ -326,6 +363,8 @@ function openPhotoInfo(m, hist, char) {
   final.textContent = photoRecordPrompt(m.imageInfo);
   var [prompt,style,negative] = panel.querySelectorAll('textarea');
   prompt.value = info.prompt;
+  let draftSource=info.promptSource || (m.imageInfo ? '沿用历史提示词' : imgCfg.provider==='novelai' && usableDrawingTags(m.drawTags) ? '角色同轮转写' : '原始描述');
+  prompt.addEventListener('input',()=>{draftSource='手动编辑'});
   style.value = info.style || '';
   negative.value = info.negative || '';
   var [improve,redraw] = panel.querySelectorAll('button');
@@ -417,6 +456,13 @@ function openPhotoInfo(m, hist, char) {
       };
       box.append(restore);
     }
+    if(canUsePhotoReference(m,char)){
+      const ref=document.createElement('button');
+      ref.style.margin='6px 0 0 6px';
+      ref.textContent='设为外貌参考';
+      ref.onclick=()=>addPhotoReference(m,char,preview.getAttribute('src'));
+      box.append(ref);
+    }
     header.after(box);
   }
   function busy(value) {
@@ -429,18 +475,23 @@ function openPhotoInfo(m, hist, char) {
     status.textContent = '正在优化…';
     try {
       prompt.value = await improvePhotoPrompt(m, hist, prompt.value);
+      draftSource='手动优化';
       status.textContent = '已更新草稿，可以继续编辑';
     } catch (err) { status.textContent = err.message; }
     finally { busy(false); }
   };
   redraw.onclick = async () => {
     if (m._genning) { status.textContent = '图片正在生成，请稍候'; return; }
+    if(imgCfg.provider==='novelai' && !usableDrawingTags(prompt.value)){
+      status.textContent='请填写英文绘图标签，或点「AI 优化一次」转写';
+      return;
+    }
     if (!prompt.value.trim() || !imgGenReady()) { status.textContent = '请检查提示词和生图 API 配置'; return; }
     busy(true);
     m._genning = true; m._photoStage='正在生图…'; if (typeof updatePhotoStatus === 'function') updatePhotoStatus(m);
     status.textContent = '正在重绘…';
     try {
-      var src = await queueRoomPhoto(m, hist, look, {...readFaces(),prompt:prompt.value,style:style.value,negative:negative.value,look:info.look,seed:lock.checked ? info.seed : null});
+      var src = await queueRoomPhoto(m, hist, look, {...readFaces(),promptSource:draftSource,prompt:prompt.value,style:style.value,negative:negative.value,look:info.look,seed:lock.checked ? info.seed : null});
       if (!hist.includes(m) || m.recalled) throw Error('消息已经移除');
       m.imgSrc = src;
       delete m.photoPending;

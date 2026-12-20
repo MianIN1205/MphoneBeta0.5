@@ -81,7 +81,7 @@ function genPendingPhotos(hist, msgs, char) {
         if (l) setTimeout(function() { l.scrollTop = l.scrollHeight; }, 0);
       }
     }).catch(function(err) {
-      m.photoError='生图失败，点下方查看'; m.photoReason=String(err.message || err).slice(0,240);
+      m.photoError=err.code==='NO_DRAW_TAGS'?err.message:'生图失败，点下方查看'; m.photoReason=String(err.message || err).slice(0,240);
     }).then(function() { delete m._genning; delete m.photoPending; delete m._photoStage; saveHistories(); updatePhotoStatus(m); });
   });
 }
@@ -121,6 +121,11 @@ function feedGenImages(post) {
 
 
 function naiPhotoRule(char, scope) {
+  const rule=photoFormatRule(char,scope);
+  if(!rule || imgCfg.provider!=='novelai' || !['chat','drama'].includes(scope)) return rule;
+  return rule+' 每张图在本轮内完成英文转写，先写主体与景别，再写细节，不能漏掉【绘图】。格式示例（仅示范标签内部结构，不沿用内容）：桌上的蓝杯子【出镜:无人】【绘图】blue cup, close-up, on table, no humans';
+}
+function photoFormatRule(char, scope) {
   if (imgUse(scope) !== 'gen') return '';
   if (imgCfg.provider !== 'novelai') {
     if (char?.isGroup) return '';
@@ -138,8 +143,8 @@ function naiPhotoRule(char, scope) {
     (look || c.photoOutfit ? '仅本人出镜时，原样保留参考里的英文标签，中文要准确转成英文标签，不要给别人。\n【角色外貌参考】' + JSON.stringify(look || '未设') + '\n【默认穿搭，本次指定优先】' + JSON.stringify(c.photoOutfit || '未设') : '');
 }
 function splitDrawing(value) {
-  var who, raw=String(value||'').replace(/【出镜[:：]\s*(角色|用户|双人|无人)】/,(_,key)=>{who=({角色:'char',用户:'me',双人:'both',无人:'none'})[key];return ''}).trim(),i=raw.indexOf('【绘图】');
-  return i < 0 ? {who,desc:raw} : {who,desc:raw.slice(0,i).trim() || raw.slice(i+4).trim(), tags:raw.slice(i+4).trim()};
+  var who, raw=String(value||'').replace(/【出镜[:：]\s*(角色|用户|双人|无人)】/,(_,key)=>{who=({角色:'char',用户:'me',双人:'both',无人:'none'})[key];return ''}).trim(),marker=/(?:【\s*绘图\s*[:：]?\s*】|\[\s*绘图\s*[:：]?\s*\])\s*[:：]?\s*/.exec(raw),i=marker?.index ?? -1;
+  return i < 0 ? {who,desc:raw} : {who,desc:raw.slice(0,i).trim() || raw.slice(i+marker[0].length).trim(), tags:raw.slice(i+marker[0].length).trim()};
 }
 function photoInput(m,look) {
   if (imgCfg.provider === 'novelai' && m.drawTags) return m.drawTags;
