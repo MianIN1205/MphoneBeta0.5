@@ -290,7 +290,7 @@ function replyTakeTags(char, text) {
   return text;
 }
 
-function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible) {
+function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible, receivedAt) {
   // ── 第一阶段：从原始回复中提取各种标签和元数据 ──
   var status = '', headStatus = '', recap = '', patBack = false;
   var protectedFiles = [];
@@ -390,7 +390,7 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
   // 聊天窗口：回复里的「[表情包：名字]」拆成单独的表情包消息（见 js/chat/stickers.js）
   if (rc && chatHistories[rc.id] === hist && typeof stickerSplitParts === 'function') parts = stickerSplitParts(parts, rc);
   if (!parts.length && status) parts = ['…'];
-  var now = Date.now();
+  var now = receivedAt || Date.now();
   var added = parts.map(function(p) {
     return typeof p === 'string' ? { role: 'assistant', content: p, time: now } : Object.assign({ role: 'assistant', time: now }, p);
   });
@@ -459,7 +459,19 @@ function commitAssistantReply(hist, raw, list, empty, firstMeta, processVisible)
 // · 句号存着（这样 TA 在聊天记录里看到的是好好的句子），显示时把句尾单个「。」藏掉（render.js）
 // 把 mark 后面新画出来的几条先藏起来，中间放「正在输入」，一条一条亮出来（每条跟着它的动作小字、小时间）
 function crBubbleGap(t) { return 350 + Math.min(String(t || '').length * 30, 900); }   // 下一条冒出来前停多久（上一条越长停越久）
+// 跨过后台的回复直接展示。已入库的气泡不依赖后台定时器。
+var crBackgroundCycle = 0;
+var crPendingReveals = new Set();
+function crFinishReveals() {
+  crBackgroundCycle++;
+  crPendingReveals.forEach(function(finish) { finish(); });
+}
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden) crFinishReveals();
+});
+window.addEventListener('pagehide', crFinishReveals);
 function crRevealOneByOne(list, mark, shown) {
+  if (document.hidden) { crStick(list); return; }
   var els = [], el = mark ? mark.nextSibling : list.firstChild;
   for (; el; el = el.nextSibling) els.push(el);
   // 一组 = 一条消息连同它前面的动作小字（还有群里的名字、时间分隔）和后面的小字、小时间；
@@ -478,24 +490,31 @@ function crRevealOneByOne(list, mark, shown) {
   crStick(list);
   var dots = appendMsg('ai', '', true, list).row, i = from;
   list.insertBefore(dots, groups[from - 1][groups[from - 1].length - 1].nextSibling);
+  var timer;
+  function finish() {
+    clearTimeout(timer);
+    crPendingReveals.delete(finish);
+    groups.slice(i).forEach(function(group) {
+      group.forEach(function(e) { if (e.parentNode === list) e.style.display = ''; });
+    });
+    dots.remove();
+    crStick(list);
+  }
+  crPendingReveals.add(finish);
   (function next() {
-    if (i >= groups.length || !dots.parentNode) { dots.remove(); return; }
+    if (i >= groups.length || !dots.parentNode) return finish();
     var gr = groups[i];
-    setTimeout(function() {
+    timer = setTimeout(function() {
       // 切换角色或重绘列表后，旧计时器不可再往当前列表插入打字气泡。
       if (dots.parentNode !== list || gr.some(function(e) { return e.parentNode !== list; })) {
-        groups.slice(i).forEach(function(group) {
-          group.forEach(function(e) { if (e.parentNode === list) e.style.display = ''; });
-        });
-        dots.remove();
-        return;
+        return finish();
       }
       gr.forEach(function(e) { e.style.display = ''; });
       list.insertBefore(dots, gr[gr.length - 1].nextSibling);
       if (list._away && typeof crPillPaint === 'function') { (list._newRows = list._newRows || []).push(gr[0]); crPillPaint(list); }
       crStick(list);
       i++;
-      if (i >= groups.length) dots.remove(); else next();
+      next();
     }, i === from && shown ? 300 : crBubbleGap(groups[i - 1].map(function(e) { return e.classList && e.classList.contains('chat-msg-row') ? e.textContent : ''; }).join('')));
   })();
 }
@@ -791,7 +810,8 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
   var importantDates = isChatView && !isGrp ? importantDateContext(replyChar, hist) : null;
   var typing = appendMsg('ai', '', true);
   var ctrl = new AbortController();
-  var aiText = '';
+  var aiText = '', lastTextAt = 0;
+  var startCycle = document.hidden ? -1 : crBackgroundCycle;
   var toolRun = { entries: [] }, toolDots = typing.bubble.firstChild;
   var toolAnchor = hist[hist.length - 1];
   var generation = genStates[gKey] = { ctrl: ctrl, char: replyChar, typing: typing, previews: function() { return previewRows; } };
@@ -860,8 +880,10 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     }
     var mark = list ? list.lastChild : null;
     var lead = !toolAnchor && toolRun.entries.length ? toolRun : null;
-    var added = (isGrp && isChatView) ? groupCommitReply(replyChar, hist, processVisible(takeThink(text).text), list)
-      : commitAssistantReply(hist, text, list, null, lead ? { mcpLead: lead } : null, processVisible);
+    // 流结束信号可能晚到，使用最后一次收到正文的本地时间。
+    var receivedAt = lastTextAt || Date.now();
+    var added = (isGrp && isChatView) ? groupCommitReply(replyChar, hist, processVisible(takeThink(text).text), list, receivedAt)
+      : commitAssistantReply(hist, text, list, null, lead ? { mcpLead: lead } : null, processVisible, receivedAt);
     ppFinish(historySession, text, added);
     if (rewind && historySession.recalledMemories) {
       var activeMemories = new Map((memStore[replyChar.id] || []).map(function(m) { return [m.id, m]; }));
@@ -879,7 +901,8 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     }
     if (isChatView && !isGrp && added.length && typeof peekCaughtDone === 'function') peekCaughtDone(replyChar);   // 发现查手机的事已经提过了
     // 假流式（用户要的）：回复是一次性整段到的（接口不是边写边出、没冒过预览气泡），聊天窗口里也一条一条蹦出来
-    if (list && isGrp && isChatView && added.length > 1) crRevealOneByOne(list, mark, shownCount);   // 群聊天里大家一条条说
+    if (list && startCycle !== crBackgroundCycle) crStick(list);
+    else if (list && isGrp && isChatView && added.length > 1) crRevealOneByOne(list, mark, shownCount);   // 群聊天里大家一条条说
     else if (list && isChatView && bubbleStream && !liveBubbles && chatPace === 'auto' && added.length > Math.max(1, shownCount)) crRevealOneByOne(list, mark, shownCount);
     else if (list) crStick(list);
     if (!showing && added.length && replyChar) {
@@ -1059,6 +1082,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       scrollLive();
     },
     onText: function(full) {
+      if (full !== aiText) lastTextAt = Date.now();
       aiText = full;
       typing.bubble.classList.remove('cr-tool-status');
       if (isGrp && isChatView) { scrollLive(); return; }   // 群聊天：收完再一条条出来，中间只显示「正在输入」；群剧情整段流出来
@@ -1102,7 +1126,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
         '本轮回查未找到唯一匹配的历史记录。需要时请用户确认是哪一份，不要猜记录内容，也不要再输出回查标签。' });
       if (errorContext) reread.push(errorContext);
       if (archiveContext) reread.push(archiveContext);
-      aiText = '';
+      aiText = ''; lastTextAt = 0;
       paintedText = pendingPreview = ''; liveBubbles = false;
       clearPreview();
       typing.bubble.textContent = '正在回看聊天记录…';
@@ -1112,7 +1136,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
     });
   })
   .then(function(full) {
-    if (full) aiText = full;
+    if (full && full !== aiText) { aiText = full; lastTextAt = Date.now(); }
     finishStream();
   })
   .catch(function(err) {

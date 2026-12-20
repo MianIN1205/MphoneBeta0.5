@@ -279,12 +279,14 @@ function llmRead(res, provider, onText) {
     line = line.trim();
     if (line.indexOf('data:') !== 0) return;
     var data = line.slice(5).trim();
-    if (!data || data === '[DONE]') return;
+    if (data === '[DONE]') return true;
+    if (!data) return;
     var j;
     try { j = JSON.parse(data); } catch (_) { return; }
     if (j.error) throw llmProviderError(j.error);
     var piece = '';
     if (provider === 'anthropic') {
+      if (j.type === 'message_stop') return true;
       if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta') piece = j.delta.text || '';
       if (j.type === 'message_delta' && j.delta && j.delta.stop_reason === 'refusal') refused = true;
     } else {
@@ -303,7 +305,11 @@ function llmRead(res, provider, onText) {
       buf += decoder.decode(r.value, { stream: true });
       var lines = buf.split('\n');
       buf = lines.pop();
-      lines.forEach(handle);
+      if (lines.some(handle)) {
+        reader.cancel().catch(function() {});
+        if (!text && refused) throw new Error('模型按安全策略拒绝回答了这个请求');
+        return text;
+      }
       return pump();
     });
   }

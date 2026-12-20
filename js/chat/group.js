@@ -315,7 +315,7 @@ function groupSoloText(g, hist, signal, webPage) {
 }
 
 // ---------- 收到回复：按「名字：」拆给每个成员 ----------
-function groupCommitReply(g, hist, raw, list) {
+function groupCommitReply(g, hist, raw, list, receivedAt) {
   raw = typeof takeThink === 'function' ? takeThink(raw).text : String(raw || '');
   // 投票 / 红包 / 抽奖的标签先换成占位，免得下面被当成别的标签去掉（js/chat/group-play.js）
   var plays = [], mods = [], whispers = {}, whisperOrder = [];
@@ -345,7 +345,7 @@ function groupCommitReply(g, hist, raw, list) {
     if (!cur) { var sp0 = groupSpeakers(g)[0]; if (!sp0) return; cur = { id: sp0.id, text: '' }; segs.push(cur); }
     cur.text += (cur.text ? '\n' : '') + line;
   });
-  var now = Date.now(), added = [], gameSeen = {};
+  var now = receivedAt || Date.now(), added = [], gameSeen = {};
   segs.forEach(function(s) {
     if (!s.id || !s.text.trim()) return;
     s.text.split(/\u0001P(\d+)\u0001/).forEach(function(piece, k) {
@@ -1151,6 +1151,7 @@ function groupAutoTick() {
   });
 }
 function groupAutoTalk(g) {
+  var startCycle = document.hidden ? -1 : crBackgroundCycle;
   var cfg = getApiCfg(g);
   if (!cfg.url || !cfg.key || !cfg.model) return;
   var hist = chatHistories[g.id] = chatHistories[g.id] || [];
@@ -1171,14 +1172,14 @@ function groupAutoTalk(g) {
     var showing = appChatRoom.classList.contains('active') && charList[openingChatCharIdx] === g && currentCrSubView !== 'contacts';
     var list = showing ? document.getElementById('chatMsgList') : null, mark = list ? list.lastChild : null;
     var added = groupCommitReply(g, hist, text, list);
-    if (list && added.length > 1) crRevealOneByOne(list, mark, 0);
+    if (list && startCycle === crBackgroundCycle && added.length > 1) crRevealOneByOne(list, mark, 0);
     if (!showing && added.length) {
       chatUnread[g.id] = (chatUnread[g.id] || 0) + added.length;
       mphoneStore.save('mphone_unread', chatUnread);
       if (typeof showInAppNotice === 'function') showInAppNotice(g, added);
-      if (typeof notifyNewMessages === 'function') notifyNewMessages(g, added);
     }
     saveHistories();
+    if (typeof notifyNewMessages === 'function') notifyNewMessages(g, added);
     renderChatCharList();
   }).catch(function() {
     var st = genStates[key];

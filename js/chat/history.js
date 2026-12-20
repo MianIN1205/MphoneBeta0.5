@@ -63,6 +63,7 @@ function saveHistories() {
   };
   mphoneStore.save('mphone_chat_histories', strip(chatHistories), { trusted: true });
   mphoneStore.save('mphone_drama_histories', strip(dramaHistories), { trusted: true });
+  if (document.hidden) mphoneStore.flush();
 }
 function getActiveHistory(idx) {
   return (currentCrSubView === 'contacts') ? getDramaHistory(idx) : getChatHistory(idx);
