@@ -10,6 +10,15 @@ var chatRoomTitle      = document.getElementById('chatRoomTitle');
 var openingChatCharIdx = -1;
 
 // 会话的最后一条消息（聊天与剧情里时间较晚的那条；旧消息没有时间时取聊天记录最后一条）
+var autoPreviewNodes = new WeakMap();
+function syncAutoPreview(char) {
+  var node = autoPreviewNodes.get(char);
+  if (!node) return;
+  var hist = chatHistories[char.id] || [];
+  node.textContent = typeof genKey === 'function' && genStates[genKey(char, true)]?.auto
+    ? '正在输入…' : msgPreviewText(hist[hist.length - 1], char);
+}
+
 function lastSessionMsg(char) {
   var c = chatHistories[char.id] || [], d = dramaHistories[char.id] || [];
   var lc = c[c.length - 1], ld = d[d.length - 1];
@@ -299,8 +308,8 @@ function renderChatCharList() {
 
     var lastEl = document.createElement('div');
     lastEl.className = 'chat-char-card-last';
-    var chatHist = chatHistories[char.id] || [];
-    lastEl.textContent = msgPreviewText(chatHist[chatHist.length - 1], char);   // 第一行一直是聊天的最后一条
+    autoPreviewNodes.set(char, lastEl);
+    syncAutoPreview(char);
 
     info.appendChild(head);
     info.appendChild(lastEl);

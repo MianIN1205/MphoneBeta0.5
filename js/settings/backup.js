@@ -358,7 +358,7 @@ onMphoneReady(function() {
 async function exportWholeBackup(light, compress) {
   try {
     await mphoneStore.flush();
-    offerBackupFile(await makeBackupFile(backupJson(light), light, null, compress), true);
+    offerBackupFile(await makeBackupFile(light ? backupJson(true) : localFullBackupBlob(), light, null, compress), true);
   } catch (err) {
     console.warn('[Mphone] 导出整机备份失败', err);
     showExportResult(false, '无法准备备份文件，请重试。');

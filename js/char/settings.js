@@ -759,7 +759,7 @@ function fillCharForm(char) {
   csLookParts = lookPartsOf(char);
   csLookView = csRoomLookView || 'chat';
   setLookPartForm(csLookView);
-  setAutoForm(char.auto);
+  setAutoForm(char.auto, char);
   setChatCfgForm(char.chatCfg);
   // 世界书分「聊天窗口 / 剧情窗口」两栏各自关联（用户要的）；剧情还没单独设置过时从空白开始
   var wbChat = { ids: (char.worldbookIds || []).slice(), folders: (char.worldbookFolders || []).slice() };

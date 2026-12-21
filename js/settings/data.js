@@ -15,11 +15,12 @@
   // 占用分类：按数据 key 归类，所有 key 里的图片单独统计
   var DATA_GROUPS = [
     { name: '聊天记录', color: '#E8909E', keys: ['mphone_chat_histories', 'mphone_drama_histories'] },
-    { name: '图片',     color: '#9BB8D8', keys: null },
+    { name: '媒体附件',     color: '#9BB8D8', keys: null },
     { name: '角色',     color: '#C4A6DC', keys: ['mphone_chars', 'mphone_unread', 'mphone_auto_next'] },
     { name: '动态',     color: '#F2C28C', keys: ['mphone_feed', 'mphone_feed_cover'] },
     { name: '笔记',     color: '#A8D4B8', keys: ['mphone_notes_shelves'] },
     { name: '世界书',   color: '#E0B8A0', keys: ['mphone_worldbook', 'mphone_wb_folders'] },
+    { name: '记忆', color: '#83B7BE', keys: ['mphone_memories','mphone_memory_days','mphone_mem_know','mphone_mem_milestones','mphone_mem_fading'] },
     { name: '其他',     color: '#D6D0D6', keys: [] }
   ];
 
@@ -30,19 +31,98 @@
     return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
   }
 
+  // 按 JSON 的 UTF-8 字节数估算。附件只计入一个类别，角色明细是同一批数据的另一种视图。
   function analyze() {
     var sizes = DATA_GROUPS.map(function() { return 0; });
-    var imgIdx = 1, otherIdx = DATA_GROUPS.length - 1;
+    var sessions = new Map(), media = new Map(), seen = new Set(), duplicate = 0;
+    var encoder = new TextEncoder(), buffer = new Uint8Array(16384);
+    function bytes(s) {
+      var n = 0;
+      while (s.length) {
+        var step = encoder.encodeInto(s, buffer);
+        n += step.written;
+        s = s.slice(step.read);
+      }
+      return n;
+    }
+    function count(v, kind) {
+      if (typeof v === 'string') {
+        var match = /^data:(image|audio|video)\//i.exec(v);
+        if (!match) return bytes(JSON.stringify(v));
+        var size = /;base64,[a-z0-9+/=]+$/i.test(v) ? v.length : bytes(JSON.stringify(v)) - 2;
+        var name = match[1] === 'audio' ? '语音与音频' : match[1] === 'video' ? '视频' : kind || '其他图片';
+        media.set(name, (media.get(name) || 0) + size);
+        if (seen.has(v)) duplicate += size;
+        else seen.add(v);
+        return size + 2;
+      }
+      if (!v || typeof v !== 'object' || v.toJSON) return bytes(JSON.stringify(v) || 'null');
+      var n = 2;
+      if (Array.isArray(v)) {
+        for (var i = 0; i < v.length; i++) n += (i ? 1 : 0) + count(v[i], kind);
+      } else {
+        var first = true;
+        Object.keys(v).forEach(function(k) {
+          if (['undefined','function','symbol'].includes(typeof v[k])) return;
+          var label = k === 'photoVersions' ? '历史生图' :
+            k === 'imgSrc' && (v.imageInfo || v.textImg || v.photoVersions) && kind !== '历史生图' ? '当前生图' : kind;
+          n += (first ? 1 : 2) + bytes(JSON.stringify(k)) + count(v[k], label);
+          first = false;
+        });
+      }
+      return n;
+    }
+    function mediaTotal() {
+      var n = 0;
+      media.forEach(function(size) { n += size; });
+      return n;
+    }
     mphoneStore.keys().forEach(function(k) {
-      var json = JSON.stringify(mphoneStore.load(k, null)) || '';
-      var img = 0;
-      (json.match(/data:image\/[^"\\]+/g) || []).forEach(function(s) { img += s.length; });
-      var text = Math.max(0, new Blob([json]).size - img);
-      sizes[imgIdx] += img;
-      var gi = otherIdx;
-      DATA_GROUPS.forEach(function(g, i) { if (g.keys && g.keys.indexOf(k) >= 0) gi = i; });
-      sizes[gi] += text;
+      var value = mphoneStore.load(k, null);
+      var gi = DATA_GROUPS.findIndex(function(g) { return g.keys?.includes(k); });
+      if (gi < 0) gi = sizes.length - 1;
+      var before = mediaTotal(), total = 0;
+      if (gi === 0 && value && typeof value === 'object') {
+        total = 2;
+        Object.keys(value).forEach(function(id, i) {
+          var size = count(value[id], '聊天图片');
+          sessions.set(id, (sessions.get(id) || 0) + size);
+          total += (i ? 2 : 1) + bytes(JSON.stringify(id)) + size;
+        });
+      } else total = count(value, k === 'mphone_stickers' ? '表情包图片' : '');
+      var attachments = mediaTotal() - before;
+      sizes[1] += attachments;
+      sizes[gi] += total - attachments;
     });
+    var detail = document.getElementById('dataBreakdown');
+    if (!detail) {
+      detail = document.createElement('div');
+      detail.id = 'dataBreakdown';
+      detail.className = 'data-quota';
+      detail.style.fontSize = '12px';
+      document.getElementById('dataLegend').after(detail);
+    }
+    detail.replaceChildren();
+    function section(title, entries) {
+      if (!entries.size) return;
+      var fold = document.createElement('details'), summary = document.createElement('summary');
+      summary.textContent = title;
+      fold.appendChild(summary);
+      Array.from(entries).sort(function(a,b) { return b[1]-a[1]; }).forEach(function(pair) {
+        var row = document.createElement('div'), label = pair[0];
+        if (entries === sessions) {
+          var c = charList.find(function(item) { return String(item.id) === label; });
+          label = c?.charAlias || c?.charName || '未匹配会话';
+        }
+        row.style.overflowWrap = 'anywhere';
+        row.textContent = label + ' · ' + fmtBytes(pair[1]);
+        fold.appendChild(row);
+      });
+      detail.appendChild(fold);
+    }
+    section('按会话查看（聊天和剧情，含附件）', sessions);
+    section('按附件类型查看', media);
+    detail.appendChild(document.createTextNode('按原始 JSON 估算，两种明细有重叠。相同附件重复计入 ' + fmtBytes(duplicate) + '，未删除。'));
     return sizes;
   }
 

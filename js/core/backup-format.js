@@ -105,8 +105,58 @@ function chooseFullBackupFormat(onChoose) {
   });
 }
 
+// 同步读取同一轮快照，按记录组装 Blob，避免创建整个备份的 JSON 字符串。
+function localFullBackupBlob() {
+  var chunks = [], parts = [], length = 0;
+  function flush() {
+    if (length) chunks.push(new Blob([parts.join('')]));
+    parts = [];
+    length = 0;
+  }
+  function write(s) {
+    parts.push(s);
+    length += s.length;
+    if (length >= 512 * 1024) flush();
+  }
+  function emit(v, depth) {
+    if (depth < 3 && v && typeof v === 'object' && typeof v.toJSON !== 'function') {
+      if (Array.isArray(v)) {
+        write('[');
+        for (var i = 0; i < v.length; i++) {
+          if (i) write(',');
+          emit(v[i], depth + 1);
+        }
+        write(']');
+        return;
+      }
+      write('{');
+      var first = true;
+      Object.keys(v).forEach(function(k) {
+        var child = v[k];
+        if (['undefined','function','symbol'].includes(typeof child)) return;
+        if (!first) write(',');
+        first = false;
+        write(JSON.stringify(k) + ':');
+        emit(child, depth + 1);
+      });
+      write('}');
+      return;
+    }
+    write(JSON.stringify(v) || 'null');
+  }
+  var data = Object.create(null);
+  mphoneStore.keys().forEach(function(k) {
+    if (k !== BACKUP_META_KEY) data[k] = mphoneStore.load(k, null);
+  });
+  write('{"app":"mphone","version":2,"data":');
+  emit(data, 0);
+  write('}');
+  flush();
+  return new Blob(chunks, { type: 'application/json' });
+}
+
 async function makeBackupFile(json, light, charName, compress) {
-  var blob = new Blob([json], { type: 'application/json' });
+  var blob = json instanceof Blob ? json : new Blob([json], { type: 'application/json' });
   var name = backupFileName('json', charName);
   if (light) name = name.replace(/\.json$/, '_轻量版.json');
   if (!light && compress !== false && typeof CompressionStream === 'function') {
