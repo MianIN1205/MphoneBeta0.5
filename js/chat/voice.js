@@ -78,19 +78,17 @@ function startLiveWaveform(stream) {
 }
 
 // 绘制竖线柱状波形（AudioBuffer）
-function drawWaveform(canvas, audioBuffer) {
+function drawWaveform(canvas, peaks) {
   var ctx  = canvas.getContext('2d');
   var W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
-  var data = audioBuffer.getChannelData(0);
+
   var BAR_W = 2.5, GAP = 2;
   var barCount = Math.floor(W / (BAR_W + GAP));
-  var step = Math.max(1, Math.floor(data.length / barCount));
+
   var amp = H / 2;
   for (var i = 0; i < barCount; i++) {
-    var sum = 0;
-    for (var j = 0; j < step; j++) sum += Math.abs(data[i * step + j] || 0);
-    var avg = sum / step;
+    var avg = peaks[i] || 0;
     var barH = Math.max(3, avg * amp * 8);
     barH = Math.min(barH, H - 2);
     var x = i * (BAR_W + GAP);
@@ -144,6 +142,7 @@ function decodeAudioBytes(bytes) {
 
 // 语音消息气泡：m = { role: 'user', content: '[语音消息]', voice: { src: dataURL, dur: 秒 }, transcript }
 // 返回行元素；转写区作为附属元素（删除消息时一起移除）
+var voicePeaks = new WeakMap();
 function createVoiceBubble(m, list, empty) {
   if (empty) empty.style.display = 'none';
   var durationSec = m.voice.dur || 1;
@@ -151,7 +150,7 @@ function createVoiceBubble(m, list, empty) {
   var secs   = Math.round(durationSec % 60);
   var durStr = mins + ':' + String(secs).padStart(2, '0');
   var preview = list._lookPreview;
-  var audio = preview ? null : new Audio(m.voice.src || '');
+  var audio = preview ? null : new Audio();
 
   // 气泡宽度按时长自适应（短语音 120px … ≥18s→220px）
   var bubbleW = Math.min(220, Math.max(120, 92 + durationSec * 7));
@@ -209,14 +208,25 @@ function createVoiceBubble(m, list, empty) {
     return row;
   }
 
-  // 解码绘制静态波形（结果缓存供停止播放后重绘）
-  var _decoded = null;
+  // 先显示占位波形，首次播放才解码。仅缓存柱高，释放整段 PCM。
   function drawStaticWave() {
-    if (_decoded) drawWaveform(cvs, _decoded); else drawFlatWaveform(cvs);
+    var peaks = voicePeaks.get(m.voice);
+    if (peaks) drawWaveform(cvs, peaks);
+    else drawFlatWaveform(cvs, true);
   }
-  (m.voice.src ? decodeAudioBytes(dataUrlToBytes(m.voice.src)) : Promise.reject())
-    .then(function(decoded) { _decoded = decoded; drawWaveform(cvs, decoded); })
-    .catch(function() { drawFlatWaveform(cvs); });
+  function rememberWave(buf) {
+    var data = buf.getChannelData(0);
+    var peaks = new Float32Array(Math.floor(cvs.width / 4.5));
+    var step = Math.max(1, Math.floor(data.length / peaks.length));
+    for (var i = 0; i < peaks.length; i++) {
+      var sum = 0;
+      for (var j = 0; j < step; j++) sum += Math.abs(data[i * step + j] || 0);
+      peaks[i] = sum / step;
+    }
+    voicePeaks.set(m.voice, peaks);
+    if (!_playing) drawStaticWave();
+  }
+  drawStaticWave();
 
   // 播放时波纹动画
   var _waveAnim = null;
@@ -265,6 +275,12 @@ function createVoiceBubble(m, list, empty) {
       if (playPending) return;
       playPending = true;
       return Promise.resolve().then(function() {
+        if (!audio.src) {
+          audio.src = m.voice.src;
+          if (!voicePeaks.has(m.voice)) Promise.resolve().then(function() {
+            return decodeAudioBytes(dataUrlToBytes(m.voice.src));
+          }).then(rememberWave).catch(function() {});
+        }
         return audio.play();
       }).then(function() {
         if (audio.paused || audio.ended) return;
@@ -308,8 +324,7 @@ function createVoiceBubble(m, list, empty) {
           var mm = Math.floor(m.voice.dur / 60), ss = Math.round(m.voice.dur % 60);
           durEl.textContent = mm + ':' + String(ss).padStart(2, '0');
         }
-        _decoded = buf || _decoded;
-        if (_decoded) drawWaveform(cvs, _decoded);
+        if (buf) rememberWave(buf);
       }).catch(function() {});
     }).then(function() {
       saveHistories();

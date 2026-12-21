@@ -34,7 +34,7 @@
   // 按 JSON 的 UTF-8 字节数估算。附件只计入一个类别，角色明细是同一批数据的另一种视图。
   function analyze() {
     var sizes = DATA_GROUPS.map(function() { return 0; });
-    var sessions = new Map(), media = new Map(), seen = new Set(), duplicate = 0;
+    var sessions = new Map(), media = new Map(), seen = new Set(), duplicate = 0, packedSize = 0;
     var encoder = new TextEncoder(), buffer = new Uint8Array(16384);
     function bytes(s) {
       var n = 0;
@@ -53,7 +53,13 @@
         var name = match[1] === 'audio' ? '语音与音频' : match[1] === 'video' ? '视频' : kind || '其他图片';
         media.set(name, (media.get(name) || 0) + size);
         if (seen.has(v)) duplicate += size;
-        else seen.add(v);
+        else {
+          seen.add(v);
+          var comma = v.indexOf(',');
+          packedSize += /;base64,[a-z0-9+/]+={0,2}$/i.test(v)
+            ? comma + 1 + Math.floor((v.length - comma - 1) * 0.75) - (v.endsWith('==') ? 2 : v.endsWith('=') ? 1 : 0)
+            : size;
+        }
         return size + 2;
       }
       if (!v || typeof v !== 'object' || v.toJSON) return bytes(JSON.stringify(v) || 'null');
@@ -64,7 +70,7 @@
         var first = true;
         Object.keys(v).forEach(function(k) {
           if (['undefined','function','symbol'].includes(typeof v[k])) return;
-          var label = k === 'photoVersions' ? '历史生图' :
+          var label = k === 'sticker' ? '聊天表情包' : k === 'photoVersions' ? '历史生图' :
             k === 'imgSrc' && (v.imageInfo || v.textImg || v.photoVersions) && kind !== '历史生图' ? '当前生图' : kind;
           n += (first ? 1 : 2) + bytes(JSON.stringify(k)) + count(v[k], label);
           first = false;
@@ -120,9 +126,54 @@
       });
       detail.appendChild(fold);
     }
-    section('按会话查看（聊天和剧情，含附件）', sessions);
-    section('按附件类型查看', media);
-    detail.appendChild(document.createTextNode('按原始 JSON 估算，两种明细有重叠。相同附件重复计入 ' + fmtBytes(duplicate) + '，未删除。'));
+    section('按会话查看（原始大小，含附件）', sessions);
+    section('按附件类型查看（原始大小）', media);
+    var active = mphoneStore.mediaEnabled();
+    var box = document.createElement('div');
+    box.style.cssText = 'margin:10px 0;padding:12px;border-radius:12px;background:rgba(173,99,125,.07);line-height:1.65';
+    var title = document.createElement('strong');
+    title.textContent = active ? '本地附件库 · 已启用' : '本地附件库 · 试用';
+    var info = document.createElement('div');
+    info.textContent = '原始数据中重复附件 ' + fmtBytes(duplicate) + '。' +
+      (active ? '相同原件已共用。' : '相同原件只存一份，保留图片和音频原有质量。') +
+      '完整备份仍含全部原件。';
+    var estimate = document.createElement('div');
+    estimate.textContent = (active ? '共用后附件约 ' : '预计附件从 ' + fmtBytes(mediaTotal()) + ' 降至 ') +
+      fmtBytes(packedSize) + '（不含索引）';
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'mediaLibrarySwitch';
+    button.className = 'data-library-switch';
+    button.style.cssText = 'display:block;width:100%;min-height:40px;margin-top:8px;border:none;border-radius:10px;background:#99556d;color:white;font-size:13px';
+    button.textContent = active ? '恢复原存储方式' : '启用附件库';
+    if (!mphoneStore.usingIndexedDB() || !window.crypto?.randomUUID) {
+      button.disabled = true;
+      button.textContent = '当前环境不支持附件库';
+    }
+    button.onclick = function() {
+      openConfirm(active ? '恢复原存储方式？' : '已保存完整备份？', async function() {
+        button.disabled = true;
+        button.textContent = '正在处理，请保持页面打开…';
+        try {
+          await mphoneStore.switchMedia(!active);
+          renderUsage();
+          showToast(active ? '已恢复原存储方式' : '已启用附件库', 'success');
+        } catch (err) {
+          renderUsage();
+          showToast('切换失败，未改变存储方式。请检查可用空间并关闭其他窗口。', 'error');
+        }
+      }, {
+        desc: (active ? '将每处引用还原为原件，需要更多空间。' : '请先导出并保存完整备份。旧版程序无法直接读取附件库。') +
+          '请关闭其他小手机窗口，操作期间保持页面打开。空间不足时会回滚。',
+        okText: active ? '确认恢复' : '已备份，启用', wait: 3
+      });
+    };
+    box.append(title, estimate, info, button);
+    detail.appendChild(box);
+    if (active) sizes[1] = packedSize;
+    var label = document.querySelector('.data-donut-center small');
+    if (label) label.textContent = active ? '共用估算' : '原始估算';
+    detail.appendChild(document.createTextNode('会话和附件明细有重叠。估算值与实际磁盘占用可能不同。'));
     return sizes;
   }
 

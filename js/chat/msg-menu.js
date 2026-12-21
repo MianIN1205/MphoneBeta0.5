@@ -5,7 +5,7 @@ var msgCtxMenu = document.getElementById('msgCtxMenu');
 var translateItem = document.createElement('button');
 translateItem.dataset.act = 'translate';
 translateItem.textContent = '翻译';
-msgCtxMenu.querySelector('[data-act="copy"]').before(translateItem);
+msgCtxMenu.querySelector('[data-act="regenFrom"]').after(translateItem);
 var ctxTarget = null;     // { kind, text, images, author }
 var suppressClick = false;
 
