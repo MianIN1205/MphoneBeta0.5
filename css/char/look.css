@@ -143,6 +143,7 @@
 .action-settings-count { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .action-settings-count .field-input { width: 75px; margin: 0; text-align: center; }
 .action-settings-text { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; }
+#chatActionInstruction::placeholder { color: #737078; opacity: 1; }
 .think-style-opacity::-webkit-slider-thumb { width: 13px; height: 13px; border-radius: 50%; background: #c57489; }
 .think-style-opacity::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: #c57489; }
 .think-style-opacity:focus-visible { outline: 2px solid #b86e88; outline-offset: 4px; }

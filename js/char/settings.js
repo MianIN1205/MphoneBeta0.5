@@ -729,6 +729,26 @@ function updateCharBirthPlaceholder() {
 }
 charBirthInput.addEventListener('input', updateCharBirthPlaceholder);
 
+// 仅展示默认动描，不写入角色的自定义内容。
+(function() {
+  var panel = document.getElementById('chatActionDetails');
+  var field = document.getElementById('chatActionInstruction');
+  var count = document.getElementById('chatActionCount');
+  var hint = field.placeholder;
+  function refresh() {
+    if (!panel.open) return;
+    field.placeholder = hint + '\n\n默认动描：\n' + defaultChatActionText(parseInt(count.value, 10) > 0);
+    field.style.height = '';
+    if (!field.value && field.scrollHeight > field.clientHeight) {
+      field.style.height = (field.scrollHeight + field.offsetHeight - field.clientHeight) + 'px';
+    }
+  }
+  panel.addEventListener('toggle', refresh);
+  count.addEventListener('input', refresh);
+  field.addEventListener('input', refresh);
+  window.addEventListener('resize', refresh);
+})();
+
 function fillCharForm(char) {
   clearTimeout(csLookTimer);
   document.getElementById('charName').value     = char.charName      || '';

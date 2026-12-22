@@ -22,12 +22,18 @@ function paintChatSubTitle(char) {
   document.getElementById('chatRoomSubTitle').textContent = (char && char.headStatus) || CHAT_SUB_DEFAULT;
 }
 
+function defaultChatActionText(count) {
+  return '动描写在气泡外，每处只写一小句。顺着上文的场景和你正在做的事，挑一个符合你性格和当下情绪的细节，写动作、神态、心理、感官或周围环境。' +
+      '让动描补充对白里没说出的反应或生活细节，保持动作连贯。避免反复写拿手机、看消息、滑屏、打字，也别换个说法重复刚写过的动作。' +
+      (count ? '' : '没有值得补充的细节时，直接说话就好，不必每轮都写动描。');
+}
+
 function chatActionInstruction(config, group) {
   var instruction = typeof config.actionInstruction === 'string' ? config.actionInstruction.trim().slice(0, 500) : '';
   var count = Math.max(0, Math.min(10, parseInt(config.actionCount, 10) || 0));
   var content = instruction ? '动描内容按这项要求写：' + instruction + '\n' : group
     ? '想写动作、神态时，用简短的小字表达。'
-    : '动作、神态、心理和环境可以写到气泡外，每处只写一小句。例如看了眼窗外、嘴角翘了一下。';
+    : defaultChatActionText(count);
   return content + '无论对白使用哪种语言、是否开启翻译，动描中的文字一律直接写简体中文，不附外语原文或译文。每处动描用一对半角星号包起来，段内不要再写半角星号。' +
     '提到{{user}}时用第二人称「你」，不要写成她、他，也不要直呼名字。' +
     (group ? '放在对应说话人的同一行。' : '正文使用你说出口的话，剧情篇幅与推进规则只用于剧情。') +
