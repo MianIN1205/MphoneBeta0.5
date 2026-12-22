@@ -415,8 +415,30 @@ var keepAliveStatus = document.getElementById('keepAliveStatus');
 function paintKeepAliveStatus(message) {
   keepAliveStatus.textContent = message;
 }
+var keepAliveRetried = false, keepAlivePausedAt = 0, keepAliveRetryTimer = null;
+function keepAliveState() {
+  if (!assistCfg.keepAlive) return '未开启';
+  if (keepAliveAudio?.error) return '音频异常';
+  if (!keepAliveAudio || keepAliveAudio.paused) return '已暂停';
+  return keepAliveAudio.readyState < 3 ? '等待音频' : '播放中';
+}
+function keepAliveProgress() {
+  if (document.visibilityState !== 'hidden' || !assistCfg.keepAlive || keepAliveAudio.paused) return;
+  if (typeof autoPulse === 'function') autoPulse();
+}
+function keepAliveInterrupted() {
+  if (!assistCfg.keepAlive || (!keepAliveAudio.paused && !keepAliveAudio.error)) return;
+  keepAlivePausedAt = Date.now();
+  queueKeepAlive();
+  if (document.visibilityState !== 'hidden' || keepAliveRetried || keepAliveAudio.error) return;
+  keepAliveRetried = true;
+  keepAliveRetryTimer = setTimeout(function() {
+    if (assistCfg.keepAlive && document.visibilityState === 'hidden' && keepAliveAudio.paused &&
+        !mphoneIsSleeping()) startKeepAlive();
+  }, 2000);
+}
 function queueKeepAlive() {
-  if (!assistCfg.keepAlive || document.visibilityState !== 'visible') return;
+  if (!assistCfg.keepAlive) return;
   paintKeepAliveStatus('保活尚未运行，点一下页面可重试。');
   document.addEventListener('click', startKeepAlive, true);
 }
@@ -427,8 +449,9 @@ function startKeepAlive() {
     keepAliveAudio = new Audio(keepAliveSoundUrl());
     keepAliveAudio.loop = true;
     keepAliveAudio.setAttribute('playsinline', '');
-    keepAliveAudio.addEventListener('pause', queueKeepAlive);
-    keepAliveAudio.addEventListener('error', queueKeepAlive);
+    keepAliveAudio.addEventListener('pause', keepAliveInterrupted);
+    keepAliveAudio.addEventListener('error', keepAliveInterrupted);
+    keepAliveAudio.addEventListener('timeupdate', keepAliveProgress);
   }
   keepAlivePending = Promise.resolve(keepAliveAudio.play()).then(function() {
     if (!assistCfg.keepAlive) return;
@@ -437,10 +460,13 @@ function startKeepAlive() {
   }).catch(queueKeepAlive).then(function() { keepAlivePending = null; });
 }
 function resumeKeepAlive() {
+  clearTimeout(keepAliveRetryTimer);
+  keepAliveRetried = false;
   if (!assistCfg.keepAlive || document.visibilityState !== 'visible') return;
   startKeepAlive();
 }
 keepAliveOnInput.addEventListener('change', function() {
+  clearTimeout(keepAliveRetryTimer);
   assistCfg.keepAlive = this.checked;
   saveAssistCfg();
   if (this.checked) { startKeepAlive(); return; }

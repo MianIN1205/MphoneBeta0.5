@@ -294,6 +294,9 @@ function llmRead(res, provider, onText) {
       piece = (d && typeof d.content === 'string') ? d.content : '';
     }
     if (piece) { text += piece; if (onText) onText(text); }
+    // 部分兼容接口只标记正常结束，随后保持连接。先接收末段正文再结束。
+    if (provider !== 'anthropic' && text && j.choices?.length === 1 &&
+        j.choices[0]?.finish_reason === 'stop' && (j.choices[0].index ?? 0) === 0) return true;
   }
   function pump() {
     return readReplyBody(reader.read()).then(function(r) {

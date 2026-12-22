@@ -20,8 +20,18 @@ function setAutoForm(a, char) {
       if (r) {
         lines.push('上次预计 ' + fmt(r.due), '开始生成 ' + fmt(r.start) + (r.hidden ? '（后台）' : '（前台）'));
         lines.push(r.end ? r.result + ' ' + fmt(r.end) : (char._autoBusy ? '处理中' : '未记录完成时间'));
+        if (r.background) lines.push('此前后台检查 ' + fmt(r.background));
+        if (r.resume) lines.push('切回前台 ' + fmt(r.resume));
+        if (r.gap >= 60) lines.push('两次检查间隔 ' + r.gap + ' 秒');
+        if (r.defer) lines.push('到期暂缓 · ' + r.defer);
+        if (r.audio) lines.push('当时保活 · ' + r.audio);
       }
       if (m && (!r || r.end || !char._autoBusy)) lines.push('下次预计 ' + fmt(autoDue(m, Object.assign({}, DEFAULT_AUTO, char.auto), char, last, Date.now())));
+      if (typeof keepAliveState === 'function') lines.push('当前保活 · ' + keepAliveState());
+      if (typeof keepAlivePausedAt !== 'undefined' && keepAlivePausedAt) lines.push('最近音频中断 ' + fmt(keepAlivePausedAt));
+      if (autoCheckLog.length) lines.push('最近检查（本次打开）', autoCheckLog.map(function(item) {
+        return fmt(item.time) + (item.hidden ? ' 后台' : ' 前台');
+      }).join('\n'));
       log.lastChild.textContent = lines.join('\n') || '暂无排期';
     };
     document.getElementById('autoMsgSub').appendChild(log);
@@ -273,9 +283,28 @@ function autoDue(msg, a, char, last, now) {
   return Math.max(last + AUTO_QUIET_MS, retry ? msg.at : autoMessageDueAt(msg, a, char, last, now));
 }
 
+var autoLastCheck = 0, autoLastBackground = 0, autoLastResume = 0;
+var autoCheckLog = [];
+
+// 保活音轨和常规定时器共用检查间隔，不额外抽取动态概率。
+function autoPulse() {
+  var elapsed = Date.now() - autoLastCheck;
+  if (!autoLastCheck || elapsed < 0 || elapsed >= 30000) autoTick();
+}
+function autoResume() {
+  autoLastResume = Date.now();
+  autoPulse();
+}
 function autoTick() {
   if (mphoneIsSleeping()) return;
   var now = Date.now(), changed = false;
+  var gap = autoLastCheck ? Math.round((now - autoLastCheck) / 1000) : 0;
+  autoLastCheck = now;
+  var hidden = document.visibilityState === 'hidden';
+  var previousBackground = autoLastBackground;
+  if (hidden) autoLastBackground = now;
+  autoCheckLog.push({ time: now, hidden: hidden });
+  if (autoCheckLog.length > 4) autoCheckLog.shift();
   charList.forEach(function(char, idx) {
     if (char.isGroup) return;
     var a = Object.assign({}, DEFAULT_AUTO, char.auto || {});
@@ -304,13 +333,18 @@ function autoTick() {
       msg.delay = autoDelay(a); // 旧排期只保存了到期时间，没有保存抽中的间隔
       changed = true;
     }
-    if (char._autoBusy || (typeof genBusyChar === 'function' && genBusyChar(char))) return;
+    var busy = char._autoBusy || (typeof genBusyChar === 'function' && genBusyChar(char));
     // 只在用户看得见当前角色的聊天室时暂缓，浏览本身不改变排期。
     var viewing = document.visibilityState === 'visible' &&
       appChatRoom.classList.contains('active') && openingChatCharIdx === idx;
     // 重开时可以沿用保存的排期，但最近发过消息的话，必须重新等够聊天间隔。
     var retryCount = msg && msg.retryFor === lastMessageAt ? msg.retryCount || 0 : 0;
     var due = msg && autoDue(msg, a, char, lastMessageAt, now);
+    if (msg && now >= due && (busy || viewing)) {
+      msg.defer = busy ? '角色有其他任务' : '正在查看聊天';
+      msg.deferDue = due;
+    }
+    if (busy) return;
     var messageDue = msg && now >= due && !viewing;
     var postDue = post && now >= post.at;
     if (!messageDue && !postDue) return;
@@ -318,7 +352,13 @@ function autoTick() {
     if (messageDue) {
       reserved = plan.msg = autoMessagePlan(a, now, interval);
       changed = true;
-      plan.attempt = { due: due, start: now, hidden: document.visibilityState === 'hidden' };
+      plan.attempt = {
+        due: due, start: now, hidden: hidden, gap: gap,
+        background: previousBackground,
+        resume: !hidden && autoLastResume >= due ? autoLastResume : 0,
+        defer: msg.deferDue === due ? msg.defer : '',
+        audio: typeof keepAliveState === 'function' ? keepAliveState() : ''
+      };
       run = autoSendMessage;
     } else if (postDue) {
       post.at = now + autoDelay(a);
@@ -389,11 +429,17 @@ var AUTO_QUIET_MS = 5 * 60000;
 function markChatActive() { var c = charList[openingChatCharIdx]; if (c) c._lastChatAt = Date.now(); }
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'hidden') autoTick();
+  else autoResume();
 });
+window.addEventListener('pageshow', function(e) { if (e.persisted) autoResume(); });
 
 // 动态里的收藏状态要用到后面脚本的函数，等全部加载完再画
 onMphoneReady(function() {
   renderFeed();
   setTimeout(autoTick, 5000);
 });
-setInterval(autoTick, 30000);
+// 前台仍按原节奏轮询，避免启动检查或切换页面后跳过整轮。
+setInterval(function() {
+  if (document.visibilityState === 'hidden') autoPulse();
+  else autoTick();
+}, 30000);
