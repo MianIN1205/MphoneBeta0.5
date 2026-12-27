@@ -359,6 +359,33 @@ function llmReportRequestMedia(messages, report, system, tools, actual) {
 var llmToolBlock = mphoneStore.load('mphone_tool_block', {});   // { 模型名: true }
 var LLM_TOOL_ROUNDS = 5;
 
+// 只在能唯一对应本次 fetch 时，用浏览器收完响应的时刻修正延迟处理。
+// 不读取模型正文里的时钟，不把请求创建时间当作回复完成时间。
+function llmTimedFetch(url, init, opts, consume) {
+  if (!opts.onNetworkEnd || typeof performance === 'undefined' || !performance.getEntriesByName)
+    return mphoneApiFetch(url, init).then(consume);
+  var start = performance.now(), wall = Date.now();
+  var request = mphoneApiFetch(url, init);
+  var sent = performance.now();
+  return request.then(function(res) {
+    return Promise.resolve(consume(res)).then(function(value) {
+      try {
+        var now = Date.now(), elapsed = performance.now() - start;
+        if (!res.url || res.redirected || now - wall < 1000 || Math.abs(now - wall - elapsed) > 500) return value;
+        var matches = performance.getEntriesByName(res.url, 'resource').filter(function(entry) {
+          return entry.initiatorType === 'fetch' && entry.startTime >= start && entry.startTime <= sent;
+        });
+        if (matches.length === 1) {
+          var end = matches[0].responseEnd;
+          var time = wall + Math.round(end - start);
+          if (end > matches[0].startTime && time >= wall && time <= now) opts.onNetworkEnd(time);
+        }
+      } catch (_) { /* 浏览器未提供计时数据时保留正文到达时间 */ }
+      return value;
+    });
+  });
+}
+
 function llmToolChat(msgs, opts) {
   var cfg = opts.cfg || getApiCfg(), provider = llmProvider(cfg);
   var prepared = llmPrepare(msgs, cfg, llmCaps(cfg));
@@ -371,11 +398,12 @@ function llmToolChat(msgs, opts) {
     } else {
       body.tools = opts.tools.map(function(t) { return { type: 'function', function: { name: t.name, description: t.description || '', parameters: t.parameters || { type: 'object', properties: {} } } }; });
     }
-    var round = 0;
+    var round = 0, networkEnd = 0;
     function send() {
       if (opts.signal && opts.signal.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
       llmReportRequestMedia(prepared.messages, opts.onRequestMedia, body.system, body.tools, body.messages);
-      return mphoneApiFetch(base.url, Object.assign({}, base.init, { body: JSON.stringify(body) })).then(function(res) {
+      networkEnd = 0;
+      return llmTimedFetch(base.url, Object.assign({}, base.init, { body: JSON.stringify(body) }), { onNetworkEnd: function(t) { networkEnd = t; } }, function(res) {
         if (!res.ok) return apiError(res);
         return readReplyBody(res.json());
       }).then(function(j) {
@@ -414,10 +442,11 @@ function llmToolChat(msgs, opts) {
         });
       });
     }
-    return send();
-  }).then(function(text) {
-    if (opts.onText && text) opts.onText(text);
-    return text;
+    return send().then(function(text) {
+      if (opts.onText && text) opts.onText(text);
+      if (networkEnd && opts.onNetworkEnd) opts.onNetworkEnd(networkEnd);
+      return text;
+    });
   });
 }
 
@@ -492,10 +521,10 @@ function llmRequest(msgs, opts) {
     return resolveMediaParts(prepared.messages, opts.onVoiceNotes).then(function() {
       var req = llmBuild(prepared, cfg, Object.assign({}, opts, { thinkOff: thinkOff }));
       if (!opts.signal || !opts.signal.aborted) llmReportRequestMedia(prepared.messages, opts.onRequestMedia, prepared.system);
-      return mphoneApiFetch(req.url, req.init);
-    }).then(function(res) {
-      if (!res.ok) return apiError(res);
-      return llmRead(res, provider, opts.onText);
+      return llmTimedFetch(req.url, req.init, opts, function(res) {
+        if (!res.ok) return apiError(res);
+        return llmRead(res, provider, opts.onText);
+      });
     });
   }
   function attemptWithoutMedia(rejected) {

@@ -19,6 +19,7 @@ function setAutoForm(a, char) {
       var lines = [];
       if (r) {
         lines.push('上次预计 ' + fmt(r.due), '开始生成 ' + fmt(r.start) + (r.hidden ? '（后台）' : '（前台）'));
+        if (r.received) lines.push((r.networkTime ? '浏览器收完响应 ' : '收到正文 ') + fmt(r.received));
         lines.push(r.end ? r.result + ' ' + fmt(r.end) : (char._autoBusy ? '处理中' : '未记录完成时间'));
         if (r.background) lines.push('此前后台检查 ' + fmt(r.background));
         if (r.resume) lines.push('切回前台 ' + fmt(r.resume));
@@ -138,7 +139,8 @@ function unansweredAutoRounds(hist) {
   return count;
 }
 
-function autoSendMessage(idx) {
+function autoSendMessage(idx, attempt) {
+  var receivedAt = 0;
   var char = charList[idx];
   var hist = getChatHistory(idx);
   var last = hist[hist.length - 1];
@@ -190,8 +192,17 @@ function autoSendMessage(idx) {
   return Promise.resolve().then(function() {
     return callApiOnce(msgs, char, ctrl.signal, true, function(counts, sent, system) {
       ppCapture(hist, trace, "主动", counts, msgs, sent, system);
+    }, function(full) {
+      if (full && full.trim()) receivedAt = Date.now();
+    }, function(t) {
+      if (receivedAt && t < receivedAt) {
+        receivedAt = t;
+        if (attempt) attempt.networkTime = true;
+      }
     });
   }).then(function(text) {
+    receivedAt = receivedAt || Date.now();
+    if (attempt) attempt.received = receivedAt;
     var original = text;
     genDone();
     if (outdated()) return ctrl.signal.aborted ? '已取消' : '会话已变化，跳过';
@@ -217,7 +228,7 @@ function autoSendMessage(idx) {
     }
     var added = commitAssistantReply(hist, text,
       showNow ? document.getElementById('chatMsgList') : null,
-      showNow ? document.getElementById('chatRoomEmpty') : null, { autoPrevAt: autoPrevAt });
+      showNow ? document.getElementById('chatRoomEmpty') : null, { autoPrevAt: autoPrevAt }, null, receivedAt);
     ppFinish(trace, original, added);
     if (!added.length) return '无可显示内容';
     saveImportantDates(char, importantDates, dateChanges);
@@ -293,9 +304,21 @@ function autoPulse() {
 }
 function autoResume() {
   autoLastResume = Date.now();
-  autoPulse();
+  if (autoLastCheck && autoLastResume - autoLastCheck < 30000) autoTick(true);
+  else autoPulse();
 }
-function autoTick() {
+// 最早排期只挂一个计时器。唤醒后重查当前会话，不沿用旧的发送决定。
+var autoWakeTimer = null, autoWakeAt = 0;
+function autoWakeAtDue(due) {
+  if (!Number.isFinite(due) || (autoWakeTimer && autoWakeAt <= due)) return;
+  clearTimeout(autoWakeTimer);
+  autoWakeAt = due;
+  autoWakeTimer = setTimeout(function() {
+    autoWakeTimer = null;
+    autoTick(true);
+  }, Math.max(100, Math.min(2147483647, due - Date.now())));
+}
+function autoTick(messagesOnly) {
   if (mphoneIsSleeping()) return;
   var now = Date.now(), changed = false;
   var gap = autoLastCheck ? Math.round((now - autoLastCheck) / 1000) : 0;
@@ -340,13 +363,14 @@ function autoTick() {
     // 重开时可以沿用保存的排期，但最近发过消息的话，必须重新等够聊天间隔。
     var retryCount = msg && msg.retryFor === lastMessageAt ? msg.retryCount || 0 : 0;
     var due = msg && autoDue(msg, a, char, lastMessageAt, now);
+    if (msg && due > now) autoWakeAtDue(due);
     if (msg && now >= due && (busy || viewing)) {
       msg.defer = busy ? '角色有其他任务' : '正在查看聊天';
       msg.deferDue = due;
     }
     if (busy) return;
     var messageDue = msg && now >= due && !viewing;
-    var postDue = post && now >= post.at;
+    var postDue = !messagesOnly && post && now >= post.at;
     if (!messageDue && !postDue) return;
     var run, reserved, previousPostAt = post && post.at;
     if (messageDue) {
@@ -372,12 +396,13 @@ function autoTick() {
       plan.attempt.end = Date.now();
       plan.attempt.result = result || '发送失败';
       plan.msg = next;
+      if (next.at > Date.now()) autoWakeAtDue(next.at);
       mphoneStore.save('mphone_auto_next', autoNext);
     }
     var requestConfig = messageDue ? getApiCfg(char) : null;
     Promise.resolve().then(function() {
       var currentIdx = charList.indexOf(char);
-      if (currentIdx >= 0) return run(currentIdx);
+      if (currentIdx >= 0) return messageDue ? run(currentIdx, plan.attempt) : run(currentIdx);
       return '会话已变化，跳过';
     }).then(function(result) {
       if (!messageDue) return;
@@ -415,7 +440,10 @@ function autoTick() {
       if (currentRoom) showErrNotice(err, document.getElementById('chatMsgList'), document.getElementById('chatRoomEmpty'), requestConfig, history, 'auto-message');
       else errRemember(history, err, requestConfig, { anchor: history[history.length - 1], operation: 'auto-message' });
       if (!retry && !currentRoom) showToast('「' + charAuthor(char).name + '」想发主动消息，但发送失败：' + explanation.title, 'error');
-    }).finally(function() { delete char._autoBusy; });
+    }).finally(function() {
+      delete char._autoBusy;
+      if (!messageDue && plan.msg?.deferDue) autoWakeAtDue(Date.now() + 100);
+    });
   });
   // 清理已删除角色
   Object.keys(autoNext).forEach(function(id) {

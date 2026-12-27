@@ -432,7 +432,10 @@ function refreshMsgStamps(list) {
   Array.prototype.slice.call(list.children).forEach(function(el) {
     if (el.classList.contains('chat-msg-row')) {
       if (!el._msg) return;   // 打字中的气泡、报错提示
-      if (prev && (broken || prev.classList.contains('user') !== el.classList.contains('user') || (prev._msg && prev._msg.speaker) !== (el._msg && el._msg.speaker))) stamp(prev);   // 群里换了人也算新的一段
+      // 同一角色跨分钟的两轮回复各自保留时间，同轮拆出的气泡仍合并。
+      var nextMinute = prev && !el.classList.contains('user') && prev._msg?.time && el._msg.time &&
+        Math.floor(prev._msg.time / 60000) !== Math.floor(el._msg.time / 60000);
+      if (prev && (broken || nextMinute || prev.classList.contains('user') !== el.classList.contains('user') || (prev._msg && prev._msg.speaker) !== (el._msg && el._msg.speaker))) stamp(prev);   // 群里换了人也算新的一段
       prev = el;
       broken = false;
     } else if (el.matches('.cr-time-sep, .cr-recall-notice, .cr-action-card, .cr-cal-card, .cr-mcp-notice')) {

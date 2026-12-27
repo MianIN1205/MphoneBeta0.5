@@ -1081,6 +1081,7 @@ function sendMsg(userText, requestOnly, onDone, onFailure) {
       typing.bubble.classList.add('cr-tool-status');
       scrollLive();
     },
+    onNetworkEnd: function(t) { if (lastTextAt && t < lastTextAt) lastTextAt = t; },
     onText: function(full) {
       if (full !== aiText) lastTextAt = Date.now();
       aiText = full;
